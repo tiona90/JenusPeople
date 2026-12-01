@@ -380,25 +380,18 @@ function ProjectCard({ project, period, onEdit, onDelete }: {
             {/* Header */}
             <Box sx={{
                 p: '16px 18px', borderBottom: '1px solid', borderBottomColor: 'divider',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px',
+                display: 'flex', flexDirection: 'column', gap: '6px',
             }}>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
+                {/* Code and status share the top row; the name and every chip
+                    get the card's full width below it, so a long department or
+                    several types wrap instead of squeezing the name. */}
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                     <Box sx={{
                         display: 'inline-block', bgcolor: codeColor, color: '#fff',
                         fontSize: 11, fontWeight: 700, px: '8px', py: '3px',
-                        borderRadius: '6px', letterSpacing: '0.02em', mb: '6px',
+                        borderRadius: '6px', letterSpacing: '0.02em',
+                        minWidth: 0, overflowWrap: 'anywhere',
                     }}>{p.code}</Box>
-                    <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.3, mb: '6px' }}>
-                        {p.name}
-                    </Box>
-                    <Box sx={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Box sx={{
-                            fontSize: 11, px: '8px', py: '2px', borderRadius: '10px',
-                            bgcolor: 'action.hover', color: 'text.secondary', fontWeight: 500,
-                        }}>{deptName}</Box>
-                    </Box>
-                </Box>
-                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
                     <Box sx={{
                         display: 'inline-flex', alignItems: 'center', gap: '4px',
                         px: '10px', py: '4px', borderRadius: '12px',
@@ -408,12 +401,21 @@ function ProjectCard({ project, period, onEdit, onDelete }: {
                         <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: status.dot }} />
                         {statusLabel(p.status)}
                     </Box>
+                </Box>
+                <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.3 }}>
+                    {p.name}
+                </Box>
+                <Box sx={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Box sx={{
+                        fontSize: 11, px: '8px', py: '2px', borderRadius: '10px',
+                        bgcolor: 'action.hover', color: 'text.secondary', fontWeight: 500,
+                    }}>{deptName}</Box>
                     {/* Absent rather than "Unclassified" when the project has no
                         type: plenty are unclassified, and a badge on every one of
                         them would say nothing. A project can be several kinds of
-                        engagement at once, so this is a wrapping row, not one badge. */}
+                        engagement at once, so these wrap beside the department. */}
                     {p.types.length > 0 && (
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '4px' }}>
+                        <>
                             {p.types.map((t) => (
                                 <Box
                                     key={t.id}
@@ -429,7 +431,7 @@ function ProjectCard({ project, period, onEdit, onDelete }: {
                                     {t.name}
                                 </Box>
                             ))}
-                        </Box>
+                        </>
                     )}
                 </Box>
             </Box>
