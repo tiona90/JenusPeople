@@ -574,7 +574,7 @@ public class AccountController(
         <div class="actions">
             <a class="button" href="{{safeClientBaseUrl}}">{{buttonText}}</a>
         </div>
-        <p class="subtle">Annual Leave account services</p>
+        <p class="subtle">Jenus People account services</p>
     </main>
 </body>
 </html>
