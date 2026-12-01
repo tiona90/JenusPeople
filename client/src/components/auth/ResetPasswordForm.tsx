@@ -43,9 +43,11 @@ const inputSx = {
 interface ResetPasswordFormProps {
     onBackToLogin: () => void
     onRequestNewLink: () => void
+    /** Called after the password is saved, to move the user to the sign-in page. */
+    onPasswordSet?: (message: string) => void
 }
 
-function ResetPasswordForm({ onBackToLogin, onRequestNewLink }: ResetPasswordFormProps) {
+function ResetPasswordForm({ onBackToLogin, onRequestNewLink, onPasswordSet = () => onBackToLogin() }: ResetPasswordFormProps) {
     const searchParams = useMemo(() => new URLSearchParams(window.location.search), [])
     const initialEmail = searchParams.get('email') ?? ''
     const initialToken = searchParams.get('token') ?? ''
@@ -65,15 +67,19 @@ function ResetPasswordForm({ onBackToLogin, onRequestNewLink }: ResetPasswordFor
 
     const mutation = useMutation({
         mutationFn: resetPassword,
+        // Only reached once the API has accepted the new password; a failure
+        // leaves the user here with the error shown.
         onSuccess: () => {
-            window.history.replaceState({}, document.title, `${window.location.pathname}#login`)
+            onPasswordSet(isWelcome
+                ? 'Your password is set. You can now sign in.'
+                : 'Your password has been reset. You can now sign in with your new password.')
         },
     })
 
-    const onSubmit = handleSubmit(async (values) => {
+    const onSubmit = handleSubmit((values) => {
         if (!hasValidLink) return
         mutation.reset()
-        await mutation.mutateAsync({
+        mutation.mutate({
             email: values.email.trim(),
             token: initialToken.trim(),
             newPassword: values.newPassword,

@@ -86,9 +86,10 @@ interface AuthPageProps {
     onForgotPassword: () => void
     onBackToLogin: () => void
     onRequestNewLink: () => void
+    onPasswordSet?: (message: string) => void
 }
 
-function AuthPage({ authView, authNotice, onClearNotice, onForgotPassword, onBackToLogin, onRequestNewLink }: AuthPageProps) {
+function AuthPage({ authView, authNotice, onClearNotice, onForgotPassword, onBackToLogin, onRequestNewLink, onPasswordSet }: AuthPageProps) {
     return (
         <ThemeProvider theme={authTheme}>
             <Box sx={{ minHeight: '100vh', display: 'flex' }}>
@@ -129,7 +130,7 @@ function AuthPage({ authView, authNotice, onClearNotice, onForgotPassword, onBac
                                 <ForgotPasswordForm onBackToLogin={onBackToLogin} />
                             )}
                             {authView === 'reset-password' && (
-                                <ResetPasswordForm onBackToLogin={onBackToLogin} onRequestNewLink={onRequestNewLink} />
+                                <ResetPasswordForm onBackToLogin={onBackToLogin} onRequestNewLink={onRequestNewLink} onPasswordSet={onPasswordSet} />
                             )}
                         </Box>
 
