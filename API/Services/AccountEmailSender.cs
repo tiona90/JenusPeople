@@ -105,19 +105,19 @@ public class AccountEmailSender(
         var displayName = ResolveRecipientName(user);
 
         var htmlBody = BuildEmailBody(
-            "Reset your Annual Leave password",
+            "Reset your Jenus People password",
             "Password reset request",
             displayName,
-            "We received a request to reset your Annual Leave password. Use the secure button below to choose a new password.",
+            "We received a request to reset your Jenus People password. Use the secure button below to choose a new password.",
             "Reset your password",
             resetUrl,
             $"If you did not request a password reset, no further action is required and you can safely ignore this message. {LinkValidityNote}");
 
-        var textBody = $"Hello {displayName},\n\nWe received a request to reset your Annual Leave password. Use the secure link below to choose a new password:\n{resetUrl}\n\nIf you did not request a password reset, you can safely ignore this email.";
+        var textBody = $"Hello {displayName},\n\nWe received a request to reset your Jenus People password. Use the secure link below to choose a new password:\n{resetUrl}\n\nIf you did not request a password reset, you can safely ignore this email.";
 
         return await emailService.SendEmailAsync(
             user.Email,
-            "Reset your Annual Leave password",
+            "Reset your Jenus People password",
             htmlBody,
             textBody,
             cancellationToken);
@@ -147,19 +147,19 @@ public class AccountEmailSender(
         var displayName = string.IsNullOrWhiteSpace(user.DisplayName) ? newEmail : user.DisplayName;
 
         var htmlBody = BuildEmailBody(
-            "Confirm your new Annual Leave email",
+            "Confirm your new Jenus People email",
             "Confirm your new email",
             displayName,
-            $"We received a request to change the email on your Annual Leave account to {newEmail}. Click the secure button below to confirm the switch.",
+            $"We received a request to change the email on your Jenus People account to {newEmail}. Click the secure button below to confirm the switch.",
             "Confirm new email",
             confirmationUrl,
             "If you did not request this change, ignore this email and your current address will stay in place.");
 
-        var textBody = $"Hello {displayName},\n\nConfirm your new Annual Leave email address ({newEmail}) using the link below:\n{confirmationUrl}\n\nIf you did not request this change, ignore this email and your current address will stay in place.";
+        var textBody = $"Hello {displayName},\n\nConfirm your new Jenus People email address ({newEmail}) using the link below:\n{confirmationUrl}\n\nIf you did not request this change, ignore this email and your current address will stay in place.";
 
         return await emailService.SendEmailAsync(
             newEmail,
-            "Confirm your new Annual Leave email",
+            "Confirm your new Jenus People email",
             htmlBody,
             textBody,
             cancellationToken);
@@ -214,7 +214,7 @@ public class AccountEmailSender(
                             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                                 <tr>
                                     <td style="padding:28px 32px;background:linear-gradient(135deg,#0f766e 0%,#0b1f3a 100%);color:#ffffff;">
-                                        <div style="display:inline-block;padding:8px 12px;border-radius:999px;background-color:rgba(255,255,255,0.14);font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;">Annual Leave</div>
+                                        <div style="display:inline-block;padding:8px 12px;border-radius:999px;background-color:rgba(255,255,255,0.14);font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;">Jenus People</div>
                                         <div style="margin-top:14px;font-size:30px;line-height:1.25;font-weight:700;">{{safeHeading}}</div>
                                         <div style="margin-top:8px;font-size:14px;line-height:1.6;color:rgba(255,255,255,0.84);">Secure account communication</div>
                                     </td>
@@ -253,7 +253,7 @@ public class AccountEmailSender(
 
                             <hr style="border:none;border-top:1px solid #e2e8f0;margin:0 0 18px;" />
                             <p style="margin:0 0 10px;font-size:14px;line-height:1.75;color:#334155;">{{safeFooterText}}</p>
-                            <p style="margin:0;font-size:12px;line-height:1.7;color:#64748b;">This is an automated message from Annual Leave account services. Please do not reply directly to this email.</p>
+                            <p style="margin:0;font-size:12px;line-height:1.7;color:#64748b;">This is an automated message from Jenus People account services. Please do not reply directly to this email.</p>
                         </td>
                     </tr>
                 </table>
