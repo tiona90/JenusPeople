@@ -731,6 +731,85 @@ describe('ApplyLeavePage — a non-balance type is measured against its own allo
 })
 
 /**
+ * The server refuses a request overlapping the employee's own pending or approved
+ * leave (CreateAnnualLeaveRequestValidator), but the calendar used to mark only
+ * teammates — so a day already approved could be picked again, charged a second
+ * time in the summary, and submitted into a refusal.
+ */
+describe('ApplyLeavePage — days already booked', () => {
+    /** Three consecutive weekdays in the displayed month, as ISO dates and day labels. */
+    function threeWeekdays() {
+        const now = new Date()
+        const y = now.getFullYear()
+        const m = now.getMonth()
+        const isWeekday = (day: number) => {
+            const dow = new Date(y, m, day).getDay()
+            return dow !== 0 && dow !== 6
+        }
+        let day = 1
+        while (!(isWeekday(day) && isWeekday(day + 1) && isWeekday(day + 2))) day++
+        const iso = (d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        return { days: [day, day + 1, day + 2].map(String), isos: [iso(day), iso(day + 1), iso(day + 2)] }
+    }
+
+    function bookOwnLeave(iso: string, status: 'Approved' | 'Pending') {
+        api.getAnnualLeaves.mockResolvedValue([{
+            id: 'mine', employeeId: USER.id, leaveTypeId: ANNUAL_LEAVE_TYPE.id, status,
+            startDate: `${iso}T00:00:00`, endDate: `${iso}T00:00:00`, totalDays: 1,
+        }] as never)
+    }
+
+    const calendar = () => screen.getByText('Mon').parentElement!.parentElement!
+
+    it('does not let an approved day be picked again', async () => {
+        const { days, isos } = threeWeekdays()
+        bookOwnLeave(isos[0], 'Approved')
+        await renderPage()
+
+        const cell = await waitFor(() => {
+            const el = within(calendar()).getByText(days[0])
+            expect(el).toHaveAttribute('data-own-leave', 'approved')
+            return el
+        })
+        fireEvent.click(cell)
+
+        expect(screen.getByText('Start date').nextElementSibling?.textContent).toBe('—')
+    })
+
+    it('holds submit for a range spanning a pending request', async () => {
+        const { days, isos } = threeWeekdays()
+        bookOwnLeave(isos[1], 'Pending')
+        await renderPage()
+
+        await waitFor(() =>
+            expect(within(calendar()).getByText(days[1])).toHaveAttribute('data-own-leave', 'pending'))
+        fireEvent.click(within(calendar()).getByText(days[0]))
+        fireEvent.click(within(calendar()).getByText(days[2]))
+
+        expect(await screen.findByText(/already booked\./i)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /pick dates you have not booked/i })).toBeDisabled()
+        expect(screen.queryByText(/all clear/i)).not.toBeInTheDocument()
+    })
+
+    it("does not treat a teammate's leave, or a rejected request, as booked", async () => {
+        const { days, isos } = threeWeekdays()
+        api.getAnnualLeaves.mockResolvedValue([
+            { id: 't', employeeId: TEAMMATE.userId, employeeName: TEAMMATE.displayName, leaveTypeId: 1, status: 'Approved',
+              startDate: `${isos[0]}T00:00:00`, endDate: `${isos[1]}T00:00:00`, totalDays: 2 },
+            { id: 'r', employeeId: USER.id, leaveTypeId: 1, status: 'Rejected',
+              startDate: `${isos[0]}T00:00:00`, endDate: `${isos[1]}T00:00:00`, totalDays: 2 },
+        ] as never)
+        await renderPage()
+
+        fireEvent.click(within(calendar()).getByText(days[0]))
+        fireEvent.click(within(calendar()).getByText(days[1]))
+
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: /submit for approval/i })).not.toBeDisabled())
+    })
+})
+
+/**
  * The minimum-service half of the same filter the parental tests above pin. A
  * type wanting N months of service is hidden from an employee whose start date is
  * less than N months ago, and appears once they have served them. The server

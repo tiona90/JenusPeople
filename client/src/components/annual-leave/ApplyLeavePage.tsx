@@ -535,6 +535,34 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         return map
     }, [allLeaves, profiles, user.departmentId, user.id])
 
+    /* The employee's own open or approved leave, by day. The server refuses a
+       request overlapping any of these (CreateAnnualLeaveRequestValidator), but
+       the calendar used to mark teammates only — so a day already approved could
+       be picked again, the summary charged it a second time, and Submit stayed
+       enabled for a request certain to be refused. Dates are calendar dates, so
+       compared on their first ten characters. */
+    const myBookedLeaves = useMemo(
+        () => allLeaves.filter((l) =>
+            l.employeeId === user.id && (l.status === 'Approved' || isOpenStatus(l.status))),
+        [allLeaves, user.id],
+    )
+    const myLeaveByDay = useMemo(() => {
+        const map = new Map<string, string>()
+        for (const l of myBookedLeaves) {
+            const s = new Date(`${l.startDate.slice(0, 10)}T00:00:00`)
+            const e = new Date(`${l.endDate.slice(0, 10)}T00:00:00`)
+            for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+                map.set(isoDate(d), l.status === 'Approved' ? 'approved' : 'pending')
+            }
+        }
+        return map
+    }, [myBookedLeaves])
+    const ownOverlap = useMemo(() => {
+        if (!startDate || !endDate) return undefined
+        return myBookedLeaves.find((l) =>
+            l.startDate.slice(0, 10) <= endDate && l.endDate.slice(0, 10) >= startDate)
+    }, [myBookedLeaves, startDate, endDate])
+
     // Coverage candidates: department colleagues, minus yourself as a safety net
     // (the server already excludes the caller).
     const delegateCandidates = useMemo(
@@ -630,6 +658,8 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         && !lengthBreach
         // Cover the server will refuse the request without (CoverageRule).
         && !coverageMissing
+        // Dates already booked — the server's overlap check.
+        && !ownOverlap
 
     const uploadMutation = useMutation({
         mutationFn: (file: File) => uploadLeaveEvidence(file),
@@ -973,8 +1003,11 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                    quietly ban backdating — a separate rule nobody
                                    asked for, and not one the server enforces. */
                                 const isTooSoon = (selectedType?.minNoticeDays ?? 0) > 0 && iso < earliestStart
-                                const clickable = !isWeekend && !isHoliday && !isTooSoon
-                                const tooltip = isHoliday
+                                const ownLeave = myLeaveByDay.get(iso)
+                                const clickable = !isWeekend && !isHoliday && !isTooSoon && !ownLeave
+                                const tooltip = ownLeave
+                                    ? ownLeave === 'approved' ? 'You are already on approved leave' : 'You already have a pending request for this day'
+                                    : isHoliday
                                     ? `🎉 ${holidayName}`
                                     : isTooSoon
                                         ? `${selectedType?.name ?? 'This leave type'} needs ${selectedType?.minNoticeDays ?? 0} days notice`
@@ -986,7 +1019,9 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                         key={iso}
                                         onClick={clickable ? () => pickDate(iso) : undefined}
                                         title={tooltip}
+                                        data-own-leave={ownLeave}
                                         sx={calCellSx({
+                                            ownLeave: !!ownLeave,
                                             weekend: isWeekend,
                                             holiday: isHoliday,
                                             tooSoon: isTooSoon,
@@ -1004,6 +1039,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                         </Box>
                         <Box sx={{ display: 'flex', gap: '12px', mt: '12px', pt: '10px', borderTop: '1px solid', borderColor: 'divider', fontSize: 10, color: 'text.secondary', flexWrap: 'wrap' }}>
                             <Legend swatch={'primary.main'} label="Your selection" />
+                            <Legend swatch="success.light" label="Already booked" />
                             <Legend swatch="warning.light" label="Public holiday" />
                             <Legend swatch="background.paper" borderBottom="warning.main" label="Teammate on leave" />
                             <Legend swatch="action.hover" label="Weekend" />
@@ -1571,6 +1607,13 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                             {conflictNames.length === 1 ? 'is' : 'are'} also off during these dates. Coverage may be tight.
                         </Warning>
                     )}
+                    {ownOverlap && (
+                        <Warning tone="error">
+                            <strong>Already booked.</strong>{' '}
+                            You already have {ownOverlap.status === 'Approved' ? 'approved leave' : 'a pending request'} from{' '}
+                            {formatDate(ownOverlap.startDate.slice(0, 10))} to {formatDate(ownOverlap.endDate.slice(0, 10))}. Pick other dates.
+                        </Warning>
+                    )}
                     {noticeBreach && (
                         <Warning tone="error">
                             <strong>Too soon.</strong> {noticeBreach}
@@ -1587,7 +1630,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                             {notice === 0 ? 'Today' : notice === 1 ? 'Tomorrow' : `${notice} days from now`} — approval may take longer than usual.
                         </Warning>
                     )}
-                    {workingDays > 0 && conflictNames.length === 0 && !isInsufficient && !isOverPerChildCap && !isShortNotice && !noticeBreach && !lengthBreach && (
+                    {workingDays > 0 && !ownOverlap && conflictNames.length === 0 && !isInsufficient && !isOverPerChildCap && !isShortNotice && !noticeBreach && !lengthBreach && (
                         <Warning tone="good">All clear — no conflicts, good notice, plenty of balance.</Warning>
                     )}
 
@@ -1626,6 +1669,8 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                         // The leave type's own two limits, named
                                         // rather than answered with "Pick dates",
                                         // which the dates already are.
+                                        : ownOverlap
+                                            ? 'Pick dates you have not booked'
                                         : lengthBreach
                                             ? 'Shorten the request to continue'
                                         : noticeBreach
@@ -1997,11 +2042,13 @@ const sectionSubSx = {
     pl: '30px',
 } as const
 
-function calCellSx({ weekend, holiday, teammate, today, rangeStart, rangeEnd, inRange, otherMonth, tooSoon }: {
+function calCellSx({ weekend, holiday, teammate, today, rangeStart, rangeEnd, inRange, otherMonth, tooSoon, ownLeave }: {
     weekend?: boolean; holiday?: boolean; teammate?: boolean; today?: boolean
     rangeStart?: boolean; rangeEnd?: boolean; inRange?: boolean; otherMonth?: boolean
     /** Inside the leave type's notice period — see `earliestStartDate`. */
     tooSoon?: boolean
+    /** The employee's own pending or approved leave — the server refuses an overlap. */
+    ownLeave?: boolean
 }) {
     const isEdge = rangeStart || rangeEnd
     let bg: SxColor | undefined
@@ -2023,8 +2070,12 @@ function calCellSx({ weekend, holiday, teammate, today, rangeStart, rangeEnd, in
         color = 'info.dark'
         borderRadius = '0'
     }
+    if (ownLeave && !isEdge) {
+        bg = softBg('success')
+        color = 'success.dark'
+    }
 
-    const disabled = weekend || holiday || otherMonth || tooSoon
+    const disabled = weekend || holiday || otherMonth || tooSoon || ownLeave
     return {
         aspectRatio: '1',
         display: 'flex',

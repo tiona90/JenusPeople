@@ -88,6 +88,10 @@ const AuthGate = observer(function AuthGate() {
             onForgotPassword={() => navigate('/forgot-password')}
             onBackToLogin={() => navigate('/login')}
             onRequestNewLink={() => navigate('/forgot-password')}
+            onPasswordSet={(message) => {
+                setAuthNotice({ severity: 'success', message })
+                navigate('/login', { replace: true })
+            }}
         />
     )
 })

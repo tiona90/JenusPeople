@@ -4,6 +4,11 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogTitle from '@mui/material/DialogTitle'
 import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import Snackbar from '@mui/material/Snackbar'
@@ -301,13 +306,18 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
         if (currentTs && tsDetail && tsDetail.id === currentTs.id) {
             const entries = (tsDetail.entries ?? []) as TimesheetEntry[]
             setBuckets(buildBucketsFromEntries(weekStart, todayIso, entries))
+            setIsDirty(false)
             lastLoadedKeyRef.current = cacheKey
         } else if (!currentTs) {
             setBuckets(buildEmptyBuckets(weekStart, todayIso))
+            setIsDirty(false)
             lastLoadedKeyRef.current = cacheKey
         }
     }, [currentTs, tsDetail, weekStart, todayIso, periodStartIso])
 
+    const [isDirty, setIsDirty] = useState(false)
+    const [pendingNavPath, setPendingNavPath] = useState<string | null>(null)
+    const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
     const [error, setError] = useState('')
     const [taskErrors, setTaskErrors] = useState<Record<string, TimesheetTaskFieldErrors>>({})
     const [pendingMode, setPendingMode] = useState<'draft' | 'submit' | null>(null)
@@ -348,6 +358,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
 
     const autoFillToday = () => {
         if (!attendanceToday || !attendanceActive) return
+        setIsDirty(true)
         const key = todayIso
         const bucket = buckets[key]
         if (!bucket) return
@@ -404,6 +415,8 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
 
     const removeTask = (key: string, taskId: string) => {
         clearTaskError(taskId)
+        const removedTask = buckets[key]?.tasks.find((t) => t._id === taskId)
+        if (removedTask?.serverId) setIsDirty(true)
         setBuckets((b) => {
             const tasks = b[key].tasks
             if (tasks.length === 1) {
@@ -427,6 +440,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
             .filter((target) => target > key && target <= todayIso && isDayUntouched(target))
 
     const copyToRestOfWeek = (key: string) => {
+        setIsDirty(true)
         const seen = new Set<string>()
         const template = (buckets[key]?.tasks ?? []).filter((t) => {
             if (!t.projectId) return false
@@ -462,6 +476,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
     }
 
     const updateTask = (key: string, taskId: string, field: keyof Omit<Task, '_id' | 'serverId'>, value: string) => {
+        setIsDirty(true)
         clearTaskError(taskId)
         setBuckets((b) => ({
             ...b,
@@ -538,7 +553,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
             if (!bucket) continue
             for (const t of bucket.tasks) {
                 const fieldErrors = validateTimesheetTask(t)
-                if (fieldErrors.projectId || fieldErrors.hours) errs[t._id] = fieldErrors
+                if (fieldErrors.projectId || fieldErrors.hours || fieldErrors.notes) errs[t._id] = fieldErrors
             }
         }
         return errs
@@ -653,6 +668,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
 
             // Reset cache key so the next effect run repopulates from fresh entries.
             lastLoadedKeyRef.current = ''
+            setIsDirty(false)
 
             if (mode === 'submit') {
                 uiStore.navigateToTimesheets()
@@ -668,6 +684,33 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
 
     const isBusy = pendingMode !== null
     const showLoading = !!currentTs?.id && isLoadingDetail && !tsDetail
+
+    // Register a navigation guard while the form is dirty so sidebar clicks and
+    // other uiStore-driven navigation show the confirmation dialog instead of
+    // discarding unsaved entries silently.
+    useEffect(() => {
+        if (!isDirty || !isEditable) {
+            uiStore.setNavigationGuard(null)
+            return
+        }
+        uiStore.setNavigationGuard((path) => {
+            setPendingNavPath(path)
+            return false
+        })
+        return () => uiStore.setNavigationGuard(null)
+    }, [isDirty, isEditable, uiStore])
+
+    // Guard browser refresh / tab close.
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (isDirty && isEditable) {
+                e.preventDefault()
+                e.returnValue = ''
+            }
+        }
+        window.addEventListener('beforeunload', handleBeforeUnload)
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+    }, [isDirty, isEditable])
 
     return (
         <Box sx={{ maxWidth: 960 }}>
@@ -839,7 +882,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                         </Button>
                         <Button
                             variant="contained"
-                            onClick={() => void handleSave('submit')}
+                            onClick={() => setShowSubmitConfirm(true)}
                             disabled={isBusy}
                             startIcon={pendingMode === 'submit' ? <CircularProgress size={14} color="inherit" /> : null}
                             sx={{
@@ -879,6 +922,52 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                     {snack}
                 </Alert>
             </Snackbar>
+
+            <Dialog open={showSubmitConfirm} onClose={() => setShowSubmitConfirm(false)}>
+                <DialogTitle>Submit timesheet?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        Are you sure you want to submit your timesheet for this week? Once submitted it will be sent for approval and you won't be able to edit it.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setShowSubmitConfirm(false)}>Cancel</Button>
+                    <Button
+                        onClick={() => {
+                            setShowSubmitConfirm(false)
+                            void handleSave('submit')
+                        }}
+                        variant="contained"
+                        sx={{ textTransform: 'none' }}
+                    >
+                        Yes, submit
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            <Dialog open={pendingNavPath !== null} onClose={() => setPendingNavPath(null)}>
+                <DialogTitle>Leave page?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        You have unsaved timesheet entries. If you leave now, your changes will be lost.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setPendingNavPath(null)}>Stay</Button>
+                    <Button
+                        onClick={() => {
+                            const path = pendingNavPath!
+                            setPendingNavPath(null)
+                            setIsDirty(false)
+                            uiStore.goUnguarded(path)
+                        }}
+                        color="error"
+                        variant="contained"
+                    >
+                        Leave
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Box>
     )
 }
@@ -1397,14 +1486,15 @@ function DayCard({
                                     size="small"
                                     value={t.notes}
                                     onChange={(e) => onUpdateTask(t._id, 'notes', e.target.value)}
-                                    placeholder="Description / notes (optional)"
+                                    placeholder="Description / notes (required)"
                                     disabled={disabled}
+                                    error={!!err?.notes}
                                     inputProps={{ 'aria-label': 'Description / notes' }}
                                     sx={{ ...TASK_TEXTFIELD_SX, mt: 1.25 }}
                                 />
-                                {err && (err.projectId || err.hours) && (
+                                {err && (err.projectId || err.hours || err.notes) && (
                                     <Typography sx={{ fontSize: 11.5, color: 'error.main', mt: '8px' }}>
-                                        {[err.projectId, err.hours].filter(Boolean).join(' · ')}
+                                        {[err.projectId, err.hours, err.notes].filter(Boolean).join(' · ')}
                                     </Typography>
                                 )}
                             </Box>

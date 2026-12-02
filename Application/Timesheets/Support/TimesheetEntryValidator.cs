@@ -58,6 +58,9 @@ public static class TimesheetEntryValidator
         IReadOnlyCollection<int>? assignedComponentIds = null,
         (DateTime Start, DateTime End)? period = null)
     {
+        if (string.IsNullOrWhiteSpace(candidate.Notes))
+            return ValidationResult.Fail("Description / notes is required.");
+
         if (candidate.HoursWorked <= 0)
             return ValidationResult.Fail("Hours worked must be greater than zero.");
 
@@ -101,21 +104,19 @@ public static class TimesheetEntryValidator
             .Where(e => e.Id != candidate.Id && e.Date.Date == candidate.Date.Date)
             .ToList();
 
-        // Project, type and component together, because one project can
-        // legitimately be worked on as two kinds of engagement, or on two of its
-        // components, in a single day — 2h of Support on DM and 3h of Support on
-        // Lasernet are two facts, not a duplicate. The task is part of it too:
-        // two tasks on one project are two pieces of work, and with the editor
-        // leaving type and component blank whenever the catalogue has nothing to
-        // choose, the task is often the only thing telling two rows apart. Rows
-        // that leave all of them blank still collide, which is the pre-type
-        // behaviour unchanged.
+        // Project, type, component, activity and task together, because one project
+        // can legitimately be worked on in two ways in a single day — 2h of Support
+        // on DM as Development and 1h as Deployment are two facts, not a duplicate.
+        // The task is part of it too: two tasks on one project are two pieces of
+        // work. Rows that leave all of them blank still collide, which is the
+        // pre-type behaviour unchanged.
         if (sameDayEntries.Any(e =>
                 e.ProjectId == candidate.ProjectId
                 && e.ProjectTypeId == candidate.ProjectTypeId
                 && e.ProjectComponentId == candidate.ProjectComponentId
+                && e.ActivityTypeId == candidate.ActivityTypeId
                 && e.WorkTaskId == candidate.WorkTaskId))
-            return ValidationResult.Fail("An entry for this project, type and component on this date already exists.");
+            return ValidationResult.Fail("An entry for this project, type, component and activity on this date already exists.");
 
         var dailyTotal = sameDayEntries.Sum(e => e.HoursWorked) + candidate.HoursWorked;
         if (dailyTotal > MaxHoursPerDay)

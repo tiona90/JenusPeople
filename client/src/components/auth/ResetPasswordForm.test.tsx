@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import ResetPasswordForm from './ResetPasswordForm'
@@ -51,6 +51,29 @@ describe('ResetPasswordForm', () => {
         renderAt(`${LINK}&welcome=1`)
 
         expect(screen.getByLabelText(/email address/i)).toHaveValue('newjoiner@example.test')
+    })
+
+    it('sends the user to sign in once the password is saved, and not before', async () => {
+        const { resetPassword } = await import('../../lib/api')
+        const onPasswordSet = vi.fn()
+        window.history.pushState({}, '', `/reset-password${LINK}`)
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        render(
+            <QueryClientProvider client={queryClient}>
+                <ResetPasswordForm onBackToLogin={() => {}} onRequestNewLink={() => {}} onPasswordSet={onPasswordSet} />
+            </QueryClientProvider>,
+        )
+
+        vi.mocked(resetPassword).mockRejectedValueOnce(new Error('bad token'))
+        fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'secret123' } })
+        fireEvent.change(screen.getByLabelText(/^confirm new password/i), { target: { value: 'secret123' } })
+        fireEvent.click(screen.getByRole('button', { name: /^reset password$/i }))
+        await screen.findByText(/unable to reset password|bad token/i)
+        expect(onPasswordSet).not.toHaveBeenCalled()
+
+        vi.mocked(resetPassword).mockResolvedValueOnce(undefined as never)
+        fireEvent.click(screen.getByRole('button', { name: /^reset password$/i }))
+        await waitFor(() => expect(onPasswordSet).toHaveBeenCalledTimes(1))
     })
 
     it('tells an invited user how to recover an expired invitation', () => {
