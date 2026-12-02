@@ -13,6 +13,7 @@ export const timesheetTaskSchema = z
     .object({
         projectId: z.string(),
         hours: z.string(),
+        notes: z.string(),
     })
     .superRefine((t, ctx) => {
         const hasProject = t.projectId.trim() !== ''
@@ -30,22 +31,27 @@ export const timesheetTaskSchema = z
                 ctx.addIssue({ code: 'custom', path: ['hours'], message: 'Hours must be between 0.5 and 24.' })
             }
         }
+        if (hasProject && !t.notes.trim()) {
+            ctx.addIssue({ code: 'custom', path: ['notes'], message: 'Description / notes is required.' })
+        }
     })
 
 export interface TimesheetTaskFieldErrors {
     projectId?: string
     hours?: string
+    notes?: string
 }
 
 /** Runs {@link timesheetTaskSchema} and flattens issues to per-field messages. */
-export function validateTimesheetTask(task: { projectId: string; hours: string }): TimesheetTaskFieldErrors {
-    const result = timesheetTaskSchema.safeParse({ projectId: task.projectId, hours: task.hours })
+export function validateTimesheetTask(task: { projectId: string; hours: string; notes: string }): TimesheetTaskFieldErrors {
+    const result = timesheetTaskSchema.safeParse({ projectId: task.projectId, hours: task.hours, notes: task.notes })
     if (result.success) return {}
     const errors: TimesheetTaskFieldErrors = {}
     for (const issue of result.error.issues) {
         const field = issue.path[0]
         if (field === 'projectId' && !errors.projectId) errors.projectId = issue.message
         if (field === 'hours' && !errors.hours) errors.hours = issue.message
+        if (field === 'notes' && !errors.notes) errors.notes = issue.message
     }
     return errors
 }

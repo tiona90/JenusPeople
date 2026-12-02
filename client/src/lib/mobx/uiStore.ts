@@ -38,8 +38,9 @@ class UiStore {
     themePreference: ThemePreference = readStoredThemePreference()
 
     private _navigate: Navigate | null = null
+    private _navigationGuard: ((path: string) => boolean) | null = null
 
-    constructor() { makeAutoObservable(this, { setNavigate: false }) }
+    constructor() { makeAutoObservable(this, { setNavigate: false, setNavigationGuard: false }) }
 
     // Body + topbar palette: dark only when the user explicitly picks Dark.
     // Both Light and System render the body and topbar with the light palette.
@@ -74,11 +75,24 @@ class UiStore {
 
     setNavigate(fn: Navigate) { this._navigate = fn }
 
+    /** Register a guard that is called before every navigation. Return false to block it. */
+    setNavigationGuard(guard: ((path: string) => boolean) | null) { this._navigationGuard = guard }
+
     private go(path: string) {
+        if (this._navigationGuard && !this._navigationGuard(path)) return
         if (this._navigate) {
             this._navigate(path)
         } else {
             // Fallback for any nav fired before App mounts (shouldn't happen in practice).
+            window.history.pushState(null, '', path)
+        }
+    }
+
+    /** Navigate unconditionally, bypassing any registered guard. */
+    goUnguarded(path: string) {
+        if (this._navigate) {
+            this._navigate(path)
+        } else {
             window.history.pushState(null, '', path)
         }
     }
