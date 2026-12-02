@@ -24,6 +24,7 @@ function entry(projectTypeId: number | null, projectComponentId: number | null, 
         hoursWorked: hours,
         notes: 'Triage',
         workTaskId,
+        activityTypeIds: [],
     } as TimesheetEntry
 }
 
@@ -34,6 +35,7 @@ function csv(entries: TimesheetEntry[]): string[][] {
         new Map([[1, { code: 'APL', name: 'Apollo' }]]),
         new Map([[10, { name: 'Support' }]]),
         new Map([[20, { name: 'Lasernet' }]]),
+        new Map([[30, { name: 'Design' }], [31, { name: 'Code Review' }]]),
         new Map([
             [7, {
                 title: 'Call', description: 'Ring the bank', status: 'InProgress', priority: 'High',
@@ -69,6 +71,20 @@ describe('buildTimesheetsCsv', () => {
 
         expect(row[col(header, 'Type')]).toBe('')
         expect(row[col(header, 'Component')]).toBe('')
+    })
+
+    it('joins several activity names with | in the Activity column, between Component and Hours', () => {
+        const [header, row] = csv([{ ...entry(10, 20, 3), activityTypeIds: [30, 31] }])
+
+        expect(row[col(header, 'Activity')]).toBe('Design|Code Review')
+        expect(col(header, 'Activity')).toBe(col(header, 'Component') + 1)
+        expect(col(header, 'Hours')).toBe(col(header, 'Activity') + 1)
+    })
+
+    it('leaves Activity blank for an entry with none', () => {
+        const [header, row] = csv([entry(null, null, 3)])
+
+        expect(row[col(header, 'Activity')]).toBe('')
     })
 
     // The empty-timesheet row is padded by hand, so it drifts out of step with

@@ -15,6 +15,7 @@ import {
     getDepartments,
     getEmployeeProfiles,
     getProjects,
+    getProjectActivityTypes,
     getProjectComponents,
     getProjectTypes,
     getTimesheet,
@@ -411,7 +412,7 @@ export default function AllTimesheetsPage() {
         queryFn: getProjects,
     })
 
-    // Only used to name the entry types and components in the CSV export.
+    // Only used to name the entry types, components and activities in the CSV export.
     const { data: projectTypes = [] } = useQuery({
         queryKey: ['projectTypes'],
         queryFn: getProjectTypes,
@@ -420,6 +421,11 @@ export default function AllTimesheetsPage() {
     const { data: components = [] } = useQuery({
         queryKey: ['projectComponents'],
         queryFn: getProjectComponents,
+    })
+
+    const { data: activityTypes = [] } = useQuery({
+        queryKey: ['projectActivityTypes'],
+        queryFn: getProjectActivityTypes,
     })
 
     const deptById = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments])
@@ -674,6 +680,7 @@ export default function AllTimesheetsPage() {
             const projectById = new Map(projects.map((p) => [p.id, p]))
             const typeById = new Map(projectTypes.map((t) => [t.id, t]))
             const componentById = new Map(components.map((c) => [c.id, c]))
+            const activityById = new Map(activityTypes.map((a) => [a.id, a]))
 
             /* The approved-project columns. HR reads every task in their departments; a System
                Administrator is refused the task list, so their export leaves them blank
@@ -698,7 +705,7 @@ export default function AllTimesheetsPage() {
                 departmentName: deptNameOf(t.departmentId, ''),
             }))
 
-            const csv = buildTimesheetsCsv(sources, projectById, typeById, componentById, taskById)
+            const csv = buildTimesheetsCsv(sources, projectById, typeById, componentById, activityById, taskById)
 
             const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8;' })
             const url = URL.createObjectURL(blob)

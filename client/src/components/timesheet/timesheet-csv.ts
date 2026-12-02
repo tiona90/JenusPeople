@@ -18,6 +18,11 @@ export interface ProjectComponentRef {
     name?: string | null
 }
 
+/** Minimal activity shape needed to label a CSV row. */
+export interface ActivityRef {
+    name?: string | null
+}
+
 /** Minimal approved-project (work task) shape needed to describe what a row was logged against. */
 export interface WorkTaskRef {
     title: string
@@ -67,6 +72,7 @@ const HEADER = [
     ...APPROVED_PROJECT_HEADER,
     'Project Name',
     'Component',
+    'Activity',
     'Hours',
     'Notes (what was worked on)',
     'Timesheet Total Hours',
@@ -114,6 +120,7 @@ export function buildTimesheetsCsv(
     projectById: Map<number, ProjectRef>,
     typeById: Map<number, ProjectTypeRef> = new Map(),
     componentById: Map<number, ProjectComponentRef> = new Map(),
+    activityById: Map<number, ActivityRef> = new Map(),
     taskById: Map<number, WorkTaskRef> = new Map(),
 ): string {
     const csvRows: string[][] = []
@@ -145,6 +152,10 @@ export function buildTimesheetsCsv(
             const type = e.projectTypeId != null ? typeById.get(e.projectTypeId) : undefined
             const component = e.projectComponentId != null ? componentById.get(e.projectComponentId) : undefined
             const task = e.workTaskId != null ? taskById.get(e.workTaskId) : undefined
+            const activities = (e.activityTypeIds ?? [])
+                .map((id) => activityById.get(id)?.name)
+                .filter(Boolean)
+                .join('|')
             csvRows.push([
                 t.employeeName,
                 dept,
@@ -155,6 +166,7 @@ export function buildTimesheetsCsv(
                 ...approvedProjectCells(task),
                 proj?.name ?? `Project #${e.projectId}`,
                 component?.name ?? '',
+                activities,
                 Number(e.hoursWorked).toFixed(2),
                 e.notes ?? '',
                 total,
