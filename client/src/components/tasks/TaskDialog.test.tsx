@@ -199,31 +199,34 @@ describe('TaskDialog', () => {
         })
     })
 
-    it('fills target hours from the start and due dates and locks them until the start date is cleared', async () => {
+    it('fills target hours from approval days and locks the field; dates alone do not fill it', async () => {
         api.createWorkTask.mockResolvedValue({} as never)
         const { onSaved } = renderDialog()
         fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: 'Migrate' } })
         await choose('Department', 'Sales')
         await choose('Project', 'CRM Rollout')
-        // Mon 19 – Fri 30 Oct: ten weekdays, less Ochi Day, at 8h.
+
+        // Setting start + due dates should NOT fill target hours.
         fireEvent.change(screen.getByLabelText(/^Start date/), { target: { value: '2026-10-19' } })
         fireEvent.change(screen.getByLabelText(/^Due date/), { target: { value: '2026-10-30' } })
-
         const hours = screen.getByRole('spinbutton', { name: /^Target hours/ })
+        expect(hours).toHaveValue(null)
+        expect(hours).not.toHaveAttribute('readonly')
+
+        // 9 approval days × 8h = 72h.
+        fireEvent.change(screen.getByRole('spinbutton', { name: /^Approval days/ }), { target: { value: '9' } })
         await waitFor(() => expect(hours).toHaveValue(72))
-        expect(screen.getByText('9 working days × 8h — from the dates')).toBeInTheDocument()
+        expect(screen.getByText('9 working days × 8h — from approval days')).toBeInTheDocument()
         expect(hours).toHaveAttribute('readonly')
 
         fireEvent.click(screen.getByRole('button', { name: 'Create task' }))
         await waitFor(() => expect(onSaved).toHaveBeenCalled())
-        expect(api.createWorkTask).toHaveBeenCalledWith(expect.objectContaining({ startDate: '2026-10-19', dueDate: '2026-10-30', targetHours: 72 }))
+        expect(api.createWorkTask).toHaveBeenCalledWith(expect.objectContaining({ targetHours: 72 }))
 
-        // No start date: the field is the user's again, keeping the last figure.
-        fireEvent.change(screen.getByLabelText(/^Start date/), { target: { value: '' } })
+        // Clearing approval days unlocks the field, keeping the last figure.
+        fireEvent.change(screen.getByRole('spinbutton', { name: /^Approval days/ }), { target: { value: '' } })
         await waitFor(() => expect(hours).not.toHaveAttribute('readonly'))
         expect(hours).toHaveValue(72)
-        fireEvent.change(hours, { target: { value: '60' } })
-        expect(hours).toHaveValue(60)
     })
 
     it('holds Create while the start date is after the due date', async () => {

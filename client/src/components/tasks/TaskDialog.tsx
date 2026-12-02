@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
     Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormHelperText, FormLabel, InputLabel,
     MenuItem, Select, Stack, TextField,
 } from '@mui/material'
 // From their own modules, not the lib/api index, so a test that mocks the whole index
 // (as TasksPage's does) still renders the dialog.
-import { getHolidays } from '../../lib/api/holidays'
 import { getAppSettings } from '../../lib/api/settings'
 import { addWorkTaskAttachment, createWorkTask, getWorkTaskAssignees, getWorkTaskDepartments, getWorkTaskProjects, updateWorkTask, updateWorkTaskStatus } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { describeKinds } from '../../lib/task-attachments'
-import { describeEstimate, estimateFromWorkingDays, estimateTargetHours, yearsBetween } from '../../lib/task-target'
+import { describeEstimate, estimateFromWorkingDays } from '../../lib/task-target'
 import { fieldRequirementError, isShown, needsAttachmentBeforeDone, requirementOf, attachmentLimits } from '../../lib/task-settings'
 import { useWorkTaskSettings } from '../../lib/task-settings-query'
 import type { UpsertWorkTaskRequest, WorkTask, WorkTaskAttachment, WorkTaskPriority, WorkTaskStatus } from '../../lib/types'
@@ -93,37 +92,15 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
         setStagedFiles([])
     }, [open, task])
 
-    // The working week and its public holidays, for the hours the dates come to.
-    const holidayYears = yearsBetween(startDate, dueDate)
-    const appSettings = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings, enabled: open && (holidayYears.length > 0 || approvalDays !== ''), staleTime: ONE_HOUR })
-    const holidayQueries = useQueries({
-        queries: holidayYears.map((year) => ({
-            queryKey: ['holidays', year],
-            queryFn: () => getHolidays(year),
-            enabled: open,
-            staleTime: ONE_HOUR,
-        })),
-    })
-    const holidaysLoaded = holidayQueries.every((q) => !q.isPending)
-    const holidayKeys = holidayQueries.flatMap((q) => q.data ?? []).map((h) => h.date.slice(0, 10)).join(',')
-    const estimate = useMemo(
-        () => holidaysLoaded
-            ? estimateTargetHours(startDate, dueDate, appSettings.data, new Set(holidayKeys.split(',')), TARGET_HOURS_MAX)
-            : null,
-        [startDate, dueDate, appSettings.data, holidayKeys, holidaysLoaded],
-    )
-    // With a start and a due date that come to a figure, the hours are that figure and
-    // the field is read-only. Dates take priority over approval days when both are set.
-    const hoursFromDates = estimate !== null
+    // Target hours are driven by approval days alone; the working week settings are needed for the daily minutes.
+    const appSettings = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings, enabled: open && approvalDays !== '', staleTime: ONE_HOUR })
     const parsedApprovalDays = parseTarget(approvalDays, APPROVAL_DAYS_MAX)
-    const approvalDaysEstimate = useMemo(
-        () => !hoursFromDates && typeof parsedApprovalDays === 'number'
+    const effectiveEstimate = useMemo(
+        () => typeof parsedApprovalDays === 'number'
             ? estimateFromWorkingDays(parsedApprovalDays, appSettings.data, TARGET_HOURS_MAX)
             : null,
-        [hoursFromDates, parsedApprovalDays, appSettings.data],
+        [parsedApprovalDays, appSettings.data],
     )
-    // The effective estimate: dates win; approval days fill in when no dates are set.
-    const effectiveEstimate = estimate ?? approvalDaysEstimate
     const hoursLocked = effectiveEstimate !== null
     useEffect(() => {
         if (effectiveEstimate) setTargetHours(String(effectiveEstimate.hours))
@@ -489,7 +466,6 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
                             onChange={(e) => setApprovalDays(e.target.value)}
                             error={approvalDays !== '' && parsedApprovalDays === 'invalid'}
                             helperText={approvalDays !== '' && parsedApprovalDays === 'invalid' ? `1 to ${APPROVAL_DAYS_MAX}` : 'Working days to approve'}
-                            disabled={hoursFromDates}
                             slotProps={{ htmlInput: { min: 1, max: APPROVAL_DAYS_MAX, step: 1 } }}
                             sx={{ flex: 1 }}
                         />}
@@ -504,7 +480,7 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
                                 hours === 'invalid'
                                     ? `1 to ${TARGET_HOURS_MAX}`
                                     : effectiveEstimate
-                                      ? `${describeEstimate(effectiveEstimate)} — from ${hoursFromDates ? 'the dates' : 'approval days'}`
+                                      ? `${describeEstimate(effectiveEstimate)} — from approval days`
                                       : 'Estimated effort'
                             }
                             slotProps={{
