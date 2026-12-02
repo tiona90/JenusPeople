@@ -64,7 +64,7 @@ public class TimesheetEntryStatusLockTests
 
     private static CreateEntryRequest NewEntry() => new() { ProjectId = 2, Date = EntryDate, HoursWorked = 4m, Notes = "Work done" };
 
-    private static TimesheetEntry EditedEntry() => new()
+    private static UpdateEntryRequest EditedEntry() => new()
     {
         Id = EntryId, TimesheetId = TimesheetId, ProjectId = 1, Date = EntryDate, HoursWorked = 12m, Notes = "Work done",
     };

@@ -89,7 +89,16 @@ public class TimesheetEntryActivityScopeTests
         ProjectId = projectId,
         Date = EntryDate,
         HoursWorked = 4m,
-        ActivityTypeId = activityTypeId,
+        ActivityTypeIds = activityTypeId.HasValue ? [activityTypeId.Value] : [],
+        Notes = "Work done",
+    };
+
+    private static CreateEntryRequest EntryWithActivities(int projectId, int[] activityTypeIds) => new()
+    {
+        ProjectId = projectId,
+        Date = EntryDate,
+        HoursWorked = 4m,
+        ActivityTypeIds = activityTypeIds,
         Notes = "Work done",
     };
 
@@ -142,5 +151,24 @@ public class TimesheetEntryActivityScopeTests
             .AddEntry(TimesheetId, EntryOn(NarrowedProjectId, null), CancellationToken.None);
 
         Assert.Equal(StatusCodes.Status201Created, StatusOf(result));
+    }
+
+    [Fact]
+    public async Task All_assigned_activities_are_accepted_in_a_multi_select_request()
+    {
+        using var db = SeedWorld();
+        var result = await ControllerFor(db).AddEntry(TimesheetId,
+            EntryWithActivities(NarrowedProjectId, [DevelopmentId]), CancellationToken.None);
+        Assert.Equal(StatusCodes.Status201Created, StatusOf(result));
+    }
+
+    [Fact]
+    public async Task Any_activity_in_list_not_assigned_to_project_rejects_request()
+    {
+        using var db = SeedWorld();
+        var error = await Assert.ThrowsAsync<RequestRefusedException>(() =>
+            ControllerFor(db).AddEntry(TimesheetId,
+                EntryWithActivities(NarrowedProjectId, [DevelopmentId, DesignId]), CancellationToken.None));
+        Assert.Contains("activity", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 }

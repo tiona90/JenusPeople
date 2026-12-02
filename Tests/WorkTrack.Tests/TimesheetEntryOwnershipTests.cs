@@ -112,7 +112,7 @@ public class TimesheetEntryOwnershipTests
         Notes = "Work done",
     };
 
-    private static TimesheetEntry EditedEntry() => new()
+    private static UpdateEntryRequest EditedEntry() => new()
     {
         Id = EntryId,
         TimesheetId = TimesheetId,

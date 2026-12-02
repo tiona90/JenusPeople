@@ -161,7 +161,7 @@ public class TimesheetEntryTaskRuleTests
         using var db = SeedWorld();
         await SeedEntryAsync(db, DoneTask);
 
-        var edited = new TimesheetEntry
+        var edited = new UpdateEntryRequest
         {
             Id = "e-1", TimesheetId = TimesheetId, ProjectId = ProjectA, Date = Day, HoursWorked = 3m, WorkTaskId = DoneTask, Notes = "Work done",
         };
@@ -177,7 +177,7 @@ public class TimesheetEntryTaskRuleTests
         using var db = SeedWorld();
         await SeedEntryAsync(db, OpenTask);
 
-        var moved = new TimesheetEntry
+        var moved = new UpdateEntryRequest
         {
             Id = "e-1", TimesheetId = TimesheetId, ProjectId = ProjectB, Date = Day, HoursWorked = 2m, WorkTaskId = OpenTask, Notes = "Work done",
         };

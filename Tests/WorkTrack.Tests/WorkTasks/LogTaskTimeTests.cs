@@ -343,7 +343,7 @@ public class LogTaskTimeTests
         var entry = await db.TimesheetEntries.AsNoTracking().SingleAsync();
         Assert.Equal(1, entry.ProjectTypeId);           // the project carries one type
         Assert.Null(entry.ProjectComponentId);          // declares none, two in the catalogue: a choice
-        Assert.Null(entry.ActivityTypeId);              // empty catalogue: nothing to say
+        Assert.Empty(entry.ActivityTypeIds);             // empty catalogue: nothing to say
     }
 
     [Fact]
