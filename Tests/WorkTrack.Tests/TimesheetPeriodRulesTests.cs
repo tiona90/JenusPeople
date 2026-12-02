@@ -50,7 +50,7 @@ public class TimesheetPeriodRulesTests
     [Fact]
     public void An_entry_outside_its_week_is_refused()
     {
-        var entry = new TimesheetEntry { Id = "e", ProjectId = 1, Date = new DateTime(2024, 1, 8), HoursWorked = 2 };
+        var entry = new TimesheetEntry { Id = "e", ProjectId = 1, Date = new DateTime(2024, 1, 8), HoursWorked = 2, Notes = "Work done" };
 
         var result = TimesheetEntryValidator.Validate(entry, [], today: new DateTime(2024, 2, 1),
             period: (new DateTime(2024, 1, 1), new DateTime(2024, 1, 7)));
@@ -62,7 +62,7 @@ public class TimesheetPeriodRulesTests
     [Fact]
     public void An_entry_on_the_week_s_last_day_is_accepted()
     {
-        var entry = new TimesheetEntry { Id = "e", ProjectId = 1, Date = new DateTime(2024, 1, 7), HoursWorked = 2 };
+        var entry = new TimesheetEntry { Id = "e", ProjectId = 1, Date = new DateTime(2024, 1, 7), HoursWorked = 2, Notes = "Work done" };
 
         var result = TimesheetEntryValidator.Validate(entry, [], today: new DateTime(2024, 2, 1),
             period: (new DateTime(2024, 1, 1), new DateTime(2024, 1, 7)));

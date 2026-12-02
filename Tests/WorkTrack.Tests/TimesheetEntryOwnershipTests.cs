@@ -119,6 +119,7 @@ public class TimesheetEntryOwnershipTests
         ProjectId = 1,
         Date = EntryDate,
         HoursWorked = 6m,
+        Notes = "Work done",
     };
 
     // AddEntry

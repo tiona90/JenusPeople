@@ -17,7 +17,7 @@ public class TimesheetEntryWorkTaskOverlapTests
 
     private static TimesheetEntry Row(string id, int? taskId, decimal hours = 2m) => new()
     {
-        Id = id, TimesheetId = "ts", ProjectId = 10, Date = Day, HoursWorked = hours, WorkTaskId = taskId,
+        Id = id, TimesheetId = "ts", ProjectId = 10, Date = Day, HoursWorked = hours, WorkTaskId = taskId, Notes = "Work done",
     };
 
     [Fact]
