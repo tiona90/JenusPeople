@@ -32,7 +32,7 @@ public class GetTimesheetDetail
         public async Task<Result<Domain.Timesheet>> Handle(Query request, CancellationToken cancellationToken)
         {
             IQueryable<Domain.Timesheet> query = context.Timesheets
-                .Include(t => t.Entries)
+                .Include(t => t.Entries).ThenInclude(e => e.ActivityTypes)
                 .AsNoTracking()
                 .Where(t => t.Id == request.Id);
 

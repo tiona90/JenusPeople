@@ -61,14 +61,20 @@ namespace Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "TimesheetEntryActivityTypes");
-
             migrationBuilder.AddColumn<int>(
                 name: "ActivityTypeId",
                 table: "TimesheetEntries",
                 type: "int",
                 nullable: true);
+
+            // One column holds one activity: keep the lowest id of each entry's set.
+            // EXEC defers compiling the UPDATE until the column it names exists.
+            migrationBuilder.Sql(
+                "EXEC('UPDATE e SET ActivityTypeId = (SELECT MIN(j.ActivityTypeId) FROM TimesheetEntryActivityTypes j WHERE j.EntryId = e.Id) " +
+                "FROM TimesheetEntries e')");
+
+            migrationBuilder.DropTable(
+                name: "TimesheetEntryActivityTypes");
 
             migrationBuilder.CreateIndex(
                 name: "IX_TimesheetEntries_ActivityTypeId",

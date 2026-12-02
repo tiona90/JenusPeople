@@ -171,4 +171,45 @@ public class TimesheetEntryActivityScopeTests
                 EntryWithActivities(NarrowedProjectId, [DevelopmentId, DesignId]), CancellationToken.None));
         Assert.Contains("activity", error.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static int[] StoredActivities(AppDbContext db) =>
+        [.. Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.TimesheetEntryActivityTypes).Select(a => a.ActivityTypeId).OrderBy(id => id)];
+
+    [Fact]
+    public async Task An_activity_listed_twice_is_stored_once()
+    {
+        using var db = SeedWorld();
+
+        var result = await ControllerFor(db).AddEntry(TimesheetId,
+            EntryWithActivities(OpenProjectId, [DevelopmentId, DevelopmentId]), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status201Created, StatusOf(result));
+        Assert.Equal([DevelopmentId], StoredActivities(db));
+    }
+
+    // An edit that keeps an activity must not delete and re-add the same row,
+    // and one that lists an activity twice must not add it twice.
+    [Fact]
+    public async Task An_edit_keeps_adds_and_drops_activities()
+    {
+        using var db = SeedWorld();
+        var created = await ControllerFor(db).AddEntry(TimesheetId,
+            EntryWithActivities(OpenProjectId, [DevelopmentId]), CancellationToken.None);
+        var entryId = ((TimesheetEntry)((ObjectResult)created.Result!).Value!).Id;
+        db.ChangeTracker.Clear();
+
+        UpdateEntryRequest Edit(int[] ids) => new()
+        {
+            Id = entryId, TimesheetId = TimesheetId, ProjectId = OpenProjectId, Date = EntryDate,
+            HoursWorked = 5m, Notes = "Work done", ActivityTypeIds = ids,
+        };
+
+        await ControllerFor(db).UpdateEntry(TimesheetId, entryId, Edit([DevelopmentId, DesignId, DesignId]), CancellationToken.None);
+        db.ChangeTracker.Clear();
+        Assert.Equal([DevelopmentId, DesignId], StoredActivities(db));
+
+        await ControllerFor(db).UpdateEntry(TimesheetId, entryId, Edit([DesignId]), CancellationToken.None);
+        db.ChangeTracker.Clear();
+        Assert.Equal([DesignId], StoredActivities(db));
+    }
 }

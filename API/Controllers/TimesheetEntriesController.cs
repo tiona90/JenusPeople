@@ -184,6 +184,7 @@ public class TimesheetEntriesController : ControllerBase
             HoursWorked = request.HoursWorked,
             Notes = request.Notes,
             ActivityTypes = request.ActivityTypeIds
+                .Distinct()
                 .Select(id => new TimesheetEntryActivityType { ActivityTypeId = id })
                 .ToList(),
             ProjectTypeId = request.ProjectTypeId,
@@ -242,8 +243,11 @@ public class TimesheetEntriesController : ControllerBase
         stored.ProjectComponentId = request.ProjectComponentId;
         stored.WorkTaskId = request.WorkTaskId;
 
-        stored.ActivityTypes.Clear();
-        foreach (var id in request.ActivityTypeIds)
+        // Only what changed: re-adding a kept row would track two with one key.
+        var requested = request.ActivityTypeIds.ToHashSet();
+        foreach (var dropped in stored.ActivityTypes.Where(a => !requested.Contains(a.ActivityTypeId)).ToList())
+            stored.ActivityTypes.Remove(dropped);
+        foreach (var id in requested.Where(id => stored.ActivityTypes.All(a => a.ActivityTypeId != id)))
             stored.ActivityTypes.Add(new TimesheetEntryActivityType { ActivityTypeId = id });
 
         var existing = await _context.TimesheetEntries

@@ -135,6 +135,24 @@ public class TimesheetReadScopeTests
 
     // Reading one timesheet by id
 
+    // The editor saves back whatever it was handed: an entry read without its
+    // activities is re-saved with none, deleting them.
+    [Fact]
+    public async Task Entries_carry_their_activities()
+    {
+        using var db = SeedWorld();
+        db.TimesheetEntryActivityTypes.AddRange(
+            new TimesheetEntryActivityType { EntryId = $"e-{OwnerTimesheetId}", ActivityTypeId = 3 },
+            new TimesheetEntryActivityType { EntryId = $"e-{OwnerTimesheetId}", ActivityTypeId = 5 });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+
+        var result = await ReadTimesheet(db, OwnerTimesheetId, OwnerUserId);
+
+        var entry = Assert.Single(result.Value!.Entries);
+        Assert.Equal([3, 5], entry.ActivityTypeIds.Order());
+    }
+
     [Fact]
     public async Task Owner_can_read_their_own_timesheet_entries_included()
     {
