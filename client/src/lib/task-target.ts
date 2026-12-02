@@ -88,6 +88,20 @@ export function estimateTargetHours(
     return { hours, workingDays, dailyMinutes }
 }
 
+/**
+ * Estimate target hours from a plain number of working days (no holiday list needed).
+ * Used by the "Approval days" field when no start + due dates are set.
+ */
+export function estimateFromWorkingDays(
+    days: number, settings: ScheduleSettings | undefined, max: number,
+): TargetEstimate | null {
+    if (!settings || !Number.isInteger(days) || days < 1) return null
+    const dailyMinutes = dailyWorkingMinutes(settings)
+    if (dailyMinutes === null) return null
+    const hours = Math.min(max, Math.max(1, Math.ceil((days * dailyMinutes) / 60)))
+    return { hours, workingDays: days, dailyMinutes }
+}
+
 /** "5 working days × 8h" — the helper text under the field. */
 export function describeEstimate(estimate: TargetEstimate): string {
     const h = Math.floor(estimate.dailyMinutes / 60)

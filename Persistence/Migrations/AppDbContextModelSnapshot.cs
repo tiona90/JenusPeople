@@ -1478,7 +1478,7 @@ namespace Persistence.Migrations
                             AllowWord = true,
                             AttachmentsRequirement = 0,
                             DescriptionRequirement = 0,
-                            DueDateRequirement = 1,
+                            DueDateRequirement = 0,
                             MaxAttachmentSizeMb = 10,
                             MaxAttachmentsPerTask = 10,
                             ProjectRequirement = 1,
