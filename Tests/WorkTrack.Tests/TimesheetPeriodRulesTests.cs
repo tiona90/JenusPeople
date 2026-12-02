@@ -98,7 +98,7 @@ public class TimesheetPeriodRulesTests
         };
 
         var thrown = await Assert.ThrowsAsync<RequestRefusedException>(() => controller.AddEntry(
-            "ts", new CreateEntryRequest { ProjectId = 1, Date = new DateTime(2024, 1, 9), HoursWorked = 4 }, CancellationToken.None));
+            "ts", new CreateEntryRequest { ProjectId = 1, Date = new DateTime(2024, 1, 9), HoursWorked = 4, Notes = "Work done" }, CancellationToken.None));
 
         Assert.Equal(TimesheetEntryValidator.OutsideWeekMessage, thrown.Message);
         Assert.Empty(db.TimesheetEntries);

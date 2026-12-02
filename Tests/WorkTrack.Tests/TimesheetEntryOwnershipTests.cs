@@ -109,6 +109,7 @@ public class TimesheetEntryOwnershipTests
         ProjectId = 2,
         Date = EntryDate,
         HoursWorked = 4m,
+        Notes = "Work done",
     };
 
     private static TimesheetEntry EditedEntry() => new()
