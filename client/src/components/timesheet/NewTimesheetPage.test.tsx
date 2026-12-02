@@ -107,7 +107,7 @@ async function renderPage(s: Setup = {}) {
 const combo = (name: string) => screen.getByRole('combobox', { name })
 
 const fillNotes = () =>
-    fireEvent.change(screen.getByPlaceholderText('Description / notes (required)'), { target: { value: 'Work' } })
+    fireEvent.change(screen.getByPlaceholderText('What did you work on? (required)'), { target: { value: 'Work' } })
 
 export async function pick(name: string, option: string | RegExp) {
     fireEvent.mouseDown(combo(name))
@@ -191,7 +191,8 @@ describe('NewTimesheetPage — a single option is filled in', () => {
         fireEvent.click(await screen.findByRole('option', { name: 'Review' }))
         fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
         await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
-        expect(combo('Activity')).toHaveTextContent('Development, Review')
+        expect(combo('Activity')).toHaveTextContent('Development+1')
+        expect(combo('Activity')).toHaveAttribute('title', 'Development, Review')
 
         fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '2' } })
         fillNotes()

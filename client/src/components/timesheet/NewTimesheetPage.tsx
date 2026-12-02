@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
@@ -1296,16 +1297,21 @@ function DayCard({
                             }}>
                                 {/* Optional, and set apart from the grid below: only for hours spent on an
                                     approved project (a Tasks-page task). Picking one fills in the project. */}
-                                <Box sx={{
-                                    pb: 1.25, mb: 1.25,
-                                    borderBottom: '1px dashed', borderBottomColor: 'divider',
-                                }}>
-                                    <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.75 }}>
-                                        <Typography sx={TASK_CAPTION_SX}>Approved project</Typography>
-                                        <Typography sx={{ fontSize: 11, color: 'text.disabled' }}>
-                                            Optional · picking one fills in the project
-                                        </Typography>
-                                    </Stack>
+                                <Stack
+                                    direction={{ xs: 'column', sm: 'row' }}
+                                    alignItems={{ xs: 'stretch', sm: 'center' }}
+                                    spacing={{ xs: 0.75, sm: 1.5 }}
+                                    sx={{
+                                        pb: 1.25, mb: 1.25,
+                                        borderBottom: '1px dashed', borderBottomColor: 'divider',
+                                    }}
+                                >
+                                    <Typography
+                                        sx={{ ...TASK_CAPTION_SX, flexShrink: 0 }}
+                                        title="Optional. Picking one fills in the project."
+                                    >
+                                        Approved project <Box component="span" sx={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0, color: 'text.disabled' }}>(optional)</Box>
+                                    </Typography>
                                     <Select
                                         size="small"
                                         displayEmpty
@@ -1320,7 +1326,7 @@ function DayCard({
                                         }
                                         sx={{
                                             ...TASK_FIELD_SX,
-                                            width: { xs: '100%', sm: 'calc(50% - 6px)' },
+                                            width: { xs: '100%', sm: 'min(420px, 100%)' },
                                             '& .MuiSelect-select': { ...TASK_FIELD_SX['& .MuiSelect-select'], pl: 0 },
                                         }}
                                         inputProps={{ 'aria-label': 'Approved project' }}
@@ -1348,7 +1354,7 @@ function DayCard({
                                             </MenuItem>
                                         ))}
                                     </Select>
-                                </Box>
+                                </Stack>
                                 <Box data-testid="entry-captions" sx={{
                                     display: 'grid',
                                     gridTemplateColumns: grid,
@@ -1452,8 +1458,17 @@ function DayCard({
                                         const ids = selected as string[]
                                         if (ids.length === 0) return <Box component="em" sx={{ color: 'text.disabled' }}>Activity…</Box>
                                         const all = [...options.activities, ...keptActivities]
-                                        return ids.map(id => { const a = all.find(x => String(x.id) === id); return a?.icon ? `${a.icon} ${a.name}` : (a?.name ?? id) }).join(', ')
+                                        const label = (id: string) => { const a = all.find(x => String(x.id) === id); return a?.icon ? `${a.icon} ${a.name}` : (a?.name ?? id) }
+                                        // Chips, as the other multi-selects use. The field is narrow, so the first
+                                        // activity shows and the rest are a "+N" chip; the full list is on hover.
+                                        return (
+                                            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+                                                <Chip size="small" label={label(ids[0])} sx={{ minWidth: 0, maxWidth: '100%' }} />
+                                                {ids.length > 1 && <Chip size="small" label={`+${ids.length - 1}`} />}
+                                            </Stack>
+                                        )
                                     }}
+                                    SelectDisplayProps={{ title: t.activityTypeIds.map((id) => [...options.activities, ...keptActivities].find((x) => String(x.id) === id)?.name ?? id).join(', ') }}
                                     sx={TASK_FIELD_SX}
                                     inputProps={{ 'aria-label': 'Activity' }}
                                 >
@@ -1523,7 +1538,7 @@ function DayCard({
                                     size="small"
                                     value={t.notes}
                                     onChange={(e) => onUpdateTask(t._id, 'notes', e.target.value)}
-                                    placeholder="Description / notes (required)"
+                                    placeholder="What did you work on? (required)"
                                     disabled={disabled}
                                     error={!!err?.notes}
                                     inputProps={{ 'aria-label': 'Description / notes' }}
