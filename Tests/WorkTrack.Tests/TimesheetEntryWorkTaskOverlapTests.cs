@@ -49,6 +49,27 @@ public class TimesheetEntryWorkTaskOverlapTests
         Assert.False(result.IsValid);
     }
 
+    // Same project, type, component and activities, but a different piece of work:
+    // the description is what tells two entries apart.
+    [Fact]
+    public void Different_descriptions_are_two_entries()
+    {
+        var other = Row("b", taskId: null);
+        other.Notes = "Advices document";
+        var result = TimesheetEntryValidator.Validate(other, [Row("a", taskId: null)], Today);
+        Assert.True(result.IsValid, result.Error);
+    }
+
+    [Fact]
+    public void The_same_description_differing_only_in_case_and_spacing_is_a_duplicate()
+    {
+        var other = Row("b", taskId: null);
+        other.Notes = "  WORK DONE ";
+        var result = TimesheetEntryValidator.Validate(other, [Row("a", taskId: null)], Today);
+        Assert.False(result.IsValid);
+        Assert.Contains("already exists", result.Error);
+    }
+
     [Fact]
     public void Different_tasks_still_share_the_24_hour_day()
     {

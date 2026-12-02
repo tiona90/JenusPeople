@@ -445,8 +445,8 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
         const seen = new Set<string>()
         const template = (buckets[key]?.tasks ?? []).filter((t) => {
             if (!t.projectId) return false
-            // The server's one-entry-per-date key; activities are not part of it.
-            const pair = `${t.projectTypeId}|${t.projectId}|${t.projectComponentId}|${t.workTaskId}`
+            // The server's one-entry-per-date key; activities are not part of it, the description is.
+            const pair = `${t.projectTypeId}|${t.projectId}|${t.projectComponentId}|${t.workTaskId}|${t.notes.trim().toLowerCase()}`
             if (seen.has(pair)) return false
             seen.add(pair)
             return true

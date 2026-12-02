@@ -103,16 +103,19 @@ public static class TimesheetEntryValidator
             .Where(e => e.Id != candidate.Id && e.Date.Date == candidate.Date.Date)
             .ToList();
 
-        // Project, type, component and task together form the duplicate key — activity
-        // is no longer part of it, since one entry now carries multiple activities.
-        // Two tasks on one project are two pieces of work. Rows that leave all of
+        // Project, type, component, task and description together form the duplicate
+        // key — activity is not part of it, since one entry carries several. Two
+        // tasks, or two descriptions, on one project are two pieces of work; only a
+        // row repeating the same description is a duplicate. Rows that leave all of
         // them blank still collide, which is the pre-type behaviour unchanged.
+        static string Described(string? notes) => (notes ?? string.Empty).Trim();
         if (sameDayEntries.Any(e =>
                 e.ProjectId == candidate.ProjectId
                 && e.ProjectTypeId == candidate.ProjectTypeId
                 && e.ProjectComponentId == candidate.ProjectComponentId
-                && e.WorkTaskId == candidate.WorkTaskId))
-            return ValidationResult.Fail("An entry for this project, type and component on this date already exists.");
+                && e.WorkTaskId == candidate.WorkTaskId
+                && string.Equals(Described(e.Notes), Described(candidate.Notes), StringComparison.OrdinalIgnoreCase)))
+            return ValidationResult.Fail("An entry with the same project, type, component and description on this date already exists.");
 
         var dailyTotal = sameDayEntries.Sum(e => e.HoursWorked) + candidate.HoursWorked;
         if (dailyTotal > MaxHoursPerDay)
