@@ -517,18 +517,15 @@ describe('TaskDialog', () => {
         expect(api.updateWorkTask).toHaveBeenCalledWith(8, expect.objectContaining({ assigneeIds: ['u-sam'] }))
     })
 
-    it('requires a due date and target hours by default, and says why', async () => {
+    it('requires target hours by default but not a due date, and says why', async () => {
         api.getWorkTaskSettings.mockResolvedValue(DEFAULT_TASK_SETTINGS)
         renderDialog()
         fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: 'Chase notes' } })
         await choose('Department', 'Sales')
         await choose('Project', 'CRM Rollout')
 
-        expect(await screen.findByText('Due date is required.')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled()
-
-        fireEvent.change(screen.getByLabelText(/Due date/), { target: { value: '2026-10-01' } })
         expect(await screen.findByText('Target hours are required.')).toBeInTheDocument()
+        expect(screen.queryByText('Due date is required.')).toBeNull()
         expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled()
 
         fireEvent.change(screen.getByRole('spinbutton', { name: /^Target hours/ }), { target: { value: '12' } })

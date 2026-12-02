@@ -7,11 +7,11 @@ import {
 const values = { description: '', dueDate: '', targetHours: null, projectId: 10 }
 
 describe('task settings', () => {
-    it('defaults: project, due date and target hours required, the rest optional', () => {
+    it('defaults: project and target hours required, the due date and the rest optional', () => {
         const filled = { ...values, dueDate: '2026-10-01', targetHours: 8 }
         expect(fieldRequirementError(DEFAULT_TASK_SETTINGS, filled)).toBeNull()
         expect(fieldRequirementError(DEFAULT_TASK_SETTINGS, { ...filled, projectId: null })).toBe(PROJECT_REQUIRED_MESSAGE)
-        expect(fieldRequirementError(DEFAULT_TASK_SETTINGS, { ...filled, dueDate: '' })).toBe(DUE_DATE_REQUIRED_MESSAGE)
+        expect(fieldRequirementError(DEFAULT_TASK_SETTINGS, { ...filled, dueDate: '' })).toBeNull()
         expect(fieldRequirementError(DEFAULT_TASK_SETTINGS, { ...filled, targetHours: null })).toBe(TARGET_HOURS_REQUIRED_MESSAGE)
     })
 
