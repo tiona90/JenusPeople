@@ -11,7 +11,7 @@ import { getAppSettings } from '../../lib/api/settings'
 import { addWorkTaskAttachment, createWorkTask, getWorkTaskAssignees, getWorkTaskDepartments, getWorkTaskProjects, updateWorkTask, updateWorkTaskStatus } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { describeKinds } from '../../lib/task-attachments'
-import { describeEstimate, estimateTargetHours, yearsBetween } from '../../lib/task-target'
+import { describeEstimate, estimateFromWorkingDays, estimateTargetHours, yearsBetween } from '../../lib/task-target'
 import { fieldRequirementError, isShown, needsAttachmentBeforeDone, requirementOf, attachmentLimits } from '../../lib/task-settings'
 import { useWorkTaskSettings } from '../../lib/task-settings-query'
 import type { UpsertWorkTaskRequest, WorkTask, WorkTaskAttachment, WorkTaskPriority, WorkTaskStatus } from '../../lib/types'
@@ -23,6 +23,7 @@ const TITLE_MAX = 200
 const DESCRIPTION_MAX = 2000
 // Mirrors WorkTask.MaxTargetHours on the server.
 const TARGET_HOURS_MAX = 9999
+const APPROVAL_DAYS_MAX = 999
 // The assignee menu's first item. Picking it empties the selection, and an empty
 // selection is sent as-is: the server assigns everyone eligible in the department.
 const EVERYONE = '__everyone__'
@@ -67,6 +68,7 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
     const [priority, setPriority] = useState<WorkTaskPriority>('Normal')
     const [status, setStatus] = useState<WorkTaskStatus>('ToDo')
     const [targetHours, setTargetHours] = useState('')
+    const [approvalDays, setApprovalDays] = useState('')
     // A saved task's files change on the server as they are picked; a new task's wait here.
     const [attachments, setAttachments] = useState<WorkTaskAttachment[]>([])
     const [stagedFiles, setStagedFiles] = useState<File[]>([])
@@ -86,13 +88,14 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
         setPriority(task?.priority ?? 'Normal')
         setStatus(task?.status ?? 'ToDo')
         setTargetHours(task?.targetHours != null ? String(task.targetHours) : '')
+        setApprovalDays('')
         setAttachments(task?.attachments ?? [])
         setStagedFiles([])
     }, [open, task])
 
     // The working week and its public holidays, for the hours the dates come to.
     const holidayYears = yearsBetween(startDate, dueDate)
-    const appSettings = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings, enabled: open && holidayYears.length > 0, staleTime: ONE_HOUR })
+    const appSettings = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings, enabled: open && (holidayYears.length > 0 || approvalDays !== ''), staleTime: ONE_HOUR })
     const holidayQueries = useQueries({
         queries: holidayYears.map((year) => ({
             queryKey: ['holidays', year],
@@ -110,12 +113,21 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
         [startDate, dueDate, appSettings.data, holidayKeys, holidaysLoaded],
     )
     // With a start and a due date that come to a figure, the hours are that figure and
-    // the field is read-only. Clearing the start date hands the field back, keeping the
-    // last figure as a starting point. An edited task's stored hours follow its dates too.
+    // the field is read-only. Dates take priority over approval days when both are set.
     const hoursFromDates = estimate !== null
+    const parsedApprovalDays = parseTarget(approvalDays, APPROVAL_DAYS_MAX)
+    const approvalDaysEstimate = useMemo(
+        () => !hoursFromDates && typeof parsedApprovalDays === 'number'
+            ? estimateFromWorkingDays(parsedApprovalDays, appSettings.data, TARGET_HOURS_MAX)
+            : null,
+        [hoursFromDates, parsedApprovalDays, appSettings.data],
+    )
+    // The effective estimate: dates win; approval days fill in when no dates are set.
+    const effectiveEstimate = estimate ?? approvalDaysEstimate
+    const hoursLocked = effectiveEstimate !== null
     useEffect(() => {
-        if (estimate) setTargetHours(String(estimate.hours))
-    }, [estimate])
+        if (effectiveEstimate) setTargetHours(String(effectiveEstimate.hours))
+    }, [effectiveEstimate])
 
     const departments = useQuery({ queryKey: ['work-tasks', 'departments'], queryFn: getWorkTaskDepartments, enabled: open })
 
@@ -471,6 +483,17 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
                     </Stack>}
                     <Stack direction="row" spacing={2}>
                         {isShown(settings, 'targetHours') && <TextField
+                            label="Approval days"
+                            type="number"
+                            value={approvalDays}
+                            onChange={(e) => setApprovalDays(e.target.value)}
+                            error={approvalDays !== '' && parsedApprovalDays === 'invalid'}
+                            helperText={approvalDays !== '' && parsedApprovalDays === 'invalid' ? `1 to ${APPROVAL_DAYS_MAX}` : 'Working days to approve'}
+                            disabled={hoursFromDates}
+                            slotProps={{ htmlInput: { min: 1, max: APPROVAL_DAYS_MAX, step: 1 } }}
+                            sx={{ flex: 1 }}
+                        />}
+                        {isShown(settings, 'targetHours') && <TextField
                             label="Target hours"
                             type="number"
                             value={targetHours}
@@ -480,12 +503,12 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
                             helperText={
                                 hours === 'invalid'
                                     ? `1 to ${TARGET_HOURS_MAX}`
-                                    : estimate
-                                      ? `${describeEstimate(estimate)} — from the dates`
+                                    : effectiveEstimate
+                                      ? `${describeEstimate(effectiveEstimate)} — from ${hoursFromDates ? 'the dates' : 'approval days'}`
                                       : 'Estimated effort'
                             }
                             slotProps={{
-                                input: { readOnly: hoursFromDates },
+                                input: { readOnly: hoursLocked },
                                 htmlInput: { min: 1, max: TARGET_HOURS_MAX, step: 1 },
                             }}
                             sx={{ flex: 1 }}

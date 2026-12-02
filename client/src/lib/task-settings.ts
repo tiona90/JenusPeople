@@ -15,7 +15,7 @@ export const ATTACHMENT_REQUIRED_MESSAGE = 'Attach a file before marking this ta
 /** Today's behaviour; also what an older API with no settings endpoint reads as. */
 export const DEFAULT_TASK_SETTINGS: WorkTaskSettings = {
     descriptionRequirement: 'Optional',
-    dueDateRequirement: 'Required',
+    dueDateRequirement: 'Optional',
     targetHoursRequirement: 'Required',
     attachmentsRequirement: 'Optional',
     projectRequirement: 'Required',
