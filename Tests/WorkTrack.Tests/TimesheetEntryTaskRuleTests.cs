@@ -82,7 +82,7 @@ public class TimesheetEntryTaskRuleTests
 
     private static CreateEntryRequest Entry(int? taskId, int projectId = ProjectA) => new()
     {
-        ProjectId = projectId, Date = Day, HoursWorked = 4m, WorkTaskId = taskId,
+        ProjectId = projectId, Date = Day, HoursWorked = 4m, WorkTaskId = taskId, Notes = "Work done",
     };
 
     private static async Task<string> RefusalAsync(AppDbContext db, CreateEntryRequest request) =>

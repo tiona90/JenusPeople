@@ -90,6 +90,7 @@ public class TimesheetEntryActivityScopeTests
         Date = EntryDate,
         HoursWorked = 4m,
         ActivityTypeId = activityTypeId,
+        Notes = "Work done",
     };
 
     private static int StatusOf(ActionResult<TimesheetEntry> result) => result.Result switch

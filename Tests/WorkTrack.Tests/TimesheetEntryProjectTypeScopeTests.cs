@@ -96,6 +96,7 @@ public class TimesheetEntryProjectTypeScopeTests
         Date = EntryDate,
         HoursWorked = hours,
         ProjectTypeId = projectTypeId,
+        Notes = "Work done",
     };
 
     private static int StatusOf(ActionResult<TimesheetEntry> result) => result.Result switch

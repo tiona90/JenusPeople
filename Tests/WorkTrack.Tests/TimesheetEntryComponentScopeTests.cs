@@ -93,6 +93,7 @@ public class TimesheetEntryComponentScopeTests
         Date = EntryDate,
         HoursWorked = hours,
         ProjectComponentId = componentId,
+        Notes = "Work done",
     };
 
     private static int StatusOf(ActionResult<TimesheetEntry> result) => result.Result switch

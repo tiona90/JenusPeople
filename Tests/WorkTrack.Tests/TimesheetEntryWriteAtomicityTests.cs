@@ -69,7 +69,7 @@ public class TimesheetEntryWriteAtomicityTests
         },
     };
 
-    private static CreateEntryRequest NewEntry() => new() { ProjectId = 2, Date = new DateTime(2024, 1, 2), HoursWorked = 4 };
+    private static CreateEntryRequest NewEntry() => new() { ProjectId = 2, Date = new DateTime(2024, 1, 2), HoursWorked = 4, Notes = "Work done" };
 
     [Fact]
     public async Task A_failed_total_write_rolls_back_the_entry()
