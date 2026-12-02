@@ -241,7 +241,6 @@ function buildBucketsFromEntries(
     }
     for (const k of Object.keys(out)) {
         if (out[k].tasks.length === 0) out[k].tasks.push(newTask())
-        else out[k].open = true
     }
     return out
 }
@@ -295,6 +294,8 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
     )
 
     const lastLoadedKeyRef = useRef<string>('')
+    const stackRef = useRef<HTMLDivElement | null>(null)
+    const hasScrolledToToday = useRef(false)
 
     useEffect(() => {
         const cacheKey = currentTs
@@ -712,6 +713,18 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
         return () => window.removeEventListener('beforeunload', handleBeforeUnload)
     }, [isDirty, isEditable])
 
+    // Scroll today's card into view once the day list is fully rendered.
+    useEffect(() => {
+        if (showLoading) return
+        if (hasScrolledToToday.current) return
+        hasScrolledToToday.current = true
+        const id = setTimeout(() => {
+            const el = stackRef.current?.querySelector<HTMLElement>('[data-today]')
+            el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }, 80)
+        return () => clearTimeout(id)
+    }, [showLoading])
+
     return (
         <Box sx={{ maxWidth: 960 }}>
             {/* Week navigation bar */}
@@ -779,7 +792,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                     <CircularProgress size={24} />
                 </Box>
             ) : (
-                <Stack spacing={1.25} sx={{ mb: 1.75 }}>
+                <Stack ref={stackRef} spacing={1.25} sx={{ mb: 1.75 }}>
                     {dayDates.map((d, i) => {
                         const key = isoDate(d)
                         const bucket = buckets[key]
@@ -1133,16 +1146,18 @@ function DayCard({
     const metaColor = isEmptyWeekday ? 'warning.dark' : 'text.secondary'
 
     return (
-        <Box sx={{
-            bgcolor: isFuture || isWeekend ? 'action.hover' : 'background.paper',
-            border: '1px solid',
-            borderColor: isToday ? 'primary.main' : 'divider',
-            borderLeftWidth: leftAccent ? 3 : 1,
-            borderLeftColor: leftAccent ?? (isToday ? 'primary.main' : 'divider'),
-            borderRadius: '10px',
-            overflow: 'hidden',
-            transition: 'border-color 0.15s',
-        }}>
+        <Box
+            data-today={isToday || undefined}
+            sx={{
+                bgcolor: isFuture || isWeekend ? 'action.hover' : 'background.paper',
+                border: '1px solid',
+                borderColor: isToday ? 'primary.main' : 'divider',
+                borderLeftWidth: leftAccent ? 3 : 1,
+                borderLeftColor: leftAccent ?? (isToday ? 'primary.main' : 'divider'),
+                borderRadius: '10px',
+                overflow: 'hidden',
+                transition: 'border-color 0.15s',
+            }}>
             <Box
                 onClick={isFuture ? undefined : onToggle}
                 sx={{
