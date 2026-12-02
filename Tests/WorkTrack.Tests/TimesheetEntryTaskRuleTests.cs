@@ -163,7 +163,7 @@ public class TimesheetEntryTaskRuleTests
 
         var edited = new TimesheetEntry
         {
-            Id = "e-1", TimesheetId = TimesheetId, ProjectId = ProjectA, Date = Day, HoursWorked = 3m, WorkTaskId = DoneTask,
+            Id = "e-1", TimesheetId = TimesheetId, ProjectId = ProjectA, Date = Day, HoursWorked = 3m, WorkTaskId = DoneTask, Notes = "Work done",
         };
         var result = await ControllerFor(db).UpdateEntry(TimesheetId, "e-1", edited, CancellationToken.None);
 
@@ -179,7 +179,7 @@ public class TimesheetEntryTaskRuleTests
 
         var moved = new TimesheetEntry
         {
-            Id = "e-1", TimesheetId = TimesheetId, ProjectId = ProjectB, Date = Day, HoursWorked = 2m, WorkTaskId = OpenTask,
+            Id = "e-1", TimesheetId = TimesheetId, ProjectId = ProjectB, Date = Day, HoursWorked = 2m, WorkTaskId = OpenTask, Notes = "Work done",
         };
         var error = await Assert.ThrowsAsync<RequestRefusedException>(() =>
             ControllerFor(db).UpdateEntry(TimesheetId, "e-1", moved, CancellationToken.None));

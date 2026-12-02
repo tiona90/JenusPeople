@@ -124,7 +124,7 @@ public class LogTaskTimeTests
         await SheetFor(db, Employee, TimesheetStatus.Draft);
         interceptor.Armed = true;
 
-        var result = await Log(db, id, Employee, Monday, 2m, assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 2m, "Work done", assignedOnly: true);
 
         Assert.False(result.IsSuccess);
         Assert.Equal(ResultErrorKind.Conflict, result.ErrorKind);
@@ -139,8 +139,8 @@ public class LogTaskTimeTests
         var first = await Seeded(db, NewTask(Sales, Hr, Employee, "first", WorkTaskStatus.InProgress));
         var second = await Seeded(db, NewTask(Sales, Hr, Employee, "second", WorkTaskStatus.ToDo));
 
-        await Log(db, first, Employee, Monday, 2m, assignedOnly: true);
-        var result = await Log(db, second, Employee, Monday, 3m, assignedOnly: true);
+        await Log(db, first, Employee, Monday, 2m, "Work done", assignedOnly: true);
+        var result = await Log(db, second, Employee, Monday, 3m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(2, await db.TimesheetEntries.CountAsync());
@@ -155,7 +155,7 @@ public class LogTaskTimeTests
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
         var sheet = await SheetFor(db, Employee, TimesheetStatus.Rejected);
 
-        var result = await Log(db, id, Employee, Monday, 1m, assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 1m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(sheet.Id, result.Value!.TimesheetId);
@@ -189,7 +189,7 @@ public class LogTaskTimeTests
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
         var sunday = new DateOnly(2026, 10, 18);
 
-        var result = await Log(db, id, Employee, sunday, 1m, assignedOnly: true);
+        var result = await Log(db, id, Employee, sunday, 1m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(new DateOnly(2026, 10, 12), result.Value!.WeekStart);
@@ -202,9 +202,9 @@ public class LogTaskTimeTests
         await SeedAsync(db);
         var first = await Seeded(db, NewTask(Sales, Hr, Employee, "first", WorkTaskStatus.InProgress));
         var second = await Seeded(db, NewTask(Sales, Hr, Employee, "second", WorkTaskStatus.InProgress));
-        await Log(db, first, Employee, Monday, 8m, assignedOnly: true);
+        await Log(db, first, Employee, Monday, 8m, "Work done", assignedOnly: true);
 
-        var result = await Log(db, second, Employee, Monday, 17m, assignedOnly: true);
+        var result = await Log(db, second, Employee, Monday, 17m, "Work done", assignedOnly: true);
 
         Assert.False(result.IsSuccess);
         Assert.Equal(ResultErrorKind.Invalid, result.ErrorKind);
@@ -304,7 +304,7 @@ public class LogTaskTimeTests
         await SeedAsync(db);
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.AwaitingConfirmation));
 
-        var result = await Log(db, id, Employee, Monday, 1m, assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 1m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
     }
@@ -337,7 +337,7 @@ public class LogTaskTimeTests
         await db.SaveChangesAsync();
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
 
-        var result = await Log(db, id, Employee, Monday, 1m, assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 1m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
         var entry = await db.TimesheetEntries.AsNoTracking().SingleAsync();
@@ -360,7 +360,7 @@ public class LogTaskTimeTests
         task.ProjectTypeId = 2;
         var id = await Seeded(db, task);
 
-        var result = await Log(db, id, Employee, Monday, 1m, assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 1m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(2, (await db.TimesheetEntries.AsNoTracking().SingleAsync()).ProjectTypeId);
@@ -376,7 +376,7 @@ public class LogTaskTimeTests
         await db.SaveChangesAsync();
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
 
-        await Log(db, id, Employee, Monday, 1m, assignedOnly: true);
+        await Log(db, id, Employee, Monday, 1m, "Work done", assignedOnly: true);
 
         Assert.Equal(1, (await db.TimesheetEntries.AsNoTracking().SingleAsync()).ProjectComponentId);
     }
@@ -419,13 +419,13 @@ public class LogTaskTimeTests
         db.ProjectDepartments.Add(new ProjectDepartment { ProjectId = 13, DepartmentId = Sales });
         await db.SaveChangesAsync();
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
-        await Log(db, id, Employee, Monday, 2m, assignedOnly: true);
+        await Log(db, id, Employee, Monday, 2m, "Work done", assignedOnly: true);
         var task = await db.WorkTasks.SingleAsync(t => t.Id == id);
         task.ProjectId = 13;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var result = await Log(db, id, Employee, Monday, 1m, assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 1m, "Work done", assignedOnly: true);
 
         Assert.True(result.IsSuccess, result.Error);
         var entries = await db.TimesheetEntries.AsNoTracking().OrderBy(e => e.ProjectId).ToListAsync();
