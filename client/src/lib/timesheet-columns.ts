@@ -33,7 +33,7 @@ export interface NarrowingColumns {
 export interface NarrowingValues {
     projectTypeId: string
     projectComponentId: string
-    activityTypeId: string
+    activityTypeIds: string[]
 }
 
 /**
@@ -82,7 +82,7 @@ export function fillSingleOptions<T extends NarrowingValues>(row: T, project: Pr
         ...row,
         projectTypeId: row.projectTypeId || (singleId(o.types) ?? ''),
         projectComponentId: row.projectComponentId || (singleId(o.components) ?? ''),
-        activityTypeId: row.activityTypeId || (singleId(o.activities) ?? ''),
+        activityTypeIds: row.activityTypeIds.length > 0 ? row.activityTypeIds : (singleId(o.activities) != null ? [singleId(o.activities)!] : []),
     }
 }
 

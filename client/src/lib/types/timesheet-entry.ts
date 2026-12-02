@@ -1,5 +1,4 @@
 import type { Project } from './project';
-import type { ProjectActivityType } from './project-activity-type';
 import type { ProjectComponent } from './project-component';
 import type { ProjectType } from './project-type';
 
@@ -11,8 +10,7 @@ export interface TimesheetEntry {
     date: string;
     hoursWorked: number;
     notes?: string | null;
-    activityTypeId?: number | null;
-    activityType?: ProjectActivityType;
+    activityTypeIds: number[];
     // Which kind of engagement this row's work was — one of the types its
     // project is classified as. Null on every entry predating the field, and on
     // rows logged against an unclassified project.

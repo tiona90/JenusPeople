@@ -40,3 +40,17 @@ export function retainedActivityId(
         ? activityTypeId
         : ''
 }
+
+/**
+ * Multi-select variant of {@link retainedActivityId}: keeps only those IDs
+ * the new project still offers, dropping any it has not assigned.
+ */
+export function retainedActivityIds(
+    activityTypeIds: string[],
+    project: Project | undefined,
+    catalogue: ProjectActivityType[],
+): string[] {
+    if (activityTypeIds.length === 0) return []
+    const offered = new Set(activityOptionsFor(project, catalogue).map((a) => String(a.id)))
+    return activityTypeIds.filter((id) => offered.has(id))
+}

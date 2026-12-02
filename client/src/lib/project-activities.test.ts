@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityOptionsFor, retainedActivityId } from './project-activities'
+import { activityOptionsFor, retainedActivityId, retainedActivityIds } from './project-activities'
 import type { Project, ProjectActivity, ProjectActivityType } from './types'
 
 function activityType(id: number, name: string, isActive = true): ProjectActivityType {
@@ -66,5 +66,23 @@ describe('retainedActivityId', () => {
 
     it('leaves an empty activity empty', () => {
         expect(retainedActivityId('', project(assigned(DEVELOPMENT)), CATALOGUE)).toBe('')
+    })
+})
+
+describe('retainedActivityIds', () => {
+    it('keeps ids the new project still offers', () => {
+        expect(retainedActivityIds(['1', '2'], project(assigned(DEVELOPMENT), assigned(TESTING)), CATALOGUE)).toEqual(['1', '2'])
+    })
+
+    it('drops ids the new project does not offer', () => {
+        expect(retainedActivityIds(['1', '3'], project(assigned(DEVELOPMENT)), CATALOGUE)).toEqual(['1'])
+    })
+
+    it('keeps all ids when the project has assigned none (whole catalogue)', () => {
+        expect(retainedActivityIds(['1', '3'], project(), CATALOGUE)).toEqual(['1', '3'])
+    })
+
+    it('returns empty when the input is empty', () => {
+        expect(retainedActivityIds([], project(assigned(DEVELOPMENT)), CATALOGUE)).toEqual([])
     })
 })

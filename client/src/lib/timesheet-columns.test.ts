@@ -22,7 +22,7 @@ function project(over: Partial<Project>): Project {
 const APOLLO = project({ types: [summary(SUPPORT)], components: [summary(DM)], activities: [summary(DEV), summary(REVIEW)] })
 const UNCLASSIFIED = project({ id: 11, name: 'Borealis' })
 
-const blank = { projectTypeId: '', projectComponentId: '', activityTypeId: '' }
+const blank = { projectTypeId: '', projectComponentId: '', activityTypeIds: [] as string[] }
 
 describe('narrowingColumns', () => {
     it('shows a column only when its catalogue has two or more entries', () => {
@@ -53,7 +53,7 @@ describe('narrowingOptions', () => {
 
 describe('fillSingleOptions', () => {
     it('fills the blanks the project leaves exactly one answer for', () => {
-        expect(fillSingleOptions(blank, APOLLO, ALL)).toEqual({ projectTypeId: '1', projectComponentId: '1', activityTypeId: '' })
+        expect(fillSingleOptions(blank, APOLLO, ALL)).toEqual({ projectTypeId: '1', projectComponentId: '1', activityTypeIds: [] })
     })
 
     it('never overwrites a value already on the row', () => {

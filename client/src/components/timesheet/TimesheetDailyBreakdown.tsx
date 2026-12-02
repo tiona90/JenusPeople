@@ -89,7 +89,7 @@ export default function TimesheetDailyBreakdown({ ts, title = 'Daily breakdown' 
                 // Blank parts are left out, so an untyped entry reads as project alone.
                 const type = e.projectTypeId != null ? typeById.get(e.projectTypeId)?.name : undefined
                 const component = e.projectComponentId != null ? componentById.get(e.projectComponentId)?.name : undefined
-                const activity = e.activityTypeId != null ? activityById.get(e.activityTypeId)?.name : undefined
+                const activity = e.activityTypeIds.length > 0 ? e.activityTypeIds.map((id) => activityById.get(id)?.name).filter(Boolean).join(', ') : undefined
                 const workTask = e.workTaskId != null ? taskById.get(e.workTaskId) : undefined
                 return {
                     hours: Number(e.hoursWorked),
