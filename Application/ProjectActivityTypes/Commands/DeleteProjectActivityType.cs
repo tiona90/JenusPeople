@@ -20,7 +20,7 @@ public class DeleteProjectActivityType
             if (activityType is null)
                 return Result<Unit>.Failure("Activity type not found.");
 
-            var inUse = await context.TimesheetEntries.AnyAsync(e => e.ActivityTypeId == request.Id, cancellationToken);
+            var inUse = await context.TimesheetEntryActivityTypes.AnyAsync(e => e.ActivityTypeId == request.Id, cancellationToken);
             if (inUse)
                 return Result<Unit>.Conflict("Cannot delete activity type because it is used by timesheet entries.");
 

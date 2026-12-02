@@ -1079,9 +1079,6 @@ namespace Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<int?>("ActivityTypeId")
-                        .HasColumnType("int");
-
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
@@ -1111,8 +1108,6 @@ namespace Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ActivityTypeId");
-
                     b.HasIndex("ProjectComponentId");
 
                     b.HasIndex("ProjectId");
@@ -1124,6 +1119,21 @@ namespace Persistence.Migrations
                     b.HasIndex("WorkTaskId");
 
                     b.ToTable("TimesheetEntries");
+                });
+
+            modelBuilder.Entity("Domain.TimesheetEntryActivityType", b =>
+                {
+                    b.Property<string>("EntryId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("ActivityTypeId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EntryId", "ActivityTypeId");
+
+                    b.HasIndex("ActivityTypeId");
+
+                    b.ToTable("TimesheetEntryActivityTypes");
                 });
 
             modelBuilder.Entity("Domain.TimesheetStatusHistory", b =>
@@ -1826,11 +1836,6 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Domain.TimesheetEntry", b =>
                 {
-                    b.HasOne("Domain.ProjectActivityType", "ActivityType")
-                        .WithMany()
-                        .HasForeignKey("ActivityTypeId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Domain.ProjectComponent", "ProjectComponent")
                         .WithMany()
                         .HasForeignKey("ProjectComponentId")
@@ -1858,8 +1863,6 @@ namespace Persistence.Migrations
                         .HasForeignKey("WorkTaskId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("ActivityType");
-
                     b.Navigation("Project");
 
                     b.Navigation("ProjectComponent");
@@ -1869,6 +1872,25 @@ namespace Persistence.Migrations
                     b.Navigation("Timesheet");
 
                     b.Navigation("WorkTask");
+                });
+
+            modelBuilder.Entity("Domain.TimesheetEntryActivityType", b =>
+                {
+                    b.HasOne("Domain.ProjectActivityType", "ActivityType")
+                        .WithMany()
+                        .HasForeignKey("ActivityTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.TimesheetEntry", "Entry")
+                        .WithMany("ActivityTypes")
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ActivityType");
+
+                    b.Navigation("Entry");
                 });
 
             modelBuilder.Entity("Domain.TimesheetStatusHistory", b =>
@@ -2130,6 +2152,11 @@ namespace Persistence.Migrations
                     b.Navigation("Entries");
 
                     b.Navigation("StatusHistory");
+                });
+
+            modelBuilder.Entity("Domain.TimesheetEntry", b =>
+                {
+                    b.Navigation("ActivityTypes");
                 });
 
             modelBuilder.Entity("Domain.User", b =>

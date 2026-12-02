@@ -19,10 +19,24 @@ public class CreateEntryRequest
     public DateTime Date { get; set; }
     public decimal HoursWorked { get; set; }
     public string? Notes { get; set; }
-    public int? ActivityTypeId { get; set; }
+    public int[] ActivityTypeIds { get; set; } = [];
     public int? ProjectTypeId { get; set; }
     public int? ProjectComponentId { get; set; }
     /// <summary>One of the owner's open tasks on this project, or null — see TimesheetEntryTaskRule.</summary>
+    public int? WorkTaskId { get; set; }
+}
+
+public class UpdateEntryRequest
+{
+    public string Id { get; set; } = string.Empty;
+    public string TimesheetId { get; set; } = string.Empty;
+    public int ProjectId { get; set; }
+    public DateTime Date { get; set; }
+    public decimal HoursWorked { get; set; }
+    public string? Notes { get; set; }
+    public int[] ActivityTypeIds { get; set; } = [];
+    public int? ProjectTypeId { get; set; }
+    public int? ProjectComponentId { get; set; }
     public int? WorkTaskId { get; set; }
 }
 
@@ -169,7 +183,9 @@ public class TimesheetEntriesController : ControllerBase
             Date = request.Date,
             HoursWorked = request.HoursWorked,
             Notes = request.Notes,
-            ActivityTypeId = request.ActivityTypeId,
+            ActivityTypes = request.ActivityTypeIds
+                .Select(id => new TimesheetEntryActivityType { ActivityTypeId = id })
+                .ToList(),
             ProjectTypeId = request.ProjectTypeId,
             ProjectComponentId = request.ProjectComponentId,
             WorkTaskId = request.WorkTaskId,
@@ -205,41 +221,52 @@ public class TimesheetEntriesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateEntry(string timesheetId, string entryId, TimesheetEntry entry, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateEntry(string timesheetId, string entryId, UpdateEntryRequest request, CancellationToken cancellationToken)
     {
-        if (entryId != entry.Id || timesheetId != entry.TimesheetId)
+        if (entryId != request.Id || timesheetId != request.TimesheetId)
             return BadRequest("Id or TimesheetId mismatch");
 
         var denied = await DenyIfNotWritableAsync(timesheetId, cancellationToken);
         if (denied is not null) return denied;
+
+        var stored = await _context.TimesheetEntries
+            .Include(e => e.ActivityTypes)
+            .FirstOrDefaultAsync(e => e.Id == entryId && e.TimesheetId == timesheetId, cancellationToken);
+        if (stored is null) return NotFound();
+
+        stored.ProjectId = request.ProjectId;
+        stored.Date = request.Date;
+        stored.HoursWorked = request.HoursWorked;
+        stored.Notes = request.Notes;
+        stored.ProjectTypeId = request.ProjectTypeId;
+        stored.ProjectComponentId = request.ProjectComponentId;
+        stored.WorkTaskId = request.WorkTaskId;
+
+        stored.ActivityTypes.Clear();
+        foreach (var id in request.ActivityTypeIds)
+            stored.ActivityTypes.Add(new TimesheetEntryActivityType { ActivityTypeId = id });
 
         var existing = await _context.TimesheetEntries
             .AsNoTracking()
             .Where(e => e.TimesheetId == timesheetId)
             .ToListAsync(cancellationToken);
 
-        // The save below keys off the entry id alone, so an id belonging to some
-        // other timesheet would otherwise be silently reassigned into this one.
-        if (!existing.Any(e => e.Id == entryId))
-            return NotFound();
-
         var validation = TimesheetEntryValidator.Validate(
-            entry,
+            stored,
             existing,
             today: null,
-            assignedActivityTypeIds: await AssignedActivityTypeIdsAsync(entry.ProjectId, cancellationToken),
-            assignedProjectTypeIds: await AssignedProjectTypeIdsAsync(entry.ProjectId, cancellationToken),
-            assignedComponentIds: await AssignedComponentIdsAsync(entry.ProjectId, cancellationToken),
+            assignedActivityTypeIds: await AssignedActivityTypeIdsAsync(request.ProjectId, cancellationToken),
+            assignedProjectTypeIds: await AssignedProjectTypeIdsAsync(request.ProjectId, cancellationToken),
+            assignedComponentIds: await AssignedComponentIdsAsync(request.ProjectId, cancellationToken),
             period: await PeriodOfAsync(timesheetId, cancellationToken));
         if (!validation.IsValid)
             throw new RequestRefusedException(validation.Error);
 
         var taskRefusal = await TimesheetEntryTaskRule.CheckAsync(
-            _context, timesheetId, entry, existing.Single(e => e.Id == entryId), cancellationToken);
+            _context, timesheetId, stored, existing.Single(e => e.Id == entryId), cancellationToken);
         if (taskRefusal is not null)
             throw new RequestRefusedException(taskRefusal);
 
-        _context.Entry(entry).State = EntityState.Modified;
         var conflict = await SaveWithTotalAsync(timesheetId, cancellationToken);
         if (conflict is not null)
         {

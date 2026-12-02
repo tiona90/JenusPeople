@@ -49,6 +49,7 @@ public class AppDbContext : IdentityDbContext<
     public DbSet<WorkTaskAssignee> WorkTaskAssignees { get; set; }
     public DbSet<WorkTaskAttachment> WorkTaskAttachments { get; set; }
     public DbSet<WorkTaskSettings> WorkTaskSettings { get; set; }
+    public DbSet<TimesheetEntryActivityType> TimesheetEntryActivityTypes { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -173,11 +174,6 @@ public class AppDbContext : IdentityDbContext<
                 .HasForeignKey(e => e.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            entity.HasOne(e => e.ActivityType)
-                .WithMany()
-                .HasForeignKey(e => e.ActivityTypeId)
-                .OnDelete(DeleteBehavior.Restrict);
-
             // Restrict, like the activity above: a type stamped on real entries
             // must not vanish because someone tidied the catalogue. Deleting a
             // type projects still carry is already refused in DeleteProjectType;
@@ -205,6 +201,19 @@ public class AppDbContext : IdentityDbContext<
 
             entity.HasIndex(e => e.TimesheetId);
             entity.HasIndex(e => e.WorkTaskId);
+        });
+
+        builder.Entity<TimesheetEntryActivityType>(entity =>
+        {
+            entity.HasKey(e => new { e.EntryId, e.ActivityTypeId });
+            entity.HasOne(e => e.Entry)
+                .WithMany(e => e.ActivityTypes)
+                .HasForeignKey(e => e.EntryId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.ActivityType)
+                .WithMany()
+                .HasForeignKey(e => e.ActivityTypeId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Timesheet>(entity =>

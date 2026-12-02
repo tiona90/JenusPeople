@@ -13,7 +13,7 @@ namespace Application.Timesheets.Support;
 /// </summary>
 public static class TimesheetEntryDefaults
 {
-    public static async Task<(int? ProjectTypeId, int? ProjectComponentId, int? ActivityTypeId)> SingleOptionsAsync(
+    public static async Task<(int? ProjectTypeId, int? ProjectComponentId, int[] ActivityTypeIds)> SingleOptionsAsync(
         AppDbContext context, int projectId, CancellationToken cancellationToken)
     {
         var types = await context.ProjectTypeAssignments
@@ -33,7 +33,7 @@ public static class TimesheetEntryDefaults
             .Where(a => a.IsActive && (assignedActivities.Count == 0 || assignedActivities.Contains(a.Id)))
             .Select(a => a.Id).ToListAsync(cancellationToken);
 
-        return (Single(types), Single(components), Single(activities));
+        return (Single(types), Single(components), activities.Count == 1 ? [activities[0]] : []);
     }
 
     private static int? Single(List<int> ids) => ids.Count == 1 ? ids[0] : null;

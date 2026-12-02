@@ -81,8 +81,7 @@ public static class TimesheetEntryValidator
         // assigned. One that has assigned nothing accepts any activity, which is
         // every project that predates project-level assignment.
         if (assignedActivityTypeIds is { Count: > 0 }
-            && candidate.ActivityTypeId.HasValue
-            && !assignedActivityTypeIds.Contains(candidate.ActivityTypeId.Value))
+            && candidate.ActivityTypes.Any(a => !assignedActivityTypeIds.Contains(a.ActivityTypeId)))
             return ValidationResult.Fail("That activity is not available on this project.");
 
         // Same shape as the activity rule: a classified project accepts only the
@@ -104,19 +103,16 @@ public static class TimesheetEntryValidator
             .Where(e => e.Id != candidate.Id && e.Date.Date == candidate.Date.Date)
             .ToList();
 
-        // Project, type, component, activity and task together, because one project
-        // can legitimately be worked on in two ways in a single day — 2h of Support
-        // on DM as Development and 1h as Deployment are two facts, not a duplicate.
-        // The task is part of it too: two tasks on one project are two pieces of
-        // work. Rows that leave all of them blank still collide, which is the
-        // pre-type behaviour unchanged.
+        // Project, type, component and task together form the duplicate key — activity
+        // is no longer part of it, since one entry now carries multiple activities.
+        // Two tasks on one project are two pieces of work. Rows that leave all of
+        // them blank still collide, which is the pre-type behaviour unchanged.
         if (sameDayEntries.Any(e =>
                 e.ProjectId == candidate.ProjectId
                 && e.ProjectTypeId == candidate.ProjectTypeId
                 && e.ProjectComponentId == candidate.ProjectComponentId
-                && e.ActivityTypeId == candidate.ActivityTypeId
                 && e.WorkTaskId == candidate.WorkTaskId))
-            return ValidationResult.Fail("An entry for this project, type, component and activity on this date already exists.");
+            return ValidationResult.Fail("An entry for this project, type and component on this date already exists.");
 
         var dailyTotal = sameDayEntries.Sum(e => e.HoursWorked) + candidate.HoursWorked;
         if (dailyTotal > MaxHoursPerDay)

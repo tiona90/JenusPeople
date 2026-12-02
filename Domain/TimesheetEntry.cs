@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace Domain;
 
@@ -13,11 +17,6 @@ public class TimesheetEntry
     public decimal HoursWorked { get; set; }
     public string? Notes { get; set; }
 
-    // Optional activity category for the work logged (Development, Testing, …).
-    // Nullable so existing entries and the minimal project+hours flow stay valid.
-    public int? ActivityTypeId { get; set; }
-    public ProjectActivityType? ActivityType { get; set; }
-
     // Which kind of engagement this row's work was — one of the types its project
     // is classified as (Task, Issue, Inquiry, Support). The project may carry
     // several; an entry picks at most one. Nullable for the same two reasons the
@@ -31,6 +30,14 @@ public class TimesheetEntry
     // same way the activity is, and nullable for the same reasons.
     public int? ProjectComponentId { get; set; }
     public ProjectComponent? ProjectComponent { get; set; }
+
+    // Activity categories (Development, Testing, …) this entry is logged against.
+    // Multiple allowed; persisted via junction table TimesheetEntryActivityTypes.
+    [JsonIgnore]
+    public ICollection<TimesheetEntryActivityType> ActivityTypes { get; set; } = [];
+
+    [NotMapped]
+    public IReadOnlyList<int> ActivityTypeIds => ActivityTypes.Select(a => a.ActivityTypeId).ToList();
 
     // Which of the owner's tasks the hours went on. Optional, and nullable for
     // every row predating the link. Counted towards WorkTask.TargetHours on every

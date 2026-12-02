@@ -18,7 +18,7 @@ public class DeleteProjectActivityTypeRequestValidator : AbstractValidator<Delet
 
         RuleFor(x => x.Id)
             .MustAsync(async (id, cancellationToken) =>
-                !await context.TimesheetEntries.AnyAsync(e => e.ActivityTypeId == id, cancellationToken))
+                !await context.TimesheetEntryActivityTypes.AnyAsync(e => e.ActivityTypeId == id, cancellationToken))
             .WithMessage("Cannot delete activity type because it is used by timesheet entries.");
     }
 }

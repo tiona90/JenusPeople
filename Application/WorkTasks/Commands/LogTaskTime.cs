@@ -110,12 +110,12 @@ public class LogTaskTime
                     HoursWorked = entry.HoursWorked + request.Hours,
                     Notes = notes is null ? entry.Notes : string.IsNullOrEmpty(entry.Notes) ? notes : $"{entry.Notes}\n{notes}",
                     ProjectTypeId = entry.ProjectTypeId, ProjectComponentId = entry.ProjectComponentId,
-                    ActivityTypeId = entry.ActivityTypeId, WorkTaskId = entry.WorkTaskId,
+                    ActivityTypes = [..entry.ActivityTypes], WorkTaskId = entry.WorkTaskId,
                 };
             }
             else
             {
-                var (typeId, componentId, activityId) = await TimesheetEntryDefaults.SingleOptionsAsync(context, projectId, cancellationToken);
+                var (typeId, componentId, activityIds) = await TimesheetEntryDefaults.SingleOptionsAsync(context, projectId, cancellationToken);
                 // The task's own type wins over the project's single one, while the project still carries it.
                 if (task.ProjectTypeId is { } taskTypeId
                     && await WorkTaskProjectRule.IsTypeAvailableAsync(context, projectId, taskTypeId, cancellationToken))
@@ -124,7 +124,8 @@ public class LogTaskTime
                 {
                     Id = Guid.NewGuid().ToString(), TimesheetId = sheet.Id, ProjectId = projectId, Date = day,
                     HoursWorked = request.Hours, Notes = notes, WorkTaskId = task.Id,
-                    ProjectTypeId = typeId, ProjectComponentId = componentId, ActivityTypeId = activityId,
+                    ProjectTypeId = typeId, ProjectComponentId = componentId,
+                    ActivityTypes = activityIds.Select(id => new TimesheetEntryActivityType { ActivityTypeId = id }).ToList(),
                 };
             }
 
