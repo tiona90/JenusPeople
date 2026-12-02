@@ -144,6 +144,7 @@ function entry(date: string, projectId: number, hoursWorked: number, notes: stri
         notes,
         projectTypeId: null,
         projectComponentId: null,
+        activityTypeIds: [],
     }
 }
 
@@ -220,9 +221,9 @@ describe('each timesheet day is checked against attendance', () => {
         onLeaveDays: [false, false, true, false, false],
         mismatchDayCount: 2,
         entries: [
-            { id: 'e1', timesheetId: 'ts-mm', projectId: 6, date: '2026-09-21T00:00:00', hoursWorked: 8 },
-            { id: 'e2', timesheetId: 'ts-mm', projectId: 6, date: '2026-09-22T00:00:00', hoursWorked: 8 },
-            { id: 'e4', timesheetId: 'ts-mm', projectId: 6, date: '2026-09-24T00:00:00', hoursWorked: 8 },
+            { id: 'e1', timesheetId: 'ts-mm', projectId: 6, date: '2026-09-21T00:00:00', hoursWorked: 8, activityTypeIds: [] },
+            { id: 'e2', timesheetId: 'ts-mm', projectId: 6, date: '2026-09-22T00:00:00', hoursWorked: 8, activityTypeIds: [] },
+            { id: 'e4', timesheetId: 'ts-mm', projectId: 6, date: '2026-09-24T00:00:00', hoursWorked: 8, activityTypeIds: [] },
         ] as TimesheetEntry[],
     })
 

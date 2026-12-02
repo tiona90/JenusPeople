@@ -130,6 +130,7 @@ function entry(date: string, projectId: number, hoursWorked: number, notes: stri
         notes,
         projectTypeId: null,
         projectComponentId: null,
+        activityTypeIds: [],
     }
 }
 

@@ -60,7 +60,7 @@ export function sheetWith(entry: Partial<TimesheetEntry>): Timesheet {
     const { today, monday, sunday } = thisWeek()
     const row: TimesheetEntry = {
         id: 'e1', timesheetId: 'ts-1', projectId: 10, date: `${today}T00:00:00`, hoursWorked: 2, notes: null,
-        projectTypeId: null, projectComponentId: null, activityTypeId: null, workTaskId: null, ...entry,
+        projectTypeId: null, projectComponentId: null, activityTypeIds: [], workTaskId: null, ...entry,
     }
     return {
         id: 'ts-1', employeeId: 'p1', employeeName: 'Me', departmentId: 1, status: 'Draft',
@@ -81,7 +81,7 @@ interface Setup {
 }
 
 async function renderPage(s: Setup = {}) {
-    mobx.useStore.mockReturnValue({ uiStore: { consumePendingWeekStart: () => null, navigateToTimesheets: vi.fn() } } as never)
+    mobx.useStore.mockReturnValue({ uiStore: { consumePendingWeekStart: () => null, navigateToTimesheets: vi.fn(), setNavigationGuard: vi.fn() } } as never)
     api.getProjects.mockResolvedValue(s.projects ?? [APOLLO, BOREALIS, CASSINI])
     api.getProjectTypes.mockResolvedValue(s.types ?? [SUPPORT, ISSUE])
     api.getProjectComponents.mockResolvedValue(s.components ?? [DM, JDOCS])
@@ -106,6 +106,9 @@ async function renderPage(s: Setup = {}) {
 
 const combo = (name: string) => screen.getByRole('combobox', { name })
 
+const fillNotes = () =>
+    fireEvent.change(screen.getByPlaceholderText('Description / notes (required)'), { target: { value: 'Work' } })
+
 export async function pick(name: string, option: string | RegExp) {
     fireEvent.mouseDown(combo(name))
     fireEvent.click(await screen.findByRole('option', { name: option }))
@@ -120,6 +123,7 @@ function headerLabels() {
 
 beforeEach(() => {
     vi.clearAllMocks()
+    window.HTMLElement.prototype.scrollIntoView = vi.fn()
 })
 
 describe('NewTimesheetPage — which columns are asked', () => {
@@ -170,12 +174,31 @@ describe('NewTimesheetPage — a single option is filled in', () => {
         await renderPage()
         await pick('Project', 'Apollo')
         fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '2' } })
+        fillNotes()
         fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
         await waitFor(() => expect(api.createTimesheetEntry).toHaveBeenCalledTimes(1))
         expect(api.createTimesheetEntry.mock.calls[0][1]).toEqual(expect.objectContaining({
-            projectId: 10, projectTypeId: 1, projectComponentId: 1, activityTypeId: null, hoursWorked: 2,
+            projectId: 10, projectTypeId: 1, projectComponentId: 1, activityTypeIds: [], hoursWorked: 2,
         }))
+    })
+
+    it('saves every activity picked for one entry', async () => {
+        await renderPage()
+        await pick('Project', 'Apollo')
+        fireEvent.mouseDown(combo('Activity'))
+        fireEvent.click(await screen.findByRole('option', { name: 'Development' }))
+        fireEvent.click(await screen.findByRole('option', { name: 'Review' }))
+        fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+        expect(combo('Activity')).toHaveTextContent('Development, Review')
+
+        fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '2' } })
+        fillNotes()
+        fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+        await waitFor(() => expect(api.createTimesheetEntry).toHaveBeenCalledTimes(1))
+        expect(api.createTimesheetEntry.mock.calls[0][1]).toEqual(expect.objectContaining({ activityTypeIds: [1, 2] }))
     })
 
     it('leaves a project with several options to choose, unlocked and blank', async () => {
@@ -191,6 +214,7 @@ describe('NewTimesheetPage — a single option is filled in', () => {
         expect(screen.queryByRole('combobox', { name: 'Component' })).toBeNull()
         await pick('Project', 'Borealis')
         fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '1' } })
+        fillNotes()
         fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
         await waitFor(() => expect(api.createTimesheetEntry).toHaveBeenCalledTimes(1))
@@ -307,6 +331,7 @@ describe('NewTimesheetPage — a type nobody chose does not stand in the way', (
         await pick('Project', 'Apollo')
         await pick('Project', 'Cassini')
         fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '1' } })
+        fillNotes()
         fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
         await waitFor(() => expect(api.createTimesheetEntry).toHaveBeenCalledTimes(1))

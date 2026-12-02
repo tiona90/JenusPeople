@@ -39,7 +39,7 @@ import {
 } from '../../lib/api'
 import { useStore } from '../../lib/mobx'
 import { formatElapsed, formatTime12, useAttendanceToday, useLiveElapsedMinutes } from '../../lib/hooks/useAttendance'
-import { retainedActivityId } from '../../lib/project-activities'
+import { retainedActivityIds } from '../../lib/project-activities'
 import { retainedComponentId } from '../../lib/project-components'
 import { projectOptionsFor, retainedProjectId, typeOptionsFrom } from '../../lib/project-types'
 import {
@@ -150,7 +150,7 @@ type Task = {
     projectTypeId: string
     projectId: string
     projectComponentId: string
-    activityTypeId: string
+    activityTypeIds: string[]
     // The *work* task the hours went on (a Tasks-page task), not this row — the
     // editor already calls its rows tasks. '' is none.
     workTaskId: string
@@ -182,7 +182,7 @@ function addDays(d: Date, n: number) {
 }
 
 function newTask(): Task {
-    return { _id: Math.random().toString(36).slice(2, 11), projectTypeId: '', projectId: '', projectComponentId: '', activityTypeId: '', workTaskId: '', hours: '', notes: '' }
+    return { _id: Math.random().toString(36).slice(2, 11), projectTypeId: '', projectId: '', projectComponentId: '', activityTypeIds: [], workTaskId: '', hours: '', notes: '' }
 }
 
 function newDayBucket(open: boolean): DayBucket {
@@ -233,7 +233,7 @@ function buildBucketsFromEntries(
             projectTypeId: entry.projectTypeId != null ? String(entry.projectTypeId) : '',
             projectId: String(entry.projectId),
             projectComponentId: entry.projectComponentId != null ? String(entry.projectComponentId) : '',
-            activityTypeId: entry.activityTypeId != null ? String(entry.activityTypeId) : '',
+            activityTypeIds: entry.activityTypeIds.map(String),
             workTaskId: entry.workTaskId != null ? String(entry.workTaskId) : '',
             hours: String(entry.hoursWorked),
             notes: entry.notes ?? '',
@@ -445,7 +445,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
         const seen = new Set<string>()
         const template = (buckets[key]?.tasks ?? []).filter((t) => {
             if (!t.projectId) return false
-            const pair = `${t.projectTypeId}|${t.projectId}|${t.projectComponentId}|${t.activityTypeId}|${t.workTaskId}`
+            const pair = `${t.projectTypeId}|${t.projectId}|${t.projectComponentId}|${t.activityTypeIds.join(',')}|${t.workTaskId}`
             if (seen.has(pair)) return false
             seen.add(pair)
             return true
@@ -465,7 +465,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                         projectTypeId: t.projectTypeId,
                         projectId: t.projectId,
                         projectComponentId: t.projectComponentId,
-                        activityTypeId: t.activityTypeId,
+                        activityTypeIds: [...t.activityTypeIds],
                         // A task closed since, or no longer the owner's, stays behind.
                         workTaskId: copyableWorkTaskId(t.workTaskId, taskOptions),
                     })),
@@ -485,7 +485,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                 ...b[key],
                 tasks: b[key].tasks.map((t) => {
                     if (t._id !== taskId) return t
-                    const next = { ...t, [field]: value }
+                    const next = { ...t, [field]: value } as Task
 
                     // Switching type can strand a project it does not apply to,
                     // and that in turn can strand the activity — the same
@@ -530,7 +530,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                     // the server would reject on save.
                     if (field === 'projectId' || field === 'projectTypeId' || field === 'workTaskId') {
                         const project = activeProjects.find((p) => String(p.id) === next.projectId)
-                        next.activityTypeId = retainedActivityId(next.activityTypeId, project, activeActivityTypes)
+                        next.activityTypeIds = retainedActivityIds(next.activityTypeIds, project, activeActivityTypes)
                         next.projectComponentId = retainedComponentId(next.projectComponentId, project, activeComponents)
                         next.workTaskId = retainedWorkTaskId(next.workTaskId, next.projectId, taskOptions)
                         // What the project leaves exactly one answer for is filled in, not asked —
@@ -539,6 +539,18 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                     }
                     return next
                 }),
+            },
+        }))
+    }
+
+    const updateTaskActivities = (key: string, taskId: string, ids: string[]) => {
+        setIsDirty(true)
+        clearTaskError(taskId)
+        setBuckets((b) => ({
+            ...b,
+            [key]: {
+                ...b[key],
+                tasks: b[key].tasks.map((t) => t._id !== taskId ? t : { ...t, activityTypeIds: ids }),
             },
         }))
     }
@@ -619,7 +631,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                 const created = await createTimesheetEntry(tsId, {
                     timesheetId: tsId,
                     projectId: Number(x.task.projectId),
-                    activityTypeId: x.task.activityTypeId ? Number(x.task.activityTypeId) : null,
+                    activityTypeIds: x.task.activityTypeIds.map(Number),
                     projectTypeId: x.task.projectTypeId ? Number(x.task.projectTypeId) : null,
                     projectComponentId: x.task.projectComponentId ? Number(x.task.projectComponentId) : null,
                     workTaskId: x.task.workTaskId ? Number(x.task.workTaskId) : null,
@@ -634,7 +646,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                 if (!existing) continue
                 const same =
                     String(existing.projectId) === x.task.projectId
-                    && String(existing.activityTypeId ?? '') === x.task.activityTypeId
+                    && existing.activityTypeIds.length === x.task.activityTypeIds.length && x.task.activityTypeIds.every(id => existing.activityTypeIds.includes(Number(id)))
                     && String(existing.projectTypeId ?? '') === x.task.projectTypeId
                     && String(existing.projectComponentId ?? '') === x.task.projectComponentId
                     && String(existing.workTaskId ?? '') === x.task.workTaskId
@@ -646,7 +658,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                     id: x.task.serverId!,
                     timesheetId: tsId,
                     projectId: Number(x.task.projectId),
-                    activityTypeId: x.task.activityTypeId ? Number(x.task.activityTypeId) : null,
+                    activityTypeIds: x.task.activityTypeIds.map(Number),
                     projectTypeId: x.task.projectTypeId ? Number(x.task.projectTypeId) : null,
                     projectComponentId: x.task.projectComponentId ? Number(x.task.projectComponentId) : null,
                     workTaskId: x.task.workTaskId ? Number(x.task.workTaskId) : null,
@@ -839,6 +851,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                                 canCopy={bucket.tasks.some((t) => !!t.projectId)}
                                 onRemoveTask={(taskId) => removeTask(key, taskId)}
                                 onUpdateTask={(taskId, field, value) => updateTask(key, taskId, field, value)}
+                                onUpdateTaskActivities={(taskId, ids) => updateTaskActivities(key, taskId, ids)}
                                 disabled={isBusy || !isEditable || isFuture}
                                 readOnly={!isEditable || isFuture}
                                 banner={showBanner ? (
@@ -1070,6 +1083,7 @@ type DayCardProps = {
     canCopy: boolean
     onRemoveTask: (taskId: string) => void
     onUpdateTask: (taskId: string, field: keyof Omit<Task, '_id' | 'serverId'>, value: string) => void
+    onUpdateTaskActivities: (taskId: string, ids: string[]) => void
     disabled: boolean
     readOnly: boolean
     banner?: React.ReactNode
@@ -1128,7 +1142,7 @@ function DayCard({
     shown,
     retainFrom,
     taskOptions,
-    onToggle, onAddTask, onCopyToWeek, copyTargetCount, canCopy, onRemoveTask, onUpdateTask,
+    onToggle, onAddTask, onCopyToWeek, copyTargetCount, canCopy, onRemoveTask, onUpdateTask, onUpdateTaskActivities,
     disabled, readOnly, banner,
 }: DayCardProps) {
     const grid = taskGrid(shown)
@@ -1250,7 +1264,10 @@ function DayCard({
                             // A stored value the project no longer offers still reads, but cannot be picked again.
                             const keptType = retainedOption(options.types, t.projectTypeId, retainFrom.types)
                             const keptComponent = retainedOption(options.components, t.projectComponentId, retainFrom.components)
-                            const keptActivity = retainedOption(options.activities, t.activityTypeId, retainFrom.activities)
+                            const keptActivities = t.activityTypeIds
+                                .filter(id => !options.activities.some(a => String(a.id) === id))
+                                .map(id => retainFrom.activities.find(a => String(a.id) === id))
+                                .filter((a): a is NonNullable<typeof a> => a != null)
                             // The type narrows the Project picker only when somebody chose it. A type filled in
                             // for the current project, or one the sheet never shows, must not hide the projects
                             // they could switch to — there would be nothing on screen to clear it with.
@@ -1424,27 +1441,31 @@ function DayCard({
                                 )}
                                 {shown.activity && (
                                 <Select
+                                    multiple
                                     size="small"
                                     displayEmpty
-                                    value={t.activityTypeId}
-                                    onChange={(e) => onUpdateTask(t._id, 'activityTypeId', e.target.value)}
-                                    disabled={disabled || isLockedToSingle(options.activities, t.activityTypeId)}
+                                    value={t.activityTypeIds}
+                                    onChange={(e) => onUpdateTaskActivities(t._id, e.target.value as string[])}
+                                    disabled={disabled}
+                                    renderValue={(selected) => {
+                                        const ids = selected as string[]
+                                        if (ids.length === 0) return <Box component="em" sx={{ color: 'text.disabled' }}>Activity…</Box>
+                                        const all = [...options.activities, ...keptActivities]
+                                        return ids.map(id => { const a = all.find(x => String(x.id) === id); return a?.icon ? `${a.icon} ${a.name}` : (a?.name ?? id) }).join(', ')
+                                    }}
                                     sx={TASK_FIELD_SX}
                                     inputProps={{ 'aria-label': 'Activity' }}
                                 >
-                                    <MenuItem value="">
-                                        <Box component="em" sx={{ color: 'text.disabled' }}>Activity…</Box>
-                                    </MenuItem>
                                     {options.activities.map((a) => (
                                         <MenuItem key={a.id} value={String(a.id)}>
                                             {a.icon ? `${a.icon} ${a.name}` : a.name}
                                         </MenuItem>
                                     ))}
-                                    {keptActivity && (
-                                        <MenuItem value={String(keptActivity.id)} disabled>
-                                            {keptActivity.icon ? `${keptActivity.icon} ${keptActivity.name}` : keptActivity.name}
+                                    {keptActivities.map((a) => (
+                                        <MenuItem key={a.id} value={String(a.id)} disabled>
+                                            {a.icon ? `${a.icon} ${a.name}` : a.name}
                                         </MenuItem>
-                                    )}
+                                    ))}
                                 </Select>
                                 )}
                                 <TextField
