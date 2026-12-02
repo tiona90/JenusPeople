@@ -62,11 +62,11 @@ public class TimesheetEntryStatusLockTests
         _ => 0,
     };
 
-    private static CreateEntryRequest NewEntry() => new() { ProjectId = 2, Date = EntryDate, HoursWorked = 4m };
+    private static CreateEntryRequest NewEntry() => new() { ProjectId = 2, Date = EntryDate, HoursWorked = 4m, Notes = "Work done" };
 
     private static TimesheetEntry EditedEntry() => new()
     {
-        Id = EntryId, TimesheetId = TimesheetId, ProjectId = 1, Date = EntryDate, HoursWorked = 12m,
+        Id = EntryId, TimesheetId = TimesheetId, ProjectId = 1, Date = EntryDate, HoursWorked = 12m, Notes = "Work done",
     };
 
     public static TheoryData<TimesheetStatus> LockedStatuses =>
