@@ -115,8 +115,9 @@ describe('Team Timesheets shows the manager why a sheet is back in their queue',
 })
 
 /*
- * The View dialog reads the week as the same five day cards the HR Administrator
- * gets on All Timesheets, each entry filed under the calendar date it carries.
+ * The View dialog reads the week day by day, from the same figures the HR
+ * Administrator's day cards on All Timesheets use, each entry filed under the
+ * calendar date it carries.
  * Dates are not instants: building the cards from local midnight and reading them
  * back in UTC shifted every entry a day east of Greenwich.
  */
@@ -165,6 +166,52 @@ describe('the View dialog files each entry under its own day', () => {
         const friday = dialog.querySelector('[data-day="2026-09-25"]') as HTMLElement | null
         expect(within(friday!).getByText('13.0h')).toBeInTheDocument()
         expect(within(dialog).queryByText(/Project #/)).not.toBeInTheDocument()
+    })
+})
+
+describe('the View dialog sums up the week before the days', () => {
+    it('totals every entry, counts the weekdays logged and splits the hours by project', async () => {
+        await renderPage(
+            [sheet({
+                periodStart: '2026-09-21T00:00:00',
+                periodEnd: '2026-09-27T00:00:00',
+                entries: [
+                    entry('2026-09-21', 6, 4),
+                    entry('2026-09-22', 4, 3),
+                    entry('2026-09-26', 6, 2),
+                ],
+            })],
+            [],
+        )
+
+        fireEvent.click(screen.getByRole('button', { name: 'View' }))
+        const dialog = await screen.findByRole('dialog')
+        await waitFor(() => expect(dialog.querySelector('[data-day="2026-09-21"]')).not.toBeNull())
+
+        const summary = within(within(dialog).getByTestId('week-summary'))
+        expect(await summary.findByText('ELLS-001')).toBeInTheDocument()
+        expect(summary.getByText('9.0h')).toBeInTheDocument()
+        expect(summary.getByText('2 of 5')).toBeInTheDocument()
+        expect(summary.getByText('6.0h')).toBeInTheDocument()
+        expect(summary.getByText('3.0h')).toBeInTheDocument()
+    })
+
+    it('lists a weekend day only when something was logged on it', async () => {
+        await renderPage(
+            [sheet({
+                periodStart: '2026-09-21T00:00:00',
+                periodEnd: '2026-09-27T00:00:00',
+                entries: [entry('2026-09-21', 6, 4), entry('2026-09-26', 6, 2)],
+            })],
+            [],
+        )
+
+        fireEvent.click(screen.getByRole('button', { name: 'View' }))
+        const dialog = await screen.findByRole('dialog')
+        await waitFor(() => expect(dialog.querySelector('[data-day="2026-09-26"]')).not.toBeNull())
+
+        expect(within(dialog.querySelector('[data-day="2026-09-26"]') as HTMLElement).getByText('Sat')).toBeInTheDocument()
+        expect(dialog.querySelector('[data-day="2026-09-27"]')).toBeNull()
     })
 })
 

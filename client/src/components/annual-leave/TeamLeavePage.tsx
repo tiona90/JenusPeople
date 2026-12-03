@@ -13,14 +13,12 @@ import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
-import Tab from '@mui/material/Tab'
 import Table from '@mui/material/Table'
 import TextField from '@mui/material/TextField'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { getAnnualLeaves, getLeaveStatusHistories, getLeaveTypes, updateLeaveStatus } from '../../lib/api'
 import {
@@ -31,6 +29,9 @@ import { isAdministrator, isHrAdministrator } from '../../lib/roles'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import type { AnnualLeave, AnnualLeaveStatus, LeaveStatusHistory, UserInfo } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
+import StatusFilter from '../ui/StatusFilter'
+import { EmptyQueue, Initials } from '../ui/ReviewQueue'
+import { exactDateTime, relativeDayLabel, ROW_BTN } from '../../lib/review-queue'
 
 
 const STATUS_COLORS: Record<string, { bg: SxColor; color: string }> = {
@@ -88,16 +89,123 @@ function formatDate(d: string) {
     return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
+const SECTION_LABEL = {
+    fontSize: 10.5, fontWeight: 600, color: 'text.secondary',
+    textTransform: 'uppercase' as const, letterSpacing: '0.05em',
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <Stack direction="row" spacing={1} alignItems="flex-start">
-            <Typography sx={{ fontSize: 12, color: 'text.secondary', fontWeight: 500, minWidth: 110, pt: 0.15 }}>{label}</Typography>
-            <Box sx={{ fontSize: 13, color: 'text.primary', flex: 1 }}>{value}</Box>
-        </Stack>
+        <Box>
+            <Typography sx={{ ...SECTION_LABEL, mb: 0.75 }}>{title}</Typography>
+            {children}
+        </Box>
     )
 }
 
+function Tile({ label, value, hint, tone }: {
+    label: string
+    value: string
+    hint?: string
+    tone?: 'info' | 'warning' | 'success'
+}) {
+    return (
+        <Box sx={{
+            border: '1px solid', borderColor: 'divider', borderRadius: '8px',
+            bgcolor: tone ? softBg(tone) : 'transparent', px: 1.5, py: 1, minWidth: 0,
+        }}>
+            <Typography sx={SECTION_LABEL}>{label}</Typography>
+            <Typography sx={{
+                fontSize: 14.5, fontWeight: 700, lineHeight: 1.35,
+                color: tone ? `${tone}.dark` : 'text.primary',
+            }}>
+                {value}
+            </Typography>
+            {hint && <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{hint}</Typography>}
+        </Box>
+    )
+}
+
+function FileLink({ href, label }: { href: string | undefined; label: string }) {
+    if (!href) return null
+    return (
+        <Button
+            size="small"
+            variant="outlined"
+            component="a"
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            startIcon={<span aria-hidden>📎</span>}
+            sx={{ fontSize: 12, textTransform: 'none', fontWeight: 600, borderRadius: '6px', py: '3px', px: 1.25 }}
+        >
+            {label}
+        </Button>
+    )
+}
+
+/* Where the leave sits against today, in calendar days: ahead, under way, or over.
+   The dates are calendar dates, so they are compared on their date part. */
+function leaveTiming(start: string, end: string): { text: string; tone?: 'info' | 'warning' } {
+    const day = (iso: string) => {
+        const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+        return new Date(y!, m! - 1, d!).getTime()
+    }
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    const toStart = Math.round((day(start) - today) / 86_400_000)
+    const sinceEnd = Math.round((today - day(end)) / 86_400_000)
+    if (toStart > 1) return { text: `Starts in ${toStart} days`, tone: toStart <= 7 ? 'warning' : undefined }
+    if (toStart === 1) return { text: 'Starts tomorrow', tone: 'warning' }
+    if (toStart === 0) return { text: 'Starts today', tone: 'warning' }
+    if (sinceEnd <= 0) return { text: 'On leave now', tone: 'info' }
+    if (sinceEnd === 1) return { text: 'Ended yesterday' }
+    return { text: `Ended ${sinceEnd} days ago` }
+}
+
+function requestedPhrase(iso: string) {
+    const rel = relativeDayLabel(iso)
+    if (rel === 'Today' || rel === 'Yesterday') return rel.toLowerCase()
+    return rel.endsWith('ago') ? rel : `on ${rel}`
+}
+
 type StatusTab = 'all' | 'pending' | 'approved' | 'rejected'
+
+const LEAVE_TAB_LABEL: Record<StatusTab, string> = {
+    pending: 'Pending',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    all: 'All',
+}
+
+const EMPTY: Record<StatusTab, { title: string; body: string }> = {
+    pending: { title: 'All caught up', body: 'No leave requests are waiting for a decision.' },
+    approved: { title: 'No approved leave', body: 'Requests you approve will be listed here.' },
+    rejected: { title: 'No rejected leave', body: 'Requests that were turned down will be listed here.' },
+    all: { title: 'No leave requests yet', body: 'Your team’s leave requests will appear here once filed.' },
+}
+
+/** "5 – 7 Oct 2026", "28 Sept – 2 Oct 2026", or a single date for a one-day leave. */
+function formatRange(start: string, end: string) {
+    const s = new Date(start)
+    const e = new Date(end)
+    if (s.toDateString() === e.toDateString()) return formatDate(start)
+    const sameYear = s.getFullYear() === e.getFullYear()
+    const sameMonth = sameYear && s.getMonth() === e.getMonth()
+    const left = s.toLocaleDateString('en-GB', sameMonth
+        ? { day: 'numeric' }
+        : sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+    return `${left} – ${formatDate(end)}`
+}
+
+// The Pending tab is every request still waiting on somebody, HR included.
+function inLeaveTab(status: AnnualLeaveStatus, tab: StatusTab) {
+    if (tab === 'pending') return isOpenStatus(status)
+    if (tab === 'approved') return status === 'Approved'
+    if (tab === 'rejected') return status === 'Rejected'
+    return true
+}
 
 const TH = {
     py: '10px',
@@ -239,31 +347,34 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
         )
     }
 
-    const filtered = useMemo(() => {
-        let leaves = allLeaves
-        if (deptFilter !== 'all') leaves = leaves.filter((l) => l.departmentName === deptFilter)
-        if (statusTab !== 'all') {
-            const s = (statusTab.charAt(0).toUpperCase() + statusTab.slice(1)) as AnnualLeaveStatus
-            // The Pending tab is every request still waiting on somebody, HR included.
-            leaves = leaves.filter((l) => s === 'Pending' ? isOpenStatus(l.status) : l.status === s)
-        }
-        return leaves.slice().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    }, [allLeaves, deptFilter, statusTab])
+    // The department filter first, so the status counts agree with what each tab shows.
+    const inDept = useMemo(
+        () => deptFilter === 'all' ? allLeaves : allLeaves.filter((l) => l.departmentName === deptFilter),
+        [allLeaves, deptFilter],
+    )
 
-    const pendingCount = useMemo(() => allLeaves.filter((l) => isOpenStatus(l.status)).length, [allLeaves])
+    const filtered = useMemo(
+        () => inDept
+            .filter((l) => inLeaveTab(l.status, statusTab))
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+        [inDept, statusTab],
+    )
 
-    const managerTabs: { value: StatusTab; label: string }[] = [
-        { value: 'pending', label: pendingCount > 0 ? `Pending (${pendingCount})` : 'Pending' },
-        { value: 'approved', label: 'Approved' },
-        { value: 'all', label: 'All' },
-    ]
-    const adminTabs: { value: StatusTab; label: string }[] = [
-        { value: 'all', label: 'All' },
-        { value: 'pending', label: pendingCount > 0 ? `Pending (${pendingCount})` : 'Pending' },
-        { value: 'approved', label: 'Approved' },
-        { value: 'rejected', label: 'Rejected' },
-    ]
-    const tabs = isAdmin ? adminTabs : managerTabs
+    const tabOrder: StatusTab[] = isAdmin
+        ? ['all', 'pending', 'approved', 'rejected']
+        : ['pending', 'approved', 'all']
+    const tabs = tabOrder.map((value) => ({
+        value,
+        label: LEAVE_TAB_LABEL[value],
+        count: inDept.filter((l) => inLeaveTab(l.status, value)).length,
+        urgent: value === 'pending',
+    }))
+
+    // What this viewer can act on right now — a request with HR, or their own, waits for someone else.
+    const toDecideCount = allLeaves.filter((l) =>
+        isOpenStatus(l.status)
+        && canDecide(l, viewer, l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId) : undefined),
+    ).length
 
     // On a single-status tab every badge in the column reads the same word, so it
     // carries no information. Give the slot to the reason instead — the one field
@@ -271,51 +382,30 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
     const showStatus = statusTab === 'all'
 
     return (
-        <Stack spacing={2.5}>
-            {/* Status tabs */}
-            <Box sx={{ borderBottom: '2px solid', borderColor: 'divider', mb: -1 }}>
-                <Tabs
-                    value={statusTab}
-                    onChange={(_e, v: StatusTab) => setStatusTab(v)}
-                    TabIndicatorProps={{ style: { backgroundColor: 'primary.main', height: 2 } }}
-                    sx={{
-                        minHeight: 44,
-                        '& .MuiTab-root': {
-                            textTransform: 'none',
-                            fontWeight: 500,
-                            fontSize: 13,
-                            color: 'text.secondary',
-                            minHeight: 44,
-                            py: 0,
-                            px: 2.25,
-                        },
-                        '& .Mui-selected': { color: '#4F8EF7 !important' },
-                    }}
-                >
-                    {tabs.map((t) => <Tab key={t.value} value={t.value} label={t.label} />)}
-                </Tabs>
-            </Box>
-
-            {/* Table card */}
+        <Stack spacing={2}>
+            <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                {toDecideCount === 0
+                    ? 'Nothing is waiting for your decision — you are all caught up.'
+                    : `${toDecideCount} leave ${toDecideCount === 1 ? 'request is' : 'requests are'} waiting for your decision. Click a row to see the details and team coverage.`}
+            </Typography>
             <Paper
                 elevation={0}
                 sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}
             >
-                {/* Card header */}
+                {/* Status filter and department filter — the topbar already titles the page. */}
                 <Box
                     sx={{
-                        px: '18px',
-                        py: '14px',
+                        px: '14px',
+                        py: '10px',
                         borderBottom: '1px solid', borderColor: 'divider',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 2,
+                        flexWrap: 'wrap',
+                        gap: 1,
                     }}
                 >
-                    <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
-                        {isAdmin ? 'All Leave Requests' : 'Team Leave Requests'}
-                    </Typography>
+                    <StatusFilter options={tabs} value={statusTab} onChange={setStatusTab} />
 
                     {isAdmin && departments.length > 0 && (
                         <Select
@@ -323,7 +413,7 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                             value={deptFilter}
                             onChange={(e) => setDeptFilter(e.target.value)}
                             sx={{
-                                fontSize: 12,
+                                fontSize: 12, mr: 1,
                                 '& .MuiSelect-select': { py: '5px', px: '10px' },
                                 '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
                             }}
@@ -342,9 +432,7 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                         <CircularProgress size={24} />
                     </Box>
                 ) : filtered.length === 0 ? (
-                    <Box sx={{ textAlign: 'center', py: 6 }}>
-                        <Typography sx={{ fontSize: 13, color: 'text.disabled' }}>No leave requests found.</Typography>
-                    </Box>
+                    <EmptyQueue {...EMPTY[statusTab]} success={statusTab === 'pending'} />
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Table sx={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -353,13 +441,13 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                     <TableCell sx={TH}>Employee</TableCell>
                                     {isAdmin && <TableCell sx={TH}>Dept</TableCell>}
                                     <TableCell sx={TH}>Leave Type</TableCell>
-                                    <TableCell sx={TH}>Start</TableCell>
-                                    <TableCell sx={TH}>End</TableCell>
+                                    <TableCell sx={TH}>Dates</TableCell>
                                     <TableCell sx={TH}>Days</TableCell>
                                     {showStatus
                                         ? <TableCell sx={TH}>Status</TableCell>
                                         : <TableCell sx={TH}>Reason</TableCell>}
-                                    <TableCell sx={TH}>Actions</TableCell>
+                                    <TableCell sx={TH}>Requested</TableCell>
+                                    <TableCell sx={{ ...TH, textAlign: 'right' }}>Actions</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -377,19 +465,33 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                     const awaitingDocument = isAwaitingDocument(leaveType, leave.evidenceUrl)
 
                                     return (
-                                        <TableRow key={leave.id} sx={{ '&:last-child td': { borderBottom: 'none' }, '&:hover td': { bgcolor: 'action.hover' } }}>
+                                        <TableRow
+                                            key={leave.id}
+                                            onClick={() => setViewLeave(leave)}
+                                            sx={{
+                                                cursor: 'pointer',
+                                                '&:last-child td': { borderBottom: 'none' },
+                                                '&:hover td': { bgcolor: 'action.hover' },
+                                            }}
+                                        >
                                             <TableCell sx={TD}>
-                                                <strong>{leave.employeeName}</strong>
-                                                {/* Coverage under the name rather than in its own
-                                                    column: it is a footnote to who is away, and the
-                                                    table is already eight columns wide. Without it
-                                                    the only way to see who is holding the fort was
-                                                    to open the request. */}
-                                                {leave.delegateName && (
-                                                    <Box sx={{ fontSize: 11, color: 'text.secondary', mt: 0.25 }}>
-                                                        Covered by {leave.delegateName}
+                                                <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                                                    <Initials name={leave.employeeName} />
+                                                    <Box sx={{ minWidth: 0 }}>
+                                                        <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary', lineHeight: 1.4 }}>
+                                                            {leave.employeeName}
+                                                        </Typography>
+                                                        {/* Coverage under the name rather than in its own
+                                                            column: it is a footnote to who is away. Without
+                                                            it the only way to see who is holding the fort
+                                                            was to open the request. */}
+                                                        {leave.delegateName && (
+                                                            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: 0.25 }}>
+                                                                Covered by {leave.delegateName}
+                                                            </Box>
+                                                        )}
                                                     </Box>
-                                                )}
+                                                </Stack>
                                             </TableCell>
                                             {isAdmin && (
                                                 <TableCell sx={TD}>
@@ -397,9 +499,13 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                                 </TableCell>
                                             )}
                                             <TableCell sx={TD}>{leaveTypeName}</TableCell>
-                                            <TableCell sx={TD}>{formatDate(leave.startDate)}</TableCell>
-                                            <TableCell sx={TD}>{formatDate(leave.endDate)}</TableCell>
-                                            <TableCell sx={TD}>{leave.totalDays}</TableCell>
+                                            <TableCell sx={{ ...TD, whiteSpace: 'nowrap' }}>{formatRange(leave.startDate, leave.endDate)}</TableCell>
+                                            <TableCell sx={{ ...TD, whiteSpace: 'nowrap' }}>
+                                                <Box component="span" sx={{ fontWeight: 600 }}>{leave.totalDays}</Box>
+                                                <Box component="span" sx={{ color: 'text.secondary' }}>
+                                                    {' '}{Number(leave.totalDays) === 1 ? 'day' : 'days'}
+                                                </Box>
+                                            </TableCell>
                                             {showStatus ? (
                                                 <TableCell sx={TD}>
                                                     <StatusBadge status={leave.status} />
@@ -417,104 +523,74 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                                     </Box>
                                                 </TableCell>
                                             )}
-                                            <TableCell sx={TD}>
-                                                {isOpen ? (
-                                                    <Stack direction="row" spacing={0.75}>
-                                                        <Button
-                                                            size="small"
-                                                            variant="outlined"
-                                                            onClick={() => setViewLeave(leave)}
-                                                            sx={{
-                                                                fontSize: 12,
-                                                                py: '5px',
-                                                                px: 1.5,
-                                                                minWidth: 'unset',
-                                                                color: 'text.secondary',
-                                                                borderColor: 'divider',
-                                                                textTransform: 'none',
-                                                                '&:hover': { bgcolor: 'action.hover', borderColor: 'divider' },
-                                                            }}
-                                                        >
-                                                            View
-                                                        </Button>
-                                                        {decidable ? (
-                                                            <>
-                                                                <Button
-                                                                    size="small"
-                                                                    variant="contained"
-                                                                    disabled={isWorking || awaitingDocument}
-                                                                    onClick={() => {
-                                                                        setActionTarget(leave.id)
-                                                                        approveMutation.mutate(leave.id)
-                                                                    }}
-                                                                    sx={{
-                                                                        fontSize: 12,
-                                                                        py: '5px',
-                                                                        px: 1.5,
-                                                                        minWidth: 'unset',
-                                                                        bgcolor: 'success.main',
-                                                                        '&:hover': { bgcolor: 'success.dark' },
-                                                                        textTransform: 'none',
-                                                                        boxShadow: 'none',
-                                                                    }}
-                                                                >
-                                                                    {isWorking && approveMutation.isPending ? '…' : approveLabel}
-                                                                </Button>
-                                                                {awaitingDocument && (
-                                                                    <Typography
-                                                                        variant="caption"
-                                                                        sx={{ alignSelf: 'center', color: 'warning.dark', whiteSpace: 'nowrap' }}
-                                                                    >
-                                                                        📎 Awaiting document
-                                                                    </Typography>
-                                                                )}
-                                                                <Button
-                                                                    size="small"
-                                                                    variant="contained"
-                                                                    disabled={isWorking}
-                                                                    onClick={() => openRejectDialog(leave)}
-                                                                    sx={{
-                                                                        fontSize: 12,
-                                                                        py: '5px',
-                                                                        px: 1.5,
-                                                                        minWidth: 'unset',
-                                                                        bgcolor: 'error.main',
-                                                                        '&:hover': { bgcolor: 'error.dark' },
-                                                                        textTransform: 'none',
-                                                                        boxShadow: 'none',
-                                                                    }}
-                                                                >
-                                                                    {isWorking && rejectMutation.isPending ? '…' : 'Reject'}
-                                                                </Button>
-                                                            </>
-                                                        ) : (
-                                                            <Typography
-                                                                variant="caption"
-                                                                sx={{ alignSelf: 'center', color: 'info.dark', whiteSpace: 'nowrap' }}
-                                                            >
-                                                                With HR
-                                                            </Typography>
-                                                        )}
-                                                    </Stack>
-                                                ) : (
+                                            <TableCell
+                                                sx={{ ...TD, color: 'text.secondary', whiteSpace: 'nowrap' }}
+                                                title={exactDateTime(leave.createdAt)}
+                                            >
+                                                {relativeDayLabel(leave.createdAt)}
+                                            </TableCell>
+                                            <TableCell sx={{ ...TD, textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                                                <Stack direction="row" spacing={0.75} justifyContent="flex-end" alignItems="center">
+                                                    {isOpen && !decidable && (
+                                                        <Box component="span" sx={{
+                                                            fontSize: 11, fontWeight: 600, color: 'info.dark',
+                                                            bgcolor: softBg('info'), px: 1, py: '2px', borderRadius: '10px',
+                                                            whiteSpace: 'nowrap', mr: 0.5,
+                                                        }}>
+                                                            With HR
+                                                        </Box>
+                                                    )}
+                                                    {isOpen && decidable && awaitingDocument && (
+                                                        <Box component="span" sx={{
+                                                            fontSize: 11, fontWeight: 600, color: 'warning.dark',
+                                                            bgcolor: softBg('warning'), px: 1, py: '2px', borderRadius: '10px',
+                                                            whiteSpace: 'nowrap', mr: 0.5,
+                                                        }}>
+                                                            📎 Awaiting document
+                                                        </Box>
+                                                    )}
                                                     <Button
                                                         size="small"
-                                                        variant="outlined"
+                                                        variant="text"
                                                         onClick={() => setViewLeave(leave)}
-                                                        sx={{
-                                                            fontSize: 12,
-                                                            py: '5px',
-                                                            px: 1.5,
-                                                            minWidth: 'unset',
-                                                            color: 'text.secondary',
-                                                            borderColor: 'divider',
-                                                            textTransform: 'none',
-                                                            '&:hover': { bgcolor: 'action.hover', borderColor: 'divider' },
-                                                        }}
+                                                        sx={{ ...ROW_BTN, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
                                                     >
                                                         View
                                                     </Button>
-                                                )}
+                                                    {isOpen && decidable && (
+                                                        <>
+                                                            <Button
+                                                                size="small"
+                                                                variant="outlined"
+                                                                color="error"
+                                                                disabled={isWorking}
+                                                                onClick={() => openRejectDialog(leave)}
+                                                                sx={ROW_BTN}
+                                                            >
+                                                                Reject
+                                                            </Button>
+                                                            <Button
+                                                                size="small"
+                                                                variant="contained"
+                                                                disabled={isWorking || awaitingDocument}
+                                                                onClick={() => {
+                                                                    setActionTarget(leave.id)
+                                                                    approveMutation.mutate(leave.id)
+                                                                }}
+                                                                startIcon={isWorking && approveMutation.isPending ? <CircularProgress size={12} color="inherit" /> : null}
+                                                                sx={{
+                                                                    ...ROW_BTN,
+                                                                    whiteSpace: 'nowrap',
+                                                                    bgcolor: 'success.main',
+                                                                    '&:hover': { bgcolor: 'success.dark' },
+                                                                    boxShadow: 'none',
+                                                                }}
+                                                            >
+                                                                {approveLabel}
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                </Stack>
                                             </TableCell>
                                         </TableRow>
                                     )
@@ -525,165 +601,186 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                 )}
             </Paper>
             {/* Leave detail dialog */}
-            <Dialog open={viewLeave !== null} onClose={() => setViewLeave(null)} maxWidth="sm" fullWidth>
-                <DialogTitle sx={{ fontSize: 15, fontWeight: 600, color: 'text.primary', pb: 1 }}>
-                    Leave Request Details
-                </DialogTitle>
-                <DialogContent sx={{ px: 3, py: 2 }}>
-                    {viewLeave && (
-                        <Stack spacing={1.5}>
-                            <DetailRow label="Employee" value={viewLeave.employeeName} />
-                            {isAdmin && <DetailRow label="Department" value={viewLeave.departmentName} />}
-                            <DetailRow
-                                label="Leave Type"
-                                value={viewLeave.leaveTypeId != null ? (leaveTypeById.get(viewLeave.leaveTypeId)?.name ?? 'Annual Leave') : 'Annual Leave'}
-                            />
-                            <Divider sx={{ my: 0.5 }} />
-                            <DetailRow label="Start Date" value={formatDate(viewLeave.startDate)} />
-                            <DetailRow label="End Date" value={formatDate(viewLeave.endDate)} />
-                            <DetailRow label="Total Days" value={`${viewLeave.totalDays} working day${viewLeave.totalDays !== 1 ? 's' : ''}`} />
-                            <Divider sx={{ my: 0.5 }} />
-                            <DetailRow label="Status" value={<StatusBadge status={viewLeave.status} />} />
-                            {viewLeave.reason && <DetailRow label="Reason" value={viewLeave.reason} />}
-                            {viewLeave.delegateName && <DetailRow label="Covered By" value={viewLeave.delegateName} />}
-                            {viewLeave.coverageNote && <DetailRow label="Handover Note" value={viewLeave.coverageNote} />}
-                            {viewLeave.coverageAttachmentUrl && (
-                                <DetailRow
-                                    label="Handover Document"
-                                    value={
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            component="a"
-                                            href={resolveFileUrl(viewLeave.coverageAttachmentUrl)}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            download
-                                            sx={{
-                                                fontSize: 12, textTransform: 'none',
-                                                borderColor: 'primary.main', color: 'primary.main',
-                                                py: '3px', px: 1.25,
-                                            }}
-                                        >
-                                            Open File
-                                        </Button>
-                                    }
-                                />
-                            )}
-                            {viewLeave.evidenceUrl && viewLeave.evidenceUrl.trim() !== '' && (
-                                <DetailRow
-                                    label="Evidence"
-                                    value={
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            component="a"
-                                            href={resolveFileUrl(viewLeave.evidenceUrl)}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            // Valueless: the server sends the real
-                                            // file name in Content-Disposition, and
-                                            // deriving one from the path would now
-                                            // yield a bare, extensionless id.
-                                            download
-                                            sx={{
-                                                fontSize: 12, textTransform: 'none',
-                                                borderColor: 'primary.main', color: 'primary.main',
-                                                py: '3px', px: 1.25,
-                                                '&:hover': { bgcolor: softBg('info'), borderColor: 'primary.main' },
-                                            }}
-                                        >
-                                            Open File
-                                        </Button>
-                                    }
-                                />
-                            )}
-                            <DetailRow label="Submitted" value={formatDate(viewLeave.createdAt)} />
-                            {viewLeave.approvedAt && (
-                                <DetailRow label="Actioned" value={formatDate(viewLeave.approvedAt)} />
-                            )}
-                            {(() => {
-                                const today = new Date(); today.setHours(0, 0, 0, 0)
-                                const start = new Date(viewLeave.startDate); start.setHours(0, 0, 0, 0)
-                                const daysUntil = Math.round((start.getTime() - today.getTime()) / 86_400_000)
-                                const noticeText = daysUntil < 0
-                                    ? `Started ${Math.abs(daysUntil)} day${Math.abs(daysUntil) === 1 ? '' : 's'} ago`
-                                    : daysUntil === 0 ? 'Starts today'
-                                    : daysUntil === 1 ? 'Starts tomorrow'
-                                    : `${daysUntil} days notice`
-                                return <DetailRow label="Notice" value={noticeText} />
-                            })()}
-                            <Divider sx={{ my: 0.5 }} />
-                            <DetailRow
-                                label="Team coverage"
-                                value={
-                                    overlappingForView.length === 0 ? (
-                                        <Typography sx={{ fontSize: 13, color: 'success.dark' }}>
-                                            ● No other team members on leave these days.
-                                        </Typography>
-                                    ) : (
-                                        <Stack spacing={0.5}>
-                                            <Typography sx={{ fontSize: 12, color: 'warning.dark', fontWeight: 600 }}>
-                                                ⚠ {overlappingForView.length} overlap{overlappingForView.length === 1 ? '' : 's'} in {viewLeave.departmentName || 'this department'}
-                                            </Typography>
-                                            {overlappingForView.slice(0, 6).map((c) => (
-                                                <Box key={c.id} sx={{ fontSize: 12, color: 'text.primary' }}>
-                                                    <strong>{c.employeeName}</strong>{' · '}
-                                                    {formatDate(c.startDate)} – {formatDate(c.endDate)}
-                                                    {' '}
-                                                    <Box component="span" sx={{
-                                                        display: 'inline-block', px: '6px', py: '1px',
-                                                        bgcolor: c.status === 'Approved' ? softBg('success') : softBg('warning'),
-                                                        color: c.status === 'Approved' ? 'success.dark' : 'warning.dark',
-                                                        borderRadius: '8px', fontSize: 10, fontWeight: 500,
-                                                    }}>{c.status}</Box>
-                                                </Box>
-                                            ))}
-                                            {overlappingForView.length > 6 && (
-                                                <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
-                                                    …and {overlappingForView.length - 6} more
-                                                </Typography>
-                                            )}
-                                        </Stack>
-                                    )
-                                }
-                            />
-                            {(() => {
-                                const fb = latestHistoryByLeave.get(viewLeave.id)
-                                if (!fb?.comment) return null
-                                const isRejected = viewLeave.status === 'Rejected'
-                                const bg = isRejected ? softBg('error') : softBg('success')
-                                const fg = isRejected ? 'error.dark' : 'success.dark'
-                                const accent = isRejected ? 'error.main' : 'success.main'
-                                const label = isRejected ? 'Rejection reason' : 'Manager note'
-                                return (
-                                    <Box sx={{
-                                        mt: 0.5, p: '10px 14px', bgcolor: bg, color: fg,
-                                        borderLeft: '3px solid', borderLeftColor: accent, borderRadius: '6px',
-                                    }}>
-                                        <Box sx={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', mb: '4px' }}>
-                                            {label}
+            <Dialog
+                open={viewLeave !== null}
+                onClose={() => setViewLeave(null)}
+                maxWidth="sm"
+                fullWidth
+                scroll="paper"
+                PaperProps={{ sx: { borderRadius: '12px' } }}
+            >
+                {viewLeave && (() => {
+                    const viewType = viewLeave.leaveTypeId != null ? leaveTypeById.get(viewLeave.leaveTypeId) : undefined
+                    const viewTypeName = viewType?.name ?? 'Annual Leave'
+                    const timing = leaveTiming(viewLeave.startDate, viewLeave.endDate)
+                    const evidence = viewLeave.evidenceUrl && viewLeave.evidenceUrl.trim() !== '' ? viewLeave.evidenceUrl : null
+                    const awaitingDoc = isOpenStatus(viewLeave.status) && isAwaitingDocument(viewType, viewLeave.evidenceUrl)
+                    const fb = latestHistoryByLeave.get(viewLeave.id)
+                    return (
+                        <>
+                            <DialogTitle sx={{ pb: 1.5 }}>
+                                <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap" useFlexGap>
+                                    <Initials name={viewLeave.employeeName} />
+                                    <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary' }}>
+                                        {viewLeave.employeeName}
+                                    </Typography>
+                                    <StatusBadge status={viewLeave.status} />
+                                </Stack>
+                                <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mt: 0.5 }}>
+                                    {[
+                                        viewTypeName,
+                                        isAdmin ? viewLeave.departmentName : null,
+                                        `Requested ${requestedPhrase(viewLeave.createdAt)}`,
+                                    ].filter(Boolean).join(' · ')}
+                                </Typography>
+                            </DialogTitle>
+
+                            <Divider />
+
+                            <DialogContent sx={{ pt: 2.5 }}>
+                                <Stack spacing={2.25}>
+                                    {fb?.comment && (viewLeave.status === 'Rejected' || viewLeave.status === 'Approved') && (
+                                        <Box sx={{
+                                            p: '10px 12px', borderRadius: '6px', fontSize: 13,
+                                            bgcolor: softBg(viewLeave.status === 'Rejected' ? 'error' : 'success'),
+                                            color: viewLeave.status === 'Rejected' ? 'error.dark' : 'success.dark',
+                                            borderLeft: '3px solid',
+                                            borderLeftColor: viewLeave.status === 'Rejected' ? 'error.main' : 'success.main',
+                                        }}>
+                                            <Box component="span" sx={{ fontWeight: 600 }}>
+                                                {viewLeave.status === 'Rejected' ? 'Rejected by' : 'Note from'} {fb.changedByUserName}
+                                            </Box>
+                                            {' — '}
+                                            <Box component="span" sx={{ fontStyle: 'italic' }}>&ldquo;{fb.comment}&rdquo;</Box>
                                         </Box>
-                                        <Box sx={{ fontSize: 13, lineHeight: 1.5 }}>
-                                            <Box component="strong">{fb.changedByUserName}:</Box> "{fb.comment}"
+                                    )}
+                                    {awaitingDoc && (
+                                        <Box sx={{
+                                            p: '10px 12px', borderRadius: '6px', fontSize: 13,
+                                            bgcolor: softBg('warning'), color: 'warning.dark',
+                                            borderLeft: '3px solid', borderLeftColor: 'warning.main',
+                                        }}>
+                                            📎 {viewTypeName} needs a supporting document before it can be approved.
                                         </Box>
+                                    )}
+
+                                    {/* At a glance: when, how long, and how soon. */}
+                                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr 1.3fr' }, gap: 1 }}>
+                                        <Tile label="Dates" value={formatRange(viewLeave.startDate, viewLeave.endDate)} />
+                                        <Tile
+                                            label="Days"
+                                            value={`${viewLeave.totalDays} ${Number(viewLeave.totalDays) === 1 ? 'day' : 'days'}`}
+                                            hint="Working days"
+                                        />
+                                        <Tile label="When" value={timing.text} tone={timing.tone} />
                                     </Box>
-                                )
-                            })()}
-                        </Stack>
-                    )}
-                </DialogContent>
+
+                                    {viewLeave.reason && (
+                                        <Section title="Reason">
+                                            <Typography sx={{ fontSize: 13, color: 'text.primary', whiteSpace: 'pre-line' }}>
+                                                {viewLeave.reason}
+                                            </Typography>
+                                        </Section>
+                                    )}
+
+                                    <Section title="Cover">
+                                        {viewLeave.delegateName ? (
+                                            <Stack spacing={1}>
+                                                <Stack direction="row" spacing={1} alignItems="center">
+                                                    <Initials name={viewLeave.delegateName} />
+                                                    <Typography sx={{ fontSize: 13, color: 'text.primary' }}>
+                                                        <Box component="span" sx={{ fontWeight: 600 }}>{viewLeave.delegateName}</Box>
+                                                        <Box component="span" sx={{ color: 'text.secondary' }}> is covering</Box>
+                                                    </Typography>
+                                                </Stack>
+                                                {viewLeave.coverageNote && (
+                                                    <Box sx={{
+                                                        pl: 1.25, borderLeft: '2px solid', borderLeftColor: 'divider',
+                                                        fontSize: 13, color: 'text.secondary', whiteSpace: 'pre-line',
+                                                    }}>
+                                                        {viewLeave.coverageNote}
+                                                    </Box>
+                                                )}
+                                            </Stack>
+                                        ) : (
+                                            <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>Nobody nominated.</Typography>
+                                        )}
+                                    </Section>
+
+                                    {(evidence || viewLeave.coverageAttachmentUrl) && (
+                                        <Section title="Attachments">
+                                            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                                                {/* Valueless download: the server sends the real file
+                                                    name in Content-Disposition, and deriving one from
+                                                    the path would yield a bare, extensionless id. */}
+                                                {evidence && <FileLink href={resolveFileUrl(evidence)} label="Supporting document" />}
+                                                {viewLeave.coverageAttachmentUrl && (
+                                                    <FileLink href={resolveFileUrl(viewLeave.coverageAttachmentUrl)} label="Handover document" />
+                                                )}
+                                            </Stack>
+                                        </Section>
+                                    )}
+
+                                    <Section title="Others away in the team">
+                                        {overlappingForView.length === 0 ? (
+                                            <Typography sx={{ fontSize: 13, color: 'success.dark' }}>
+                                                ● Nobody else in {viewLeave.departmentName || 'the department'} is off on these days.
+                                            </Typography>
+                                        ) : (
+                                            <Stack spacing={0.75}>
+                                                <Typography sx={{ fontSize: 12.5, color: 'warning.dark', fontWeight: 600 }}>
+                                                    ⚠ {overlappingForView.length} {overlappingForView.length === 1 ? 'person overlaps' : 'people overlap'} with these dates
+                                                </Typography>
+                                                {overlappingForView.slice(0, 6).map((c) => (
+                                                    <Stack key={c.id} direction="row" spacing={1} alignItems="center" sx={{ fontSize: 12.5 }}>
+                                                        <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{c.employeeName}</Box>
+                                                        <Box component="span" sx={{ color: 'text.secondary' }}>{formatRange(c.startDate, c.endDate)}</Box>
+                                                        <StatusBadge status={c.status} />
+                                                    </Stack>
+                                                ))}
+                                                {overlappingForView.length > 6 && (
+                                                    <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
+                                                        …and {overlappingForView.length - 6} more
+                                                    </Typography>
+                                                )}
+                                            </Stack>
+                                        )}
+                                    </Section>
+
+                                    <Typography sx={{ fontSize: 11.5, color: 'text.disabled' }}>
+                                        Requested {formatDate(viewLeave.createdAt)}
+                                        {viewLeave.approvedAt && ` · Decided ${formatDate(viewLeave.approvedAt)}`}
+                                    </Typography>
+                                </Stack>
+                            </DialogContent>
+                            <Divider />
+                        </>
+                    )
+                })()}
                 <DialogActions sx={{ px: 3, py: 1.75, gap: 1 }}>
                     <Button
-                        size="small"
                         onClick={() => setViewLeave(null)}
-                        sx={{ textTransform: 'none', color: 'text.secondary' }}
+                        sx={{ textTransform: 'none', color: 'text.secondary', mr: 'auto' }}
                     >
                         Close
                     </Button>
+                    {viewLeave && canRejectInDialog(viewLeave, viewer, viewLeave.leaveTypeId != null ? leaveTypeById.get(viewLeave.leaveTypeId) : undefined) && (
+                        <Button
+                            variant="outlined"
+                            color="error"
+                            disabled={rejectMutation.isPending}
+                            onClick={() => {
+                                const target = viewLeave
+                                setViewLeave(null)
+                                openRejectDialog(target)
+                            }}
+                            sx={{ textTransform: 'none', fontWeight: 600 }}
+                        >
+                            Reject…
+                        </Button>
+                    )}
                     {viewLeave && canApproveInDialog(viewLeave, viewer, viewLeave.leaveTypeId != null ? leaveTypeById.get(viewLeave.leaveTypeId) : undefined) && (
                         <Button
-                            size="small"
                             variant="contained"
                             disabled={approveMutation.isPending || isAwaitingDocument(
                                 viewLeave.leaveTypeId != null ? leaveTypeById.get(viewLeave.leaveTypeId) : undefined,
@@ -694,28 +791,13 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                 approveMutation.mutate(viewLeave.id)
                                 setViewLeave(null)
                             }}
-                            sx={{ textTransform: 'none', bgcolor: 'success.main', '&:hover': { bgcolor: 'success.dark' }, boxShadow: 'none' }}
+                            sx={{ textTransform: 'none', fontWeight: 600, bgcolor: 'success.main', '&:hover': { bgcolor: 'success.dark' }, boxShadow: 'none' }}
                         >
                             {approveButtonLabel(approveOutcome(
                                 viewLeave,
                                 viewLeave.leaveTypeId != null ? leaveTypeById.get(viewLeave.leaveTypeId) : undefined,
                                 viewer,
                             ))}
-                        </Button>
-                    )}
-                    {viewLeave && canRejectInDialog(viewLeave, viewer, viewLeave.leaveTypeId != null ? leaveTypeById.get(viewLeave.leaveTypeId) : undefined) && (
-                        <Button
-                            size="small"
-                            variant="contained"
-                            disabled={rejectMutation.isPending}
-                            onClick={() => {
-                                const target = viewLeave
-                                setViewLeave(null)
-                                openRejectDialog(target)
-                            }}
-                            sx={{ textTransform: 'none', bgcolor: 'error.main', '&:hover': { bgcolor: 'error.dark' }, boxShadow: 'none' }}
-                        >
-                            Reject
                         </Button>
                     )}
                 </DialogActions>

@@ -938,9 +938,11 @@ Two more traps worth knowing, both found the hard way:
 - **Timesheet dates are calendar dates, not instants.** `Timesheet.PeriodStart` and
   `TimesheetEntry.Date` are stored at midnight with no zone and come back as
   `2026-09-21T00:00:00`, so compare them on the first ten characters, the way
-  `isoDateOnly` in `NewTimesheetPage` and `TimesheetDailyBreakdown` (the five day
-  cards shared by the HR Administrator's expanded row on All Timesheets and the
-  manager's View dialog on Team Timesheets) do. Never build a day key from `setHours(0,0,0,0)` and `toISOString()`: east of
+  `isoDateOnly` in `NewTimesheetPage` and `TimesheetDailyBreakdown` (shared by the HR
+  Administrator's expanded row on All Timesheets, as five day cards, and the
+  manager's View dialog on Team Timesheets, as a day-by-day list under a week
+  summary — `layout="list"`, `showSummary`; a Saturday or Sunday is listed only
+  when it carries hours) do. Never build a day key from `setHours(0,0,0,0)` and `toISOString()`: east of
   Greenwich that reads local midnight back as the previous UTC day, and the
   breakdown showed Monday's entries under Tue and dropped Friday's altogether
   (`AllTimesheetsPage.test.tsx` and `TeamTimesheetPage.test.tsx` pin it).

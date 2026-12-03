@@ -13,21 +13,22 @@ import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
-import Tab from '@mui/material/Tab'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import Tabs from '@mui/material/Tabs'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { approveTimesheet, getDepartments, getEmployeeProfiles, getTimesheet, getTimesheets, getTimesheetStatusHistories, rejectTimesheet } from '../../lib/api'
-import type { TimesheetEntry, TimesheetStatus, TimesheetStatusHistory, UserInfo } from '../../lib/types'
+import type { TimesheetStatus, TimesheetStatusHistory, UserInfo } from '../../lib/types'
 import type { Timesheet } from '../../lib/types/timesheet'
 import { softBg, type SemanticPalette, type SxColor } from '../../lib/theme-tokens'
 import { isAdministrator } from '../../lib/roles'
 import { currentReviewNote, isCancelledApproval, latestCommentByTimesheet, reviewNoteLabel } from '../../lib/timesheet-review-note'
+import StatusFilter from '../ui/StatusFilter'
+import { EmptyQueue, Initials } from '../ui/ReviewQueue'
+import { exactDateTime, relativeDayLabel, ROW_BTN } from '../../lib/review-queue'
 import MismatchChip from './MismatchChip'
 import TimesheetDailyBreakdown from './TimesheetDailyBreakdown'
 
@@ -113,6 +114,51 @@ function formatPeriod(start: string, end: string) {
 
 type StatusTab = 'all' | 'pending' | 'approved' | 'rejected'
 
+const EMPTY: Record<StatusTab, { title: string; body: string }> = {
+    pending: { title: 'All caught up', body: 'No timesheets are waiting for your review.' },
+    approved: { title: 'No approved timesheets', body: 'Timesheets you approve will be listed here.' },
+    rejected: { title: 'No rejected timesheets', body: 'Timesheets sent back for changes will be listed here.' },
+    all: { title: 'No timesheets yet', body: 'Your team’s timesheets will appear here once submitted.' },
+}
+
+function inTab(t: Timesheet, tab: StatusTab) {
+    if (tab === 'pending') return t.status === 'Submitted' || t.status === 'Resubmitted'
+    if (tab === 'approved') return t.status === 'Approved'
+    if (tab === 'rejected') return t.status === 'Rejected'
+    return true
+}
+
+const TAB_LABEL: Record<StatusTab, string> = {
+    pending: 'Pending',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    all: 'All',
+}
+
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+
+/** Monday to Friday at a glance: one bar per day, an empty day a flat stub. */
+function WeekBars({ hours }: { hours?: number[] }) {
+    if (!hours || hours.length === 0) return null
+    const days = hours.slice(0, 5)
+    const max = Math.max(8, ...days)
+    const label = days.map((h, i) => `${WEEKDAYS[i]} ${Number(h).toFixed(1)}h`).join(' · ')
+    return (
+        <Box title={label} aria-label={label} sx={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: 18 }}>
+            {days.map((h, i) => (
+                <Box key={i} sx={{
+                    width: 5,
+                    height: h > 0 ? `${Math.max(18 * (h / max), 3)}px` : '2px',
+                    borderRadius: '1px',
+                    bgcolor: h > 0 ? 'primary.main' : 'divider',
+                    opacity: h > 0 ? 0.85 : 1,
+                }} />
+            ))}
+        </Box>
+    )
+}
+
 const TH = {
     py: '10px',
     px: '14px',
@@ -178,14 +224,12 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
         enabled: isAdmin,
     })
 
-    const { data: tsDetail, isLoading: isDetailLoading } = useQuery({
+    // The breakdown reads the same key; this only drives the dialog's spinner.
+    const { isLoading: isDetailLoading } = useQuery({
         queryKey: ['timesheet', viewTs?.id],
         queryFn: () => getTimesheet(viewTs!.id),
         enabled: !!viewTs?.id,
     })
-
-    // Only the dialog's total is summed here; the day cards resolve names themselves.
-    const entries = (tsDetail?.entries as TimesheetEntry[] | undefined) ?? []
 
     const deptById = useMemo(
         () => new Map(departments.map((d) => [d.id, d.name])),
@@ -245,37 +289,33 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
 
     const needsAction = (status: TimesheetStatus) => status === 'Submitted' || status === 'Resubmitted'
 
+    // The department filter first, so the status counts agree with what each tab shows.
+    const inDept = useMemo(() => {
+        if (!isAdmin || deptFilter === 'all') return timesheets
+        const deptId = departments.find((d) => d.name === deptFilter)?.id
+        return deptId != null ? timesheets.filter((t) => t.departmentId === deptId) : timesheets
+    }, [timesheets, deptFilter, departments, isAdmin])
+
     const filtered = useMemo(() => {
-        let list = timesheets
-        if (isAdmin && deptFilter !== 'all') {
-            const deptId = departments.find((d) => d.name === deptFilter)?.id
-            if (deptId != null) list = list.filter((t) => t.departmentId === deptId)
-        }
-        if (statusTab === 'pending') list = list.filter((t) => needsAction(t.status))
-        else if (statusTab === 'approved') list = list.filter((t) => t.status === 'Approved')
-        else if (statusTab === 'rejected') list = list.filter((t) => t.status === 'Rejected')
-        return list.slice().sort((a, b) => {
+        return inDept.filter((t) => inTab(t, statusTab)).sort((a, b) => {
             const aDate = a.submittedAt ?? a.createdAt
             const bDate = b.submittedAt ?? b.createdAt
             return new Date(bDate).getTime() - new Date(aDate).getTime()
         })
-    }, [timesheets, statusTab, deptFilter, departments, isAdmin])
+    }, [inDept, statusTab])
 
-    const pendingCount = useMemo(() => timesheets.filter((t) => needsAction(t.status)).length, [timesheets])
+    // What this viewer can actually decide — their own sheet waits for someone else.
+    const toReviewCount = timesheets.filter((t) => needsAction(t.status) && !isOwn(t)).length
 
-    const managerTabs: { value: StatusTab; label: string }[] = [
-        { value: 'pending', label: pendingCount > 0 ? `Pending (${pendingCount})` : 'Pending' },
-        { value: 'approved', label: 'Approved' },
-        { value: 'rejected', label: 'Rejected' },
-        { value: 'all', label: 'All' },
-    ]
-    const adminTabs: { value: StatusTab; label: string }[] = [
-        { value: 'all', label: 'All' },
-        { value: 'pending', label: pendingCount > 0 ? `Pending (${pendingCount})` : 'Pending' },
-        { value: 'approved', label: 'Approved' },
-        { value: 'rejected', label: 'Rejected' },
-    ]
-    const tabs = isAdmin ? adminTabs : managerTabs
+    const tabOrder: StatusTab[] = isAdmin
+        ? ['all', 'pending', 'approved', 'rejected']
+        : ['pending', 'approved', 'rejected', 'all']
+    const tabs = tabOrder.map((value) => ({
+        value,
+        label: TAB_LABEL[value],
+        count: inDept.filter((t) => inTab(t, value)).length,
+        urgent: value === 'pending',
+    }))
 
     const deptNames = useMemo(
         () => Array.from(new Set(departments.map((d) => d.name))).sort(),
@@ -286,51 +326,35 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
     const isActioning = viewTs ? actionTarget === viewTs.id : false
 
     return (
-        <Stack spacing={2.5}>
-            {/* Status tabs */}
-            <Box sx={{ borderBottom: '2px solid', borderColor: 'divider', mb: -1 }}>
-                <Tabs
-                    value={statusTab}
-                    onChange={(_e, v: StatusTab) => setStatusTab(v)}
-                    TabIndicatorProps={{ style: { backgroundColor: 'primary.main', height: 2 } }}
-                    sx={{
-                        minHeight: 44,
-                        '& .MuiTab-root': {
-                            textTransform: 'none',
-                            fontWeight: 500,
-                            fontSize: 13,
-                            color: 'text.secondary',
-                            minHeight: 44,
-                            py: 0,
-                            px: 2.25,
-                        },
-                        '& .Mui-selected': { color: '#4F8EF7 !important' },
-                    }}
-                >
-                    {tabs.map((t) => <Tab key={t.value} value={t.value} label={t.label} />)}
-                </Tabs>
+        <Stack spacing={2}>
+            {/* The topbar already titles the page, so the card opens on what is
+                waiting rather than repeating the name. */}
+            <Box>
+                <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                    {toReviewCount === 0
+                        ? 'Nothing is waiting for your review — you are all caught up.'
+                        : `${toReviewCount} ${toReviewCount === 1 ? 'timesheet is' : 'timesheets are'} waiting for your review. Click a row to see the week day by day.`}
+                </Typography>
             </Box>
 
-            {/* Table card */}
             <Paper
                 elevation={0}
                 sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}
             >
-                {/* Card header */}
+                {/* Status filter and department filter */}
                 <Box
                     sx={{
-                        px: '18px',
-                        py: '14px',
+                        px: '14px',
+                        py: '10px',
                         borderBottom: '1px solid', borderColor: 'divider',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 2,
+                        flexWrap: 'wrap',
+                        gap: 1,
                     }}
                 >
-                    <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
-                        Approve Timesheets
-                    </Typography>
+                    <StatusFilter options={tabs} value={statusTab} onChange={setStatusTab} />
 
                     {isAdmin && deptNames.length > 0 && (
                         <Select
@@ -338,7 +362,7 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                             value={deptFilter}
                             onChange={(e) => setDeptFilter(e.target.value)}
                             sx={{
-                                fontSize: 12,
+                                fontSize: 12, mr: 1,
                                 '& .MuiSelect-select': { py: '5px', px: '10px' },
                                 '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
                             }}
@@ -357,9 +381,7 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                         <CircularProgress size={24} />
                     </Box>
                 ) : filtered.length === 0 ? (
-                    <Box sx={{ textAlign: 'center', py: 6 }}>
-                        <Typography sx={{ fontSize: 13, color: 'text.disabled' }}>No timesheets found.</Typography>
-                    </Box>
+                    <EmptyQueue {...EMPTY[statusTab]} success={statusTab === 'pending'} />
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Table sx={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -371,7 +393,7 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                                     <TableCell sx={TH}>Hours</TableCell>
                                     <TableCell sx={TH}>Status</TableCell>
                                     <TableCell sx={TH}>Submitted</TableCell>
-                                    <TableCell sx={TH}>Actions</TableCell>
+                                    <TableCell sx={{ ...TH, textAlign: 'right' }}>Actions</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -384,109 +406,98 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                                     return (
                                         <TableRow
                                             key={ts.id}
-                                            sx={{ '&:last-child td': { borderBottom: 'none' }, '&:hover td': { bgcolor: 'action.hover' } }}
+                                            onClick={() => setViewTs(ts)}
+                                            sx={{
+                                                cursor: 'pointer',
+                                                '&:last-child td': { borderBottom: 'none' },
+                                                '&:hover td': { bgcolor: 'action.hover' },
+                                            }}
                                         >
                                             <TableCell sx={TD}>
-                                                <strong>{ts.employeeName}</strong>
-                                                {noteFor(ts) && <ReviewNote note={noteFor(ts)!} compact />}
-                                                {(ts.mismatchDayCount ?? 0) > 0 && (
-                                                    <Box sx={{ mt: 0.5 }}><MismatchChip count={ts.mismatchDayCount} /></Box>
-                                                )}
+                                                <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                                                    <Initials name={ts.employeeName} />
+                                                    <Box sx={{ minWidth: 0 }}>
+                                                        <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary', lineHeight: 1.4 }}>
+                                                            {ts.employeeName}
+                                                        </Typography>
+                                                        {noteFor(ts) && <ReviewNote note={noteFor(ts)!} compact />}
+                                                        {(ts.mismatchDayCount ?? 0) > 0 && (
+                                                            <Box sx={{ mt: 0.5 }}><MismatchChip count={ts.mismatchDayCount} /></Box>
+                                                        )}
+                                                    </Box>
+                                                </Stack>
                                             </TableCell>
                                             {isAdmin && (
                                                 <TableCell sx={TD}>
-                                                    {deptName !== '—' ? <DeptBadge dept={deptName} /> : <span style={{ color: 'text.secondary' }}>—</span>}
+                                                    {deptName !== '—' ? <DeptBadge dept={deptName} /> : <Box component="span" sx={{ color: 'text.secondary' }}>—</Box>}
                                                 </TableCell>
                                             )}
-                                            <TableCell sx={TD}>{formatPeriod(ts.periodStart, ts.periodEnd)}</TableCell>
-                                            <TableCell sx={TD}>{Number(ts.totalHours).toFixed(1)} hrs</TableCell>
+                                            <TableCell sx={{ ...TD, whiteSpace: 'nowrap' }}>{formatPeriod(ts.periodStart, ts.periodEnd)}</TableCell>
+                                            <TableCell sx={TD}>
+                                                <Stack direction="row" spacing={1.25} alignItems="center">
+                                                    <Box component="span" sx={{ fontWeight: 600, minWidth: 38 }}>
+                                                        {Number(ts.totalHours).toFixed(1)}h
+                                                    </Box>
+                                                    <WeekBars hours={ts.dailyHours} />
+                                                </Stack>
+                                            </TableCell>
                                             <TableCell sx={TD}>
                                                 <StatusBadge status={ts.status} />
                                             </TableCell>
-                                            <TableCell sx={{ ...TD, color: 'text.secondary' }}>
-                                                {ts.submittedAt
-                                                    ? new Date(ts.submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                                                    : '—'}
+                                            <TableCell
+                                                sx={{ ...TD, color: 'text.secondary', whiteSpace: 'nowrap' }}
+                                                title={ts.submittedAt ? exactDateTime(ts.submittedAt) : undefined}
+                                            >
+                                                {ts.submittedAt ? relativeDayLabel(ts.submittedAt) : '—'}
                                             </TableCell>
-                                            <TableCell sx={TD}>
-                                                {decidable ? (
-                                                    <Stack direction="row" spacing={0.75}>
-                                                        <Button
-                                                            size="small"
-                                                            variant="outlined"
-                                                            onClick={() => setViewTs(ts)}
-                                                            sx={{
-                                                                fontSize: 12,
-                                                                py: '5px',
-                                                                px: 1.5,
-                                                                minWidth: 'unset',
-                                                                color: 'text.secondary',
-                                                                borderColor: 'divider',
-                                                                textTransform: 'none',
-                                                                '&:hover': { bgcolor: 'action.hover', borderColor: 'divider' },
-                                                            }}
-                                                        >
-                                                            View
-                                                        </Button>
-                                                        <Button
-                                                            size="small"
-                                                            variant="contained"
-                                                            disabled={isWorking}
-                                                            onClick={() => {
-                                                                setActionTarget(ts.id)
-                                                                approveMutation.mutate(ts.id)
-                                                            }}
-                                                            sx={{
-                                                                fontSize: 12,
-                                                                py: '5px',
-                                                                px: 1.5,
-                                                                minWidth: 'unset',
-                                                                bgcolor: 'success.main',
-                                                                '&:hover': { bgcolor: 'success.dark' },
-                                                                textTransform: 'none',
-                                                                boxShadow: 'none',
-                                                            }}
-                                                        >
-                                                            {isWorking && approveMutation.isPending ? '…' : 'Approve'}
-                                                        </Button>
-                                                        <Button
-                                                            size="small"
-                                                            variant="contained"
-                                                            disabled={isWorking}
-                                                            onClick={() => openRejectDialog(ts)}
-                                                            sx={{
-                                                                fontSize: 12,
-                                                                py: '5px',
-                                                                px: 1.5,
-                                                                minWidth: 'unset',
-                                                                bgcolor: 'error.main',
-                                                                '&:hover': { bgcolor: 'error.dark' },
-                                                                textTransform: 'none',
-                                                                boxShadow: 'none',
-                                                            }}
-                                                        >
-                                                            {isWorking && rejectMutation.isPending ? '…' : 'Reject'}
-                                                        </Button>
-                                                    </Stack>
-                                                ) : (
+                                            <TableCell sx={{ ...TD, textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                                                <Stack direction="row" spacing={0.75} justifyContent="flex-end" alignItems="center">
+                                                    {isPending && isOwn(ts) && (
+                                                        <Typography sx={{ fontSize: 11.5, color: 'text.secondary', mr: 0.5 }}>
+                                                            Your own timesheet
+                                                        </Typography>
+                                                    )}
                                                     <Button
                                                         size="small"
-                                                        variant="outlined"
+                                                        variant="text"
                                                         onClick={() => setViewTs(ts)}
-                                                        sx={{
-                                                            fontSize: 12,
-                                                            py: '5px',
-                                                            px: 1.5,
-                                                            minWidth: 'unset',
-                                                            color: 'text.secondary',
-                                                            borderColor: 'divider',
-                                                            textTransform: 'none',
-                                                            '&:hover': { bgcolor: 'action.hover', borderColor: 'divider' },
-                                                        }}
+                                                        sx={{ ...ROW_BTN, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
                                                     >
                                                         View
                                                     </Button>
-                                                )}
+                                                    {decidable && (
+                                                        <>
+                                                            <Button
+                                                                size="small"
+                                                                variant="outlined"
+                                                                color="error"
+                                                                disabled={isWorking}
+                                                                onClick={() => openRejectDialog(ts)}
+                                                                sx={ROW_BTN}
+                                                            >
+                                                                Reject
+                                                            </Button>
+                                                            <Button
+                                                                size="small"
+                                                                variant="contained"
+                                                                disabled={isWorking}
+                                                                onClick={() => {
+                                                                    setActionTarget(ts.id)
+                                                                    approveMutation.mutate(ts.id)
+                                                                }}
+                                                                startIcon={isWorking && approveMutation.isPending ? <CircularProgress size={12} color="inherit" /> : null}
+                                                                sx={{
+                                                                    ...ROW_BTN,
+                                                                    bgcolor: 'success.main',
+                                                                    '&:hover': { bgcolor: 'success.dark' },
+                                                                    boxShadow: 'none',
+                                                                }}
+                                                            >
+                                                                Approve
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                </Stack>
                                             </TableCell>
                                         </TableRow>
                                     )
@@ -503,22 +514,32 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                 onClose={() => setViewTs(null)}
                 maxWidth="md"
                 fullWidth
+                scroll="paper"
                 PaperProps={{ sx: { borderRadius: '12px' } }}
             >
                 {viewTs && (
                     <>
-                        <DialogTitle sx={{ pb: 1 }}>
-                            <Stack direction="row" alignItems="center" spacing={1.5}>
-                                <Typography sx={{ fontSize: 15, fontWeight: 700, color: 'text.primary' }}>
-                                    {viewTs.employeeName} — {formatPeriod(viewTs.periodStart, viewTs.periodEnd)}
+                        <DialogTitle sx={{ pb: 1.5 }}>
+                            <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
+                                <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary' }}>
+                                    {viewTs.employeeName}
                                 </Typography>
                                 <StatusBadge status={viewTs.status} />
                             </Stack>
+                            <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mt: 0.25 }}>
+                                {[
+                                    `Week of ${formatPeriod(viewTs.periodStart, viewTs.periodEnd)}`,
+                                    isAdmin && viewTs.departmentId !== null ? deptNameOf(viewTs.departmentId) : null,
+                                    viewTs.submittedAt
+                                        ? `Submitted ${new Date(viewTs.submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                                        : null,
+                                ].filter(Boolean).join(' · ')}
+                            </Typography>
                         </DialogTitle>
 
                         <Divider />
 
-                        <DialogContent sx={{ pt: 2 }}>
+                        <DialogContent sx={{ pt: 2.5 }}>
                             {isDetailLoading ? (
                                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                                     <CircularProgress size={24} />
@@ -526,18 +547,10 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                             ) : (
                                 <Stack spacing={2}>
                                     {noteFor(viewTs) && <ReviewNote note={noteFor(viewTs)!} />}
-                                    {/* The same day cards the HR Administrator reads on All
-                                        Timesheets, so both reviewers see a week the same way. */}
-                                    <TimesheetDailyBreakdown ts={viewTs} title={null} />
-
-                                    <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                                        <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
-                                            Total:{' '}
-                                            <span style={{ color: 'primary.main' }}>
-                                                {entries.reduce((sum, e) => sum + Number(e.hoursWorked), 0).toFixed(1)} hrs
-                                            </span>
-                                        </Typography>
-                                    </Box>
+                                    {/* The same figures the HR Administrator reads on All
+                                        Timesheets, laid out day by day with room to read
+                                        each entry in full. */}
+                                    <TimesheetDailyBreakdown ts={viewTs} title={null} layout="list" showSummary />
                                 </Stack>
                             )}
                         </DialogContent>
@@ -545,15 +558,28 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                         <Divider />
 
                         <DialogActions sx={{ px: 3, py: 1.5, gap: 1 }}>
-                            <Button
-                                variant="outlined"
-                                onClick={() => setViewTs(null)}
-                                sx={{ textTransform: 'none', borderColor: 'divider', color: 'text.secondary' }}
-                            >
-                                Close
-                            </Button>
-                            {isPendingView && (isAdmin || isManager) && (
+                            {isPendingView && (isAdmin || isManager) ? (
                                 <>
+                                    <Button
+                                        variant="text"
+                                        onClick={() => setViewTs(null)}
+                                        sx={{ textTransform: 'none', color: 'text.secondary', mr: 'auto' }}
+                                    >
+                                        Close
+                                    </Button>
+                                    <Button
+                                        variant="outlined"
+                                        color="error"
+                                        disabled={isActioning}
+                                        onClick={() => {
+                                            const target = viewTs
+                                            setViewTs(null)
+                                            openRejectDialog(target)
+                                        }}
+                                        sx={{ textTransform: 'none', fontWeight: 600 }}
+                                    >
+                                        Reject…
+                                    </Button>
                                     <Button
                                         variant="contained"
                                         disabled={isActioning}
@@ -564,6 +590,7 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                                         startIcon={isActioning && approveMutation.isPending ? <CircularProgress size={14} color="inherit" /> : null}
                                         sx={{
                                             textTransform: 'none',
+                                            fontWeight: 600,
                                             bgcolor: 'success.main',
                                             '&:hover': { bgcolor: 'success.dark' },
                                             boxShadow: 'none',
@@ -571,25 +598,15 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                                     >
                                         Approve
                                     </Button>
-                                    <Button
-                                        variant="contained"
-                                        disabled={isActioning}
-                                        onClick={() => {
-                                            const target = viewTs
-                                            setViewTs(null)
-                                            openRejectDialog(target)
-                                        }}
-                                        startIcon={isActioning && rejectMutation.isPending ? <CircularProgress size={14} color="inherit" /> : null}
-                                        sx={{
-                                            textTransform: 'none',
-                                            bgcolor: 'error.main',
-                                            '&:hover': { bgcolor: 'error.dark' },
-                                            boxShadow: 'none',
-                                        }}
-                                    >
-                                        Reject
-                                    </Button>
                                 </>
+                            ) : (
+                                <Button
+                                    variant="outlined"
+                                    onClick={() => setViewTs(null)}
+                                    sx={{ textTransform: 'none', borderColor: 'divider', color: 'text.secondary' }}
+                                >
+                                    Close
+                                </Button>
                             )}
                         </DialogActions>
                     </>
