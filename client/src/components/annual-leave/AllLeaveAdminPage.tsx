@@ -19,7 +19,16 @@ import { getApiErrorMessage } from '../../lib/api/error-utils'
 import {
     allowanceForLeaveType, allowanceForRequest, annualLeaveAllowance, describeAllowance, employeeAnnualEntitlement,
 } from '../../lib/leave-allowance'
-import { softBg, type SxColor } from '../../lib/theme-tokens'
+import { softBg, type SemanticPalette, type SxColor } from '../../lib/theme-tokens'
+import { exactDateTime, leaveTiming, relativeDayLabel } from '../../lib/review-queue'
+import StatusFilter from '../ui/StatusFilter'
+import { EmptyQueue } from '../ui/ReviewQueue'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
+import EventRoundedIcon from '@mui/icons-material/EventRounded'
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
+import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import type {
     AnnualLeave, EmployeeProfile, LeaveStatusHistory, LeaveType, UserInfo,
 } from '../../lib/types'
@@ -39,8 +48,8 @@ type DateRange = 'this-month' | 'next-30' | 'next-90' | 'past-month' | 'all-time
 const STATUS_TABS: { value: StatusTab; label: string }[] = [
     { value: 'all', label: 'All' },
     { value: 'pending', label: 'Pending' },
-    { value: 'urgent', label: '⚠ Urgent' },
-    { value: 'conflict', label: '⚠ Conflicts' },
+    { value: 'urgent', label: 'Urgent' },
+    { value: 'conflict', label: 'Conflicts' },
     { value: 'approved', label: 'Approved' },
     { value: 'rejected', label: 'Rejected' },
 ]
@@ -83,12 +92,6 @@ function fmtDateTime(iso: string) {
     const d = new Date(iso)
     return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
         ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-}
-
-function daysFromToday(iso: string) {
-    const t = new Date(); t.setHours(0, 0, 0, 0)
-    const d = new Date(iso); d.setHours(0, 0, 0, 0)
-    return Math.round((d.getTime() - t.getTime()) / 86_400_000)
 }
 
 function overlaps(a: AnnualLeave, b: AnnualLeave) {
@@ -520,6 +523,13 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
 
     const pending = filtered.filter((l) => isOpenStatus(l.status))
     const decided = filtered.filter((l) => !isOpenStatus(l.status))
+    // What this viewer can act on — a request with the manager, or their own, waits for someone else.
+    const toDecide = visibleLeaves.filter((l) => isOpenStatus(l.status) && canDecide(l, viewer, typeOf(l))).length
+    const filtersActive = deptFilter !== 'all' || typeFilter !== 'all' || dateRange !== 'all-time' || searchText.trim() !== ''
+    const clearFilters = () => {
+        setDeptFilter('all'); setTypeFilter('all'); setDateRange('all-time'); setSearchText('')
+    }
+    const decidedCount = (status: AnnualLeave['status']) => decided.filter((l) => l.status === status).length
     const pendingUrgent = pending.filter(isUrgent).length
     const pendingConflict = pending.filter((l) => conflictMap.has(l.id)).length
     const showHeatmapAlert = Array.from(heatmap.entries())
@@ -533,16 +543,27 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                 <Alert severity="error" onClose={() => setApiError('')} sx={{ mb: 2 }}>{apiError}</Alert>
             )}
 
+            {/* What needs doing, in one sentence, before any of the figures. */}
+            <Box sx={{ fontSize: 13, color: 'text.secondary', mb: '12px' }}>
+                {toDecide === 0
+                    ? 'Nothing is waiting for your decision — you are all caught up.'
+                    : `${toDecide} leave ${toDecide === 1 ? 'request is' : 'requests are'} waiting for your decision. Click a row to see the reason, cover and history.`}
+            </Box>
+
             {/* Summary stats */}
             <Box sx={{
                 display: 'grid',
                 gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
                 gap: '12px', mb: '14px',
             }}>
-                <StatCard label="⏳ Awaiting Review" value={String(counts.pending)} valueColor="#F59E0B" sub="leave requests pending" />
-                <StatCard label="⚠️ Need Attention" value={String(counts.attention)} valueColor="#FF4D4F" sub={`${counts.urgent} urgent · ${counts.conflict} conflicts`} />
-                <StatCard label="📅 Days Off This Month" value={String(daysOffThisMonth)} valueColor={'primary.main'} sub="across all departments" />
-                <StatCard label="🏖️ Currently On Leave" value={String(onLeaveToday)} valueColor="#22C47A" sub="employees out today" />
+                <StatCard label="Awaiting review" value={String(counts.pending)} tone="warning"
+                          icon={<HourglassEmptyRoundedIcon />} sub={counts.pending === 1 ? 'request pending' : 'requests pending'} />
+                <StatCard label="Need attention" value={String(counts.attention)} tone="error"
+                          icon={<WarningAmberRoundedIcon />} sub={`${counts.urgent} urgent · ${counts.conflict} conflicts`} />
+                <StatCard label="Days off this month" value={String(daysOffThisMonth)} tone="primary"
+                          icon={<EventRoundedIcon />} sub="approved, all departments" />
+                <StatCard label="On leave today" value={String(onLeaveToday)} tone="success"
+                          icon={<BeachAccessRoundedIcon />} sub={onLeaveToday === 1 ? 'person out today' : 'people out today'} />
             </Box>
 
             {/* Dept breakdown */}
@@ -562,45 +583,19 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
             {/* Status tabs. Not for an HR Administrator: their page already holds only
                 what is theirs — the rows with HR above, the approved ones below — so a
                 Pending/Urgent/Conflicts/Rejected split is mostly zeros. */}
-            {!isHr && <Box sx={{ display: 'flex', gap: '2px', mb: '14px', borderBottom: '1px solid', borderColor: 'divider', px: '2px', flexWrap: 'wrap' }}>
-                {STATUS_TABS.map((tab) => {
-                    const active = statusTab === tab.value
-                    const c =
-                        tab.value === 'all' ? counts.all :
-                        tab.value === 'pending' ? counts.pending :
-                        tab.value === 'urgent' ? counts.urgent :
-                        tab.value === 'conflict' ? counts.conflict :
-                        tab.value === 'approved' ? counts.approved :
-                        counts.rejected
-                    const dangerTone = tab.value === 'urgent' && c > 0
-                    const warnTone = tab.value === 'conflict' && c > 0
-                    return (
-                        <Box
-                            key={tab.value}
-                            component="button"
-                            onClick={() => setStatusTab(tab.value)}
-                            sx={{
-                                p: '9px 16px', fontSize: 13,
-                                color: active ? 'primary.main' : dangerTone ? 'error.dark' : warnTone ? 'warning.dark' : 'text.secondary',
-                                cursor: 'pointer',
-                                borderBottom: active ? `2px solid ${'primary.main'}` : '2px solid transparent',
-                                mb: '-1px', display: 'flex', alignItems: 'center', gap: '6px',
-                                background: 'none', border: 'none', fontFamily: 'inherit',
-                                fontWeight: active ? 600 : 500,
-                                '&:hover': { color: active ? 'primary.main' : 'text.primary' },
-                            }}
-                        >
-                            {tab.label}
-                            <Box component="span" sx={{
-                                bgcolor: active ? softBg('primary') : dangerTone ? softBg('error') : warnTone ? softBg('warning') : 'action.hover',
-                                color: active ? 'primary.main' : dangerTone ? 'error.dark' : warnTone ? 'warning.dark' : 'text.secondary',
-                                fontSize: 10, fontWeight: 600,
-                                px: '7px', borderRadius: '10px',
-                            }}>{c}</Box>
-                        </Box>
-                    )
-                })}
-            </Box>}
+            {!isHr && (
+                <Box sx={{ mb: '14px' }}>
+                    <StatusFilter
+                        value={statusTab}
+                        onChange={setStatusTab}
+                        options={STATUS_TABS.map((tab) => ({
+                            ...tab,
+                            count: counts[tab.value],
+                            urgent: tab.value === 'pending' || tab.value === 'urgent' || tab.value === 'conflict',
+                        }))}
+                    />
+                </Box>
+            )}
 
             {/* Filter toolbar */}
             <Box sx={{
@@ -608,15 +603,20 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                 p: '10px 12px', display: 'flex', gap: '10px', flexWrap: 'wrap',
                 alignItems: 'center', mb: '14px',
             }}>
-                <Box sx={{ flex: 1, minWidth: 180 }}>
+                <Box sx={{ flex: 1, minWidth: 180, position: 'relative' }}>
+                    <SearchRoundedIcon aria-hidden sx={{
+                        position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)',
+                        fontSize: 18, color: 'text.disabled', pointerEvents: 'none',
+                    }} />
                     <Box
                         component="input"
                         type="search"
+                        aria-label="Search by name"
                         placeholder="Search by name…"
                         value={searchText}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchText(e.target.value)}
                         sx={{
-                            width: '100%', p: '7px 10px', fontSize: 13, fontFamily: 'inherit',
+                            width: '100%', p: '7px 10px 7px 32px', fontSize: 13, fontFamily: 'inherit',
                             border: '1px solid', borderColor: 'divider', borderRadius: '6px', outline: 'none',
                             bgcolor: 'background.paper', color: 'text.primary',
                             '&::placeholder': { color: 'text.disabled' },
@@ -639,12 +639,29 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                     { value: 'past-month', label: 'Past month' },
                     { value: 'all-time', label: 'All time' },
                 ]} />
+                {filtersActive && (
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={clearFilters}
+                        sx={{
+                            border: 'none', background: 'none', font: 'inherit', cursor: 'pointer',
+                            fontSize: 12, fontWeight: 600, color: 'primary.main', px: '4px',
+                            '&:hover': { textDecoration: 'underline' },
+                        }}
+                    >
+                        Clear filters
+                    </Box>
+                )}
             </Box>
 
             {/* Pending section */}
             {pending.length > 0 && (
-                <SectionHeader title="⏳ Awaiting Review" subtitle={`${pending.length} request${pending.length === 1 ? '' : 's'}`}
-                               meta={`${pendingUrgent > 0 ? `${pendingUrgent} urgent · ` : ''}${pendingConflict > 0 ? `${pendingConflict} with conflicts` : 'priority review'}`} />
+                <SectionHeader title="Awaiting review" tone="warning" subtitle={`${pending.length} request${pending.length === 1 ? '' : 's'}`}
+                               meta={[
+                                   pendingUrgent > 0 ? `${pendingUrgent} urgent` : null,
+                                   pendingConflict > 0 ? `${pendingConflict} with overlaps` : null,
+                               ].filter(Boolean).join(' · ') || undefined} />
             )}
             {pending.map((l) => (
                 <LeaveRow
@@ -671,8 +688,12 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
 
             {/* Decided section */}
             {decided.length > 0 && (
-                <SectionHeader title="📋 Recently Decided" subtitle={`${decided.length} result${decided.length === 1 ? '' : 's'}`}
-                               meta={`${filtered.filter((l) => l.status === 'Approved').length} approved · ${filtered.filter((l) => l.status === 'Rejected').length} rejected`} />
+                <SectionHeader title="Decided" tone="neutral" subtitle={`${decided.length} request${decided.length === 1 ? '' : 's'}`}
+                               meta={[
+                                   `${decidedCount('Approved')} approved`,
+                                   `${decidedCount('Rejected')} rejected`,
+                                   decidedCount('Cancelled') > 0 ? `${decidedCount('Cancelled')} cancelled` : null,
+                               ].filter(Boolean).join(' · ')} />
             )}
             {decided.map((l) => (
                 <LeaveRow
@@ -701,11 +722,12 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
             ))}
 
             {filtered.length === 0 && (
-                <Box sx={{
-                    bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px',
-                    py: 6, textAlign: 'center', color: 'text.secondary', fontSize: 13,
-                }}>
-                    No leave requests match the current filters.
+                <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px' }}>
+                    {filtersActive ? (
+                        <EmptyQueue title="Nothing matches these filters" body="Try another department, leave type or date range, or clear the filters." />
+                    ) : (
+                        <EmptyQueue success title="All caught up" body="There are no leave requests to review." />
+                    )}
                 </Box>
             )}
 
@@ -765,16 +787,33 @@ export default AllLeaveAdminPage
 /* Subcomponents                                                            */
 /* ═══════════════════════════════════════════════════════════════════════ */
 
-function StatCard({ label, value, sub, valueColor }: {
-    label: string; value: string; sub: string; valueColor?: string
+/* Label, value, caption — three children, in that order (the tests read a card by
+   that shape). The tone colours the value and the icon chip only while the value is
+   above zero: a 0 in red reads as an alarm about nothing. */
+function StatCard({ label, value, sub, tone, icon }: {
+    label: string
+    value: string
+    sub: string
+    tone: SemanticPalette
+    icon: React.ReactNode
 }) {
+    const lit = Number(value) > 0
     return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <Box sx={{
+            bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider',
+            borderRadius: '10px', p: '14px 16px',
+        }}>
+            <Box sx={{ fontSize: 11.5, fontWeight: 600, color: 'text.secondary', mb: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Box component="span" aria-hidden sx={{
+                    width: 24, height: 24, borderRadius: '7px', flexShrink: 0,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    bgcolor: lit ? softBg(tone) : 'action.hover', color: lit ? `${tone}.dark` : 'text.disabled',
+                    '& svg': { fontSize: 15 },
+                }}>{icon}</Box>
                 {label}
             </Box>
-            <Box sx={{ fontSize: 22, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>{sub}</Box>
+            <Box sx={{ fontSize: 24, fontWeight: 700, color: lit ? `${tone}.dark` : 'text.primary', lineHeight: 1 }}>{value}</Box>
+            <Box sx={{ fontSize: 11.5, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
         </Box>
     )
 }
@@ -858,7 +897,9 @@ function SelectFilter({ value, onChange, options }: {
     )
 }
 
-function SectionHeader({ title, subtitle, meta }: { title: string; subtitle?: string; meta?: string }) {
+function SectionHeader({ title, subtitle, meta, tone }: {
+    title: string; subtitle?: string; meta?: string; tone: 'warning' | 'neutral'
+}) {
     return (
         <Box sx={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -868,7 +909,12 @@ function SectionHeader({ title, subtitle, meta }: { title: string; subtitle?: st
                 <Box sx={{
                     fontSize: 12, fontWeight: 600, color: 'text.primary',
                     textTransform: 'uppercase', letterSpacing: '0.05em',
+                    display: 'flex', alignItems: 'center', gap: '8px',
                 }}>
+                    <Box component="span" aria-hidden sx={{
+                        width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
+                        bgcolor: tone === 'warning' ? 'warning.main' : 'text.disabled',
+                    }} />
                     {title}
                     {subtitle && <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500, ml: '8px' }}>· {subtitle}</Box>}
                 </Box>
@@ -1013,8 +1059,12 @@ function LeaveRow({
                     : null,
             ].filter(Boolean).join(' · ')
 
-    const daysUntil = daysFromToday(leave.startDate)
-    const noticeText = daysUntil < 0 ? 'Past' : daysUntil === 0 ? 'Today' : daysUntil === 1 ? 'Tomorrow' : `${daysUntil} days notice`
+    // "Past" said nothing about whether the leave was over or still running.
+    const timing = leaveTiming(leave.startDate, leave.endDate)
+    const timingColor = isPending && timing.tone ? `${timing.tone}.dark` : 'text.secondary'
+    // A stored placeholder dash is no more a reason than an empty field.
+    const reason = leave.reason && !/^[\s—–-]*$/.test(leave.reason) ? leave.reason : null
+    const decidedBy = !isPending && lastHistory ? lastHistory.changedByUserName : null
 
     return (
         <Box sx={{
@@ -1097,8 +1147,8 @@ function LeaveRow({
                             fontSize: 10, fontWeight: 500,
                         }}>{leave.totalDays} {leave.totalDays === 1 ? 'day' : 'days'}</Box>
                     </Box>
-                    <Box sx={{ fontSize: 10, color: 'text.secondary', mt: '3px' }}>
-                        {noticeText}
+                    <Box sx={{ fontSize: 10.5, color: 'text.secondary', mt: '3px' }}>
+                        <Box component="span" sx={{ color: timingColor, fontWeight: isPending && timing.tone ? 600 : 400 }}>{timing.text}</Box>
                         {isUrgent && <Box component="span" sx={{ color: 'error.dark', ml: '6px' }}>· ⚠ urgent</Box>}
                         {hasConflict && <Box component="span" sx={{ color: 'warning.dark', ml: '6px' }}>· ⚠ {conflicts!.length} overlap{conflicts!.length === 1 ? '' : 's'}</Box>}
                         {leave.evidenceUrl && <Box component="span" sx={{ ml: '6px' }}>· 📎</Box>}
@@ -1137,13 +1187,25 @@ function LeaveRow({
                     )}
                 </Box>
 
-                {/* Submitted */}
-                <Box sx={{ display: { xs: 'none', md: 'block' }, fontSize: 11, color: 'text.secondary' }}>
-                    <Box sx={{ fontWeight: 600, color: 'text.primary' }}>{fmtShort(leave.createdAt)}</Box>
-                    {!isPending && lastHistory && (
-                        <Box sx={{ mt: '2px' }}>
-                            {leave.status === 'Approved' ? '✓' : '✕'} by {lastHistory.changedByUserName}
-                        </Box>
+                {/* Outcome for a decided row (the ✓/✕ used to read a cancellation as a
+                    rejection); when it was asked for, for a pending one. */}
+                <Box sx={{ display: { xs: 'none', md: 'block' }, fontSize: 11, color: 'text.secondary', minWidth: 0 }}>
+                    {isPending ? (
+                        <>
+                            <Box sx={{ fontWeight: 600, color: 'text.primary' }} title={exactDateTime(leave.createdAt)}>
+                                {relativeDayLabel(leave.createdAt)}
+                            </Box>
+                            <Box sx={{ mt: '2px' }}>requested</Box>
+                        </>
+                    ) : (
+                        <>
+                            <OutcomeChip status={leave.status} />
+                            {decidedBy && (
+                                <Box sx={{ mt: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    by {decidedBy}
+                                </Box>
+                            )}
+                        </>
                     )}
                 </Box>
 
@@ -1162,10 +1224,12 @@ function LeaveRow({
                                         borderRadius: '10px', px: '8px', py: '2px', whiteSpace: 'nowrap',
                                     }}>📎 Awaiting document</Box>
                                 )}
+                                {/* Reject before Approve, the way the manager's queues
+                                    read: the positive action last, where the eye ends. */}
+                                <ActionBtn variant="danger" onClick={onReject} disabled={disabled}>Reject</ActionBtn>
                                 <ActionBtn variant="success" onClick={onApprove} disabled={disabled || awaitingDocument}>
                                     {approveButtonLabel(approveOutcome(leave, leaveType, viewer))}
                                 </ActionBtn>
-                                <ActionBtn variant="danger" onClick={onReject} disabled={disabled}>Reject</ActionBtn>
                             </>
                         ) : (
                             <Box component="span" sx={{
@@ -1175,15 +1239,30 @@ function LeaveRow({
                             }}>With HR</Box>
                         )
                     ) : (
-                        <>
-                            {canCancel && onCancel && (
-                                <ActionBtn variant="danger" onClick={onCancel} disabled={disabled}>Cancel</ActionBtn>
-                            )}
-                            <ActionBtn variant="ghost" onClick={(e) => { e.stopPropagation(); onToggleExpand() }}>
-                                {isExpanded ? 'Hide' : 'View'}
-                            </ActionBtn>
-                        </>
+                        canCancel && onCancel && (
+                            <ActionBtn variant="danger" onClick={onCancel} disabled={disabled}>Cancel</ActionBtn>
+                        )
                     )}
+                    {/* One affordance for every row, pending or decided: the whole row
+                        opens it, and this says so. */}
+                    <Box
+                        component="button"
+                        type="button"
+                        aria-label={isExpanded ? 'Hide details' : 'Show details'}
+                        aria-expanded={isExpanded}
+                        onClick={(e: React.MouseEvent) => { e.stopPropagation(); onToggleExpand() }}
+                        sx={{
+                            border: 'none', background: 'none', cursor: 'pointer', p: '4px', ml: '2px',
+                            borderRadius: '6px', color: 'text.secondary', display: 'inline-flex', alignSelf: 'center',
+                            '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
+                            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                        }}
+                    >
+                        <ExpandMoreRoundedIcon sx={{
+                            fontSize: 20, transition: 'transform 150ms',
+                            transform: isExpanded ? 'rotate(180deg)' : 'none',
+                        }} />
+                    </Box>
                 </Box>
             </Box>
 
@@ -1195,7 +1274,7 @@ function LeaveRow({
                     gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' },
                     gap: '14px',
                 }}>
-                    <ExpandBlock title="Reason given">
+                    <ExpandBlock title="Reason">
                         {/* Which child a per-child request is for — the fact the cap
                             is measured against, and the one thing an approving
                             manager could not see anywhere. Only per-child rows carry
@@ -1206,8 +1285,8 @@ function LeaveRow({
                                 <Box component="strong">{leave.childName}</Box>
                             </Box>
                         )}
-                        {leave.reason ? (
-                            <Box sx={{ fontSize: 12, fontStyle: 'italic', color: 'text.primary', lineHeight: 1.5 }}>"{leave.reason}"</Box>
+                        {reason ? (
+                            <Box sx={{ fontSize: 12.5, color: 'text.primary', lineHeight: 1.5, whiteSpace: 'pre-line' }}>{reason}</Box>
                         ) : (
                             <Box component="em" sx={{ fontSize: 12, color: 'text.disabled' }}>No reason provided</Box>
                         )}
@@ -1290,6 +1369,25 @@ function LeaveRow({
                     <Box component="strong">{lastHistory.changedByUserName}:</Box> "{lastHistory.comment}"
                 </Box>
             )}
+        </Box>
+    )
+}
+
+const OUTCOME_TONE: Partial<Record<AnnualLeave['status'], SemanticPalette>> = {
+    Approved: 'success',
+    Rejected: 'error',
+    Cancelled: 'warning',
+}
+
+function OutcomeChip({ status }: { status: AnnualLeave['status'] }) {
+    const tone = OUTCOME_TONE[status]
+    return (
+        <Box component="span" sx={{
+            display: 'inline-block', px: '8px', py: '1px', borderRadius: '10px',
+            fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+            bgcolor: tone ? softBg(tone) : 'action.hover', color: tone ? `${tone}.dark` : 'text.secondary',
+        }}>
+            {statusChipLabel(status)}
         </Box>
     )
 }

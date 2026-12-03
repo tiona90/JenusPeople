@@ -28,3 +28,24 @@ export function relativeDayLabel(iso: string, now: Date = new Date()) {
 export function exactDateTime(iso: string) {
     return new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+/**
+ * Where a leave sits against today, in calendar days: ahead, under way, or over.
+ * The dates are calendar dates, so they are read on their date part — never as
+ * instants, which east of Greenwich puts local midnight on the previous day.
+ */
+export function leaveTiming(start: string, end: string, now: Date = new Date()): { text: string; tone?: 'info' | 'warning' } {
+    const day = (iso: string) => {
+        const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+        return new Date(y!, m! - 1, d!).getTime()
+    }
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    const toStart = Math.round((day(start) - today) / 86_400_000)
+    const sinceEnd = Math.round((today - day(end)) / 86_400_000)
+    if (toStart > 1) return { text: `Starts in ${toStart} days`, tone: toStart <= 7 ? 'warning' : undefined }
+    if (toStart === 1) return { text: 'Starts tomorrow', tone: 'warning' }
+    if (toStart === 0) return { text: 'Starts today', tone: 'warning' }
+    if (sinceEnd <= 0) return { text: 'On leave now', tone: 'info' }
+    if (sinceEnd === 1) return { text: 'Ended yesterday' }
+    return { text: `Ended ${sinceEnd} days ago` }
+}

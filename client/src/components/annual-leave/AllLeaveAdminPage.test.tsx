@@ -180,7 +180,7 @@ async function renderPage(user: UserInfo = ADMIN) {
 
 /** The value shown on a stat card, read from the card's own subtree. */
 function statCardValue(label: string) {
-    // "⏳ Awaiting Review" is also the pending section's heading, so match on the shape
+    // "Awaiting review" is also the pending section's heading, so match on the shape
     // of a stat card: a label, a numeric value and a caption.
     const cards = screen.getAllByText(label)
         .map((el) => el.parentElement!)
@@ -222,8 +222,8 @@ describe('AllLeaveAdminPage — pending counts agree with the visible rows', () 
         await renderPage()
 
         expect(renderedPendingRows()).toBe(4)
-        expect(statCardValue('⏳ Awaiting Review')).toBe('4')
-        expect(screen.getByRole('button', { name: 'Pending 4' })).toBeInTheDocument()
+        expect(statCardValue('Awaiting review')).toBe('4')
+        expect(screen.getByRole('tab', { name: 'Pending 4' })).toBeInTheDocument()
         expect(screen.getByText('· 4 requests')).toBeInTheDocument()
     })
 
@@ -247,8 +247,8 @@ describe('AllLeaveAdminPage — pending counts agree with the visible rows', () 
         setDateRange('this-month')
 
         await waitFor(() => expect(renderedPendingRows()).toBe(1))
-        expect(statCardValue('⏳ Awaiting Review')).toBe('1')
-        expect(screen.getByRole('button', { name: 'Pending 1' })).toBeInTheDocument()
+        expect(statCardValue('Awaiting review')).toBe('1')
+        expect(screen.getByRole('tab', { name: 'Pending 1' })).toBeInTheDocument()
         expect(screen.getByText('· 1 request')).toBeInTheDocument()
         expect(rollupPending()).toEqual([{ dept: 'Finance', pending: 1 }])
     })
@@ -261,8 +261,8 @@ describe('AllLeaveAdminPage — pending counts agree with the visible rows', () 
         fireEvent.click(within(noDepartmentRow).getByRole('button', { name: 'Filter' }))
 
         await waitFor(() => expect(renderedPendingRows()).toBe(2))
-        expect(statCardValue('⏳ Awaiting Review')).toBe('2')
-        expect(screen.getByRole('button', { name: 'Pending 2' })).toBeInTheDocument()
+        expect(statCardValue('Awaiting review')).toBe('2')
+        expect(screen.getByRole('tab', { name: 'Pending 2' })).toBeInTheDocument()
         expect(screen.getByText('Admin User')).toBeInTheDocument()
         expect(screen.getByText('Manager One')).toBeInTheDocument()
     })
@@ -296,7 +296,7 @@ describe('AllLeaveAdminPage — pending counts agree with the visible rows', () 
         ])
         await renderPage()
 
-        expect(statCardValue('⚠️ Need Attention')).toBe('2')
+        expect(statCardValue('Need attention')).toBe('2')
         expect(screen.getByText('1 urgent · 2 conflicts')).toBeInTheDocument()
     })
 })
@@ -591,7 +591,7 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
 
         // Every PENDING fixture is on Annual Leave, which asks for the manager.
         expect(renderedPendingRows()).toBe(0)
-        expect(statCardValue('⏳ Awaiting Review')).toBe('0')
+        expect(statCardValue('Awaiting review')).toBe('0')
         expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
         // The approved row is still there; the manager's rejection is not.
         expect(screen.getByText('Employee 2A')).toBeInTheDocument()
@@ -617,14 +617,14 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
     it('has no status tabs — the page already holds only what is theirs', async () => {
         await renderPage(HR)
 
-        expect(screen.queryByRole('button', { name: /Conflicts/ })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /Urgent/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole('tab', { name: /Conflicts/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole('tab', { name: /Urgent/ })).not.toBeInTheDocument()
     })
 
     it('keeps the status tabs for a System Administrator', async () => {
         await renderPage(ADMIN)
 
-        expect(screen.getByRole('button', { name: /Conflicts/ })).toBeInTheDocument()
+        expect(screen.getByRole('tab', { name: /Conflicts/ })).toBeInTheDocument()
     })
 
     it('queues a request that is with HR, with Approve to hand', async () => {
@@ -638,7 +638,7 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
         await renderPage(HR)
 
         expect(renderedPendingRows()).toBe(1)
-        expect(statCardValue('⏳ Awaiting Review')).toBe('1')
+        expect(statCardValue('Awaiting review')).toBe('1')
         expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
     })
 
