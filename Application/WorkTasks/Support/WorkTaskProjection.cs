@@ -41,6 +41,7 @@ public static class WorkTaskProjection
             StartDate = t.StartDate,
             DueDate = t.DueDate,
             TargetHours = t.TargetHours,
+            ApprovalDays = t.ApprovalDays,
             Priority = t.Priority,
             Status = t.Status,
             CreatedAtUtc = t.CreatedAtUtc,

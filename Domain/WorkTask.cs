@@ -36,6 +36,7 @@ public class WorkTask
     public const int TitleMaxLength = 200;
     public const int DescriptionMaxLength = 2000;
     public const int MaxTargetHours = 9999;
+    public const int MaxApprovalDays = 999;
     public const int SentBackReasonMaxLength = 500;
 
     public int Id { get; set; }
@@ -89,6 +90,16 @@ public class WorkTask
     /// How long it may take is the due date's job.
     /// </summary>
     public int? TargetHours { get; set; }
+
+    /// <summary>
+    /// The working days approved for the work, as entered: optional, 1 to
+    /// <see cref="MaxApprovalDays"/>. With a figure here the dialog computes
+    /// <see cref="TargetHours"/> from it (the Organization working day net of the break)
+    /// and locks the field; the server stores both as sent and derives nothing.
+    /// Shown, hidden and kept with <see cref="TargetHours"/> by the Task Settings.
+    /// Null on every task predating the column.
+    /// </summary>
+    public int? ApprovalDays { get; set; }
 
     public WorkTaskPriority Priority { get; set; } = WorkTaskPriority.Normal;
     public WorkTaskStatus Status { get; set; } = WorkTaskStatus.ToDo;

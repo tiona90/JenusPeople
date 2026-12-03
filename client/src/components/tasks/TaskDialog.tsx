@@ -87,7 +87,7 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
         setPriority(task?.priority ?? 'Normal')
         setStatus(task?.status ?? 'ToDo')
         setTargetHours(task?.targetHours != null ? String(task.targetHours) : '')
-        setApprovalDays('')
+        setApprovalDays(task?.approvalDays != null ? String(task.approvalDays) : '')
         setAttachments(task?.attachments ?? [])
         setStagedFiles([])
     }, [open, task])
@@ -218,6 +218,7 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
         // Empty means everyone in the department, which is only somebody once the list says so.
         (personal || assigneeIds.length > 0 || (assignees.data?.length ?? 0) > 0) &&
         hours !== 'invalid' &&
+        parsedApprovalDays !== 'invalid' &&
         !save.isPending
 
     const submit = () => {
@@ -232,6 +233,7 @@ export default function TaskDialog({ open, task, personal = false, currentUserId
             startDate: startDate === '' ? null : startDate,
             dueDate: dueDate === '' ? null : dueDate,
             targetHours: typeof hours === 'number' ? hours : null,
+            approvalDays: typeof parsedApprovalDays === 'number' ? parsedApprovalDays : null,
             priority,
         })
     }

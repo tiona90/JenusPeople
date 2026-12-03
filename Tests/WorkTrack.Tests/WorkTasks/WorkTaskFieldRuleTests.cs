@@ -127,6 +127,7 @@ public class WorkTaskFieldRuleTests
         request.StartDate = new DateOnly(2026, 9, 1);
         request.DueDate = new DateOnly(2026, 10, 1);
         request.TargetHours = 8;
+        request.ApprovalDays = 1;
 
         var result = await Create(db, request);
 
@@ -136,6 +137,7 @@ public class WorkTaskFieldRuleTests
         Assert.Null(stored.StartDate);
         Assert.Null(stored.DueDate);
         Assert.Null(stored.TargetHours);
+        Assert.Null(stored.ApprovalDays);
         Assert.Equal(WorkTaskPriority.Normal, stored.Priority);
     }
 
@@ -149,6 +151,7 @@ public class WorkTaskFieldRuleTests
         task.StartDate = new DateOnly(2026, 9, 1);
         task.DueDate = new DateOnly(2026, 10, 1);
         task.TargetHours = 16;
+        task.ApprovalDays = 2;
         task.Priority = WorkTaskPriority.High;
         db.WorkTasks.Add(task);
         await db.SaveChangesAsync();
@@ -177,6 +180,7 @@ public class WorkTaskFieldRuleTests
         Assert.Equal(new DateOnly(2026, 9, 1), stored.StartDate);
         Assert.Equal(new DateOnly(2026, 10, 1), stored.DueDate);
         Assert.Equal(16, stored.TargetHours);
+        Assert.Equal(2, stored.ApprovalDays);
         Assert.Equal(WorkTaskPriority.High, stored.Priority);
     }
 

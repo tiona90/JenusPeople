@@ -70,6 +70,7 @@ public class CreateWorkTask
                 StartDate = input.StartDate,
                 DueDate = input.DueDate,
                 TargetHours = input.TargetHours,
+                ApprovalDays = input.ApprovalDays,
                 Priority = input.Priority,
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now,

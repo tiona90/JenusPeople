@@ -195,7 +195,7 @@ describe('TaskDialog', () => {
 
         await waitFor(() => expect(onSaved).toHaveBeenCalled())
         expect(api.createWorkTask).toHaveBeenCalledWith({
-            title: 'Chase notes', description: null, departmentId: 1, projectId: 10, projectTypeId: null, assigneeIds: ['u-sam'], startDate: null, dueDate: null, targetHours: null, priority: 'Normal',
+            title: 'Chase notes', description: null, departmentId: 1, projectId: 10, projectTypeId: null, assigneeIds: ['u-sam'], startDate: null, dueDate: null, targetHours: null, approvalDays: null, priority: 'Normal',
         })
     })
 
@@ -221,7 +221,8 @@ describe('TaskDialog', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Create task' }))
         await waitFor(() => expect(onSaved).toHaveBeenCalled())
-        expect(api.createWorkTask).toHaveBeenCalledWith(expect.objectContaining({ targetHours: 72 }))
+        // Both are stored: the days as entered, the hours as computed.
+        expect(api.createWorkTask).toHaveBeenCalledWith(expect.objectContaining({ targetHours: 72, approvalDays: 9 }))
 
         // Clearing approval days unlocks the field, keeping the last figure.
         fireEvent.change(screen.getByRole('spinbutton', { name: /^Approval days/ }), { target: { value: '' } })
@@ -515,6 +516,36 @@ describe('TaskDialog', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
         await waitFor(() => expect(onSaved).toHaveBeenCalled())
         expect(api.updateWorkTask).toHaveBeenCalledWith(8, expect.objectContaining({ assigneeIds: ['u-sam'] }))
+    })
+
+    it('reopens a task with its stored approval days, the target locked to them', async () => {
+        const task = {
+            id: 9, title: 'Planned task', description: null, departmentId: 1, departmentName: 'Sales',
+            projectId: 10, projectName: 'CRM Rollout', projectCode: 'CRM', projectColorKey: 'p1',
+            assignees: [{ userId: 'u-sam', displayName: 'Sam Sales', isHrAdministrator: false }],
+            createdById: 'me', createdByName: 'Me', dueDate: null, targetHours: 24, approvalDays: 3, loggedHours: 0,
+            priority: 'Normal' as const, status: 'ToDo' as const,
+            createdAtUtc: '2026-09-01T08:00:00', updatedAtUtc: '2026-09-01T08:00:00', completedAtUtc: null,
+            canEdit: true, canChangeStatus: true,
+        }
+        api.updateWorkTask.mockResolvedValue(task)
+        const onSaved = vi.fn()
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        render(
+            <QueryClientProvider client={queryClient}>
+                <TaskDialog open task={task} onClose={vi.fn()} onSaved={onSaved} />
+            </QueryClientProvider>,
+        )
+
+        expect(screen.getByRole('spinbutton', { name: /^Approval days/ })).toHaveValue(3)
+        const hours = screen.getByRole('spinbutton', { name: /^Target hours/ })
+        await waitFor(() => expect(hours).toHaveAttribute('readonly'))
+        expect(hours).toHaveValue(24)
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled())
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+        await waitFor(() => expect(onSaved).toHaveBeenCalled())
+        expect(api.updateWorkTask).toHaveBeenCalledWith(9, expect.objectContaining({ approvalDays: 3, targetHours: 24 }))
     })
 
     it('requires target hours by default but not a due date, and says why', async () => {

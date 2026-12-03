@@ -97,6 +97,7 @@ public class UpdateWorkTask
             task.StartDate = input.StartDate;
             task.DueDate = input.DueDate;
             task.TargetHours = input.TargetHours;
+            task.ApprovalDays = input.ApprovalDays;
             task.Priority = input.Priority;
             task.UpdatedAtUtc = DateTime.UtcNow;
             await context.SaveChangesAsync(cancellationToken);

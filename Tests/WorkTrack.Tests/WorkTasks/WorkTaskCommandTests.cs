@@ -650,17 +650,20 @@ public class WorkTaskCommandTests
         await SeedAsync(db);
         var request = Request(Sales, SalesManager);
         request.TargetHours = 40;
+        request.ApprovalDays = 5;
         request.StartDate = new DateOnly(2026, 10, 19);
         request.DueDate = new DateOnly(2026, 10, 23);
 
         var created = await Create(db, Hr, request);
         Assert.True(created.IsSuccess, created.Error);
         Assert.Equal(40, created.Value!.TargetHours);
+        Assert.Equal(5, created.Value.ApprovalDays);
         Assert.Equal(new DateOnly(2026, 10, 19), created.Value.StartDate);
 
         var cleared = await Update(db, created.Value.Id, Hr, Request(Sales, SalesManager));
         Assert.True(cleared.IsSuccess, cleared.Error);
         Assert.Null(cleared.Value!.TargetHours);
+        Assert.Null(cleared.Value.ApprovalDays);
         Assert.Null(cleared.Value.StartDate);
     }
 

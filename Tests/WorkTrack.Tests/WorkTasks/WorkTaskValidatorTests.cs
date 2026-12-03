@@ -83,6 +83,18 @@ public class WorkTaskValidatorTests
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    [InlineData(999, true)]
+    [InlineData(0, false)]
+    [InlineData(1000, false)]
+    public void Approval_days_are_optional_but_must_be_sensible(int? days, bool valid)
+    {
+        var r = Ok(); r.ApprovalDays = days;
+        Assert.Equal(valid, Valid(r));
+    }
+
+    [Theory]
     [InlineData("2026-10-19", "2026-10-30", true)]
     [InlineData("2026-10-30", "2026-10-30", true)]  // a one-day task
     [InlineData("2026-10-31", "2026-10-30", false)]

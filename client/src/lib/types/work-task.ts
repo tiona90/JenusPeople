@@ -28,6 +28,8 @@ export interface WorkTask {
     dueDate: string | null
     /** The plan. Measured against loggedHours; going over is allowed. */
     targetHours: number | null
+    /** Working days approved for the work; the dialog computes targetHours from it. Missing from an older API. */
+    approvalDays?: number | null
     /** Hours on every timesheet row linked to the task, any sheet status. Missing from an older API. */
     loggedHours: number
     priority: WorkTaskPriority
@@ -99,6 +101,8 @@ export interface UpsertWorkTaskRequest {
     startDate: string | null
     dueDate: string | null
     targetHours: number | null
+    /** Optional, 1–999; a null clears it (a full replace). */
+    approvalDays: number | null
     priority: WorkTaskPriority
 }
 

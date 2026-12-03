@@ -29,6 +29,8 @@ public class WorkTaskDto
     public DateOnly? StartDate { get; set; }
     public DateOnly? DueDate { get; set; }
     public int? TargetHours { get; set; }
+    /// <summary>The working days approved for the work, from which the dialog computes <see cref="TargetHours"/>.</summary>
+    public int? ApprovalDays { get; set; }
     /// <summary>
     /// Hours on every timesheet row linked to the task, whatever the sheet's status.
     /// Summed on every read, never stored. May pass <see cref="TargetHours"/>.
@@ -143,6 +145,8 @@ public class UpsertWorkTaskRequest
     public DateOnly? DueDate { get; set; }
     /// <summary>Optional; a null clears it (this is a full replace).</summary>
     public int? TargetHours { get; set; }
+    /// <summary>Optional, 1 to <see cref="WorkTask.MaxApprovalDays"/>; a null clears it. Stored as sent.</summary>
+    public int? ApprovalDays { get; set; }
     public WorkTaskPriority Priority { get; set; } = WorkTaskPriority.Normal;
 }
 

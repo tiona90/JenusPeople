@@ -29,6 +29,9 @@ public class UpsertWorkTaskRequestValidator : AbstractValidator<UpsertWorkTaskRe
         RuleFor(x => x.TargetHours).InclusiveBetween(1, WorkTask.MaxTargetHours)
             .When(x => x.TargetHours.HasValue)
             .WithMessage($"Target hours must be between 1 and {WorkTask.MaxTargetHours}.");
+        RuleFor(x => x.ApprovalDays).InclusiveBetween(1, WorkTask.MaxApprovalDays)
+            .When(x => x.ApprovalDays.HasValue)
+            .WithMessage($"Approval days must be between 1 and {WorkTask.MaxApprovalDays}.");
         RuleFor(x => x.StartDate).Must((x, start) => start <= x.DueDate)
             .When(x => x.StartDate.HasValue && x.DueDate.HasValue)
             .WithMessage(StartAfterDueMessage);
