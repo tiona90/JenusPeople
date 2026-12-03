@@ -36,7 +36,13 @@ import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { approvalRule, isOpenStatus } from '../../lib/approval-stage'
 import { describeAllowance, resolvePerChildTotals } from '../../lib/leave-allowance'
 import { fixedAvailability, resolveAvailability } from '../../lib/parental-leave'
-import { softBg } from '../../lib/theme-tokens'
+import { softBg, type SemanticPalette } from '../../lib/theme-tokens'
+import { EmptyQueue } from '../ui/ReviewQueue'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
+import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded'
+import LabelRoundedIcon from '@mui/icons-material/LabelRounded'
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import type {
     AttachmentPolicy,
     GenderAvailability,
@@ -192,6 +198,13 @@ function LeaveTypesPanel() {
         return [...out].sort((a, b) => a.type.name.localeCompare(b.type.name))
     }, [derivedAll, statusFilter, categoryFilter, searchText])
 
+    const filtersActive = statusFilter !== 'all' || categoryFilter !== 'all' || searchText.trim() !== ''
+    const clearFilters = () => {
+        setSearchText('')
+        setStatusFilter('all')
+        setCategoryFilter('all')
+    }
+
     /*
      * The built-in types render in their own group ahead of the rest, because what
      * sets them apart is a rule an admin runs into rather than reads: they can be
@@ -333,6 +346,10 @@ function LeaveTypesPanel() {
                 <Alert severity="error" sx={{ mb: 2 }}>{getErrorMessage(deleteMutation.error)}</Alert>
             )}
 
+            <Box sx={{ fontSize: 13, color: 'text.secondary', mb: '12px' }}>
+                What employees can request, and the rules each type follows. Open a card to edit it; Enabled controls whether it is offered.
+            </Box>
+
             {/* Stats row */}
             <Box sx={{
                 display: 'grid',
@@ -340,24 +357,30 @@ function LeaveTypesPanel() {
                 gap: '12px', mb: '14px',
             }}>
                 <StatCard
-                    label="🏷️ Active Types"
+                    label="Active types"
+                    tone="primary"
+                    icon={<LabelRoundedIcon />}
                     value={String(totalActive)}
                     sub={`of ${derivedAll.length} configured · ${derivedAll.length - totalActive} disabled`}
                 />
                 <StatCard
-                    label="📊 Requests YTD"
+                    label="Requests YTD"
+                    tone="info"
+                    icon={<EventNoteRoundedIcon />}
                     value={String(totalRequestsYTD)}
-                    valueColor={'primary.main'}
                     sub={`across all leave types · avg ${totalActive > 0 ? Math.round(totalRequestsYTD / totalActive) : 0} per type`}
                 />
                 <StatCard
-                    label="📅 Total Days Taken"
+                    label="Total days taken"
+                    tone="success"
+                    icon={<BeachAccessRoundedIcon />}
                     value={String(totalDaysYTD)}
-                    valueColor={'success.main'}
                     sub="days off used by all employees"
                 />
                 <StatCard
-                    label="⭐ Most Used"
+                    label="Most used"
+                    tone="warning"
+                    icon={<StarRoundedIcon />}
                     value={mostUsed ? `${mostUsed.type.icon} ${mostUsed.type.name.replace(' Leave', '').replace(' Days', '')}` : '—'}
                     valueSize={18}
                     sub={mostUsed && totalRequestsYTD > 0
@@ -372,15 +395,17 @@ function LeaveTypesPanel() {
                 p: '10px 12px', display: 'flex', gap: '10px', flexWrap: 'wrap',
                 alignItems: 'center', mb: '14px',
             }}>
-                <Box sx={{ flex: 1, minWidth: 200, maxWidth: 320 }}>
+                <Box sx={{ flex: 1, minWidth: 200, maxWidth: 320, position: 'relative' }}>
+                    <SearchRoundedIcon sx={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', fontSize: 17, color: 'text.disabled', pointerEvents: 'none' }} />
                     <Box
                         component="input"
                         type="search"
+                        aria-label="Search leave types"
                         placeholder="Search leave types…"
                         value={searchText}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchText(e.target.value)}
                         sx={{
-                            width: '100%', p: '7px 10px', fontSize: 13, fontFamily: 'inherit',
+                            width: '100%', p: '7px 10px 7px 32px', fontSize: 13, fontFamily: 'inherit',
                             border: '1px solid', borderColor: 'divider', borderRadius: '6px', outline: 'none',
                             bgcolor: 'background.paper', color: 'text.primary',
                             '&::placeholder': { color: 'text.disabled' },
@@ -407,6 +432,11 @@ function LeaveTypesPanel() {
                         { value: 'special', label: 'Special leave' },
                     ]}
                 />
+                {filtersActive && (
+                    <Button size="small" onClick={clearFilters} sx={{ textTransform: 'none', fontSize: 12, fontWeight: 600 }}>
+                        Clear filters
+                    </Button>
+                )}
                 <Box sx={{ flex: 1 }} />
                 <Box
                     component="button"
@@ -424,11 +454,16 @@ function LeaveTypesPanel() {
 
             {/* Cards, grouped: the built-in types first, then the ones an admin made */}
             {filtered.length === 0 ? (
-                <Box sx={{
-                    bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px',
-                    py: 6, textAlign: 'center', color: 'text.secondary', fontSize: 13,
-                }}>
-                    No leave types match the current filters.
+                <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px' }}>
+                    <EmptyQueue
+                        title="No leave types match"
+                        body="No leave types match the current filters."
+                    />
+                    {filtersActive && (
+                        <Box sx={{ textAlign: 'center', pb: 3 }}>
+                            <Button size="small" onClick={clearFilters} sx={{ textTransform: 'none', fontWeight: 600 }}>Clear filters</Button>
+                        </Box>
+                    )}
                 </Box>
             ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -873,19 +908,26 @@ function AddCard({ onClick }: { onClick: () => void }) {
 /* Small UI bits                                                             */
 /* ════════════════════════════════════════════════════════════════════════ */
 
-function StatCard({ label, value, sub, valueColor, valueSize = 26 }: {
+function StatCard({ label, value, sub, tone, icon, valueSize = 26 }: {
     label: string
     value: string
     sub: string
-    valueColor?: string
+    tone: SemanticPalette
+    icon: React.ReactNode
     valueSize?: number
 }) {
     return (
         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Box component="span" sx={{
+                    width: 24, height: 24, borderRadius: '7px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    bgcolor: softBg(tone), color: `${tone}.main`, '& svg': { fontSize: 15 },
+                }}>
+                    {icon}
+                </Box>
                 {label}
             </Box>
-            <Box sx={{ fontSize: valueSize, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
+            <Box sx={{ fontSize: valueSize, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>{value}</Box>
             <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
         </Box>
     )
