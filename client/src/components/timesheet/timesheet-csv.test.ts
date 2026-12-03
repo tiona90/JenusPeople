@@ -39,7 +39,7 @@ function csv(entries: TimesheetEntry[]): string[][] {
         new Map([
             [7, {
                 title: 'Call', description: 'Ring the bank', status: 'InProgress', priority: 'High',
-                startDate: '2026-09-28', dueDate: '2026-09-29', targetHours: 1, loggedHours: 8,
+                startDate: '2026-09-28', dueDate: '2026-09-29', approvalDays: 2, targetHours: 1, loggedHours: 8,
                 createdByName: 'Grace Hopper', createdAtUtc: '2026-09-29T08:15:00Z',
             }],
             [8, { title: 'Report', description: null, dueDate: null, targetHours: 16, loggedHours: 4, createdAtUtc: '2026-09-01T10:00:00Z' }],
@@ -103,17 +103,20 @@ describe('buildTimesheetsCsv', () => {
 
         expect(header).not.toContain('Project Code')
         expect(header.some((h) => h.startsWith('Task'))).toBe(false)
-        expect(row[col(header, 'Approved Project')]).toBe('Call')
+        expect(row[col(header, 'Is Approved Project')]).toBe('Yes')
+        expect(row[col(header, 'Approved Project Name')]).toBe('Call')
         expect(row[col(header, 'Approved Project Description')]).toBe('Ring the bank')
         expect(row[col(header, 'Approved Project Status')]).toBe('In progress')
         expect(row[col(header, 'Approved Project Priority')]).toBe('High')
         expect(row[col(header, 'Approved Project Start Date')]).toBe('2026-09-28')
         expect(row[col(header, 'Approved Project Due Date')]).toBe('2026-09-29')
+        expect(row[col(header, 'Approval Days')]).toBe('2')
+        expect(col(header, 'Approval Days')).toBe(col(header, 'Approved Project Due Date') + 1)
         expect(row[col(header, 'Approved Project Target Hours')]).toBe('1')
         expect(row[col(header, 'Approved Project Logged Hours')]).toBe('8')
         expect(row[col(header, 'Approved Project Hours Over Target')]).toBe('7')
         expect(row[col(header, 'Approved Project Created By')]).toBe('Grace Hopper')
-        expect(row[col(header, 'Approved Project Created')]).toBe('2026-09-29')
+        expect(row[col(header, 'Approved Project Created On')]).toBe('2026-09-29')
         expect(row[col(header, 'Project Name')]).toBe('Apollo')
     })
 
@@ -123,6 +126,10 @@ describe('buildTimesheetsCsv', () => {
         expect(under[col(header, 'Approved Project Target Hours')]).toBe('16')
         expect(under[col(header, 'Approved Project Hours Over Target')]).toBe('')
         expect(under[col(header, 'Approved Project Due Date')]).toBe('')
+        expect(none[col(header, 'Is Approved Project')]).toBe('No')
+        // Task 8 predates the field.
+        expect(under[col(header, 'Approval Days')]).toBe('')
+        expect(none[col(header, 'Approval Days')]).toBe('')
         for (const name of header.filter((h) => h.startsWith('Approved Project'))) {
             expect(none[col(header, name)]).toBe('')
         }
@@ -132,6 +139,33 @@ describe('buildTimesheetsCsv', () => {
         const [header, row] = csv([])
 
         expect(row[col(header, 'Notes (what was worked on)')]).toBe('(no entries)')
-        expect(row[col(header, 'Status')]).toBe('Approved')
+        expect(row[col(header, 'Timesheet Status')]).toBe('Approved')
+        expect(row[col(header, 'Day Total Hours')]).toBe('')
+        expect(row[col(header, 'Is Approved Project')]).toBe('')
+    })
+
+    // The week total repeated on every row double-counted when summed; the day total is per date.
+    it('totals the hours of each date on every row of that date', () => {
+        const [header, a, b, other] = csv([
+            entry(10, 20, 3),
+            entry(null, null, 2.5),
+            { ...entry(null, null, 4), date: '2026-09-03T00:00:00' },
+        ])
+
+        expect(header).not.toContain('Timesheet Total Hours')
+        expect(a[col(header, 'Day Total Hours')]).toBe('5.50')
+        expect(b[col(header, 'Day Total Hours')]).toBe('5.50')
+        expect(other[col(header, 'Day Total Hours')]).toBe('4.00')
+    })
+
+    it('lays the columns out in the agreed order', () => {
+        const [header] = csv([])
+
+        expect(header.slice(0, 16)).toEqual([
+            'Employee', 'Department', 'Week', 'Date', 'Day', 'Timesheet Status',
+            'Project Name', 'Type', 'Component', 'Activity', 'Hours', 'Day Total Hours',
+            'Notes (what was worked on)', 'Timesheet Submitted At', 'Is Approved Project', 'Approved Project Name',
+        ])
+        expect(header.at(-1)).toBe('Approved Project Created On')
     })
 })

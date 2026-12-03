@@ -33,6 +33,8 @@ export interface WorkTaskRef {
     startDate?: string | null
     /** Calendar date, `YYYY-MM-DD`. */
     dueDate?: string | null
+    /** Working days approved; blank on a task predating the field. */
+    approvalDays?: number | null
     targetHours?: number | null
     /** Every hour logged against the task, on any sheet — what "over" is measured on. */
     loggedHours?: number | null
@@ -49,17 +51,18 @@ export interface TimesheetCsvSource {
 
 /** The approved project (work task) a row was logged against, in the order `approvedProjectCells` fills them. */
 const APPROVED_PROJECT_HEADER = [
-    'Approved Project',
+    'Approved Project Name',
     'Approved Project Description',
     'Approved Project Status',
     'Approved Project Priority',
     'Approved Project Start Date',
     'Approved Project Due Date',
+    'Approval Days',
     'Approved Project Target Hours',
     'Approved Project Logged Hours',
     'Approved Project Hours Over Target',
     'Approved Project Created By',
-    'Approved Project Created',
+    'Approved Project Created On',
 ]
 
 const HEADER = [
@@ -68,17 +71,23 @@ const HEADER = [
     'Week',
     'Date',
     'Day',
-    'Type',
-    ...APPROVED_PROJECT_HEADER,
+    'Timesheet Status',
     'Project Name',
+    'Type',
     'Component',
     'Activity',
     'Hours',
+    // The employee's hours across every entry on that date, repeated on each of that day's rows.
+    'Day Total Hours',
     'Notes (what was worked on)',
-    'Timesheet Total Hours',
-    'Status',
-    'Submitted At',
+    'Timesheet Submitted At',
+    'Is Approved Project',
+    ...APPROVED_PROJECT_HEADER,
 ]
+
+const STATUS_COLUMN = HEADER.indexOf('Timesheet Status')
+const NOTES_COLUMN = HEADER.indexOf('Notes (what was worked on)')
+const SUBMITTED_COLUMN = HEADER.indexOf('Timesheet Submitted At')
 
 const fmtDate = (iso: string) => iso.split('T')[0]
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' })
@@ -101,6 +110,7 @@ function approvedProjectCells(task: WorkTaskRef | undefined): string[] {
         task.priority ? PRIORITY_LABELS[task.priority] ?? task.priority : '',
         task.startDate ? fmtDate(task.startDate) : '',
         task.dueDate ? fmtDate(task.dueDate) : '',
+        task.approvalDays != null ? String(task.approvalDays) : '',
         target != null ? fmtHours(target) : '',
         logged != null ? fmtHours(logged) : '',
         // Blank unless the task has gone past its plan; on or under target is not news.
@@ -127,7 +137,6 @@ export function buildTimesheetsCsv(
 
     for (const { timesheet: t, entries, departmentName: dept } of sources) {
         const week = `${fmtDate(t.periodStart)} to ${fmtDate(t.periodEnd)}`
-        const total = Number(t.totalHours).toFixed(1)
         const submitted = fmtSubmitted(t.submittedAt)
         const sorted = entries.slice().sort((a, b) => a.date.localeCompare(b.date))
 
@@ -137,12 +146,18 @@ export function buildTimesheetsCsv(
             row[0] = t.employeeName
             row[1] = dept
             row[2] = week
-            row[HEADER.length - 4] = '(no entries)'
-            row[HEADER.length - 3] = total
-            row[HEADER.length - 2] = t.status
-            row[HEADER.length - 1] = submitted
+            row[STATUS_COLUMN] = t.status
+            row[NOTES_COLUMN] = '(no entries)'
+            row[SUBMITTED_COLUMN] = submitted
             csvRows.push(row)
             continue
+        }
+
+        // Keyed on the calendar date — timesheet dates carry no zone, so never via Date.
+        const dayTotals = new Map<string, number>()
+        for (const e of sorted) {
+            const day = fmtDate(e.date)
+            dayTotals.set(day, (dayTotals.get(day) ?? 0) + Number(e.hoursWorked))
         }
 
         for (const e of sorted) {
@@ -162,16 +177,18 @@ export function buildTimesheetsCsv(
                 week,
                 fmtDate(e.date),
                 fmtDay(e.date),
-                type?.name ?? '',
-                ...approvedProjectCells(task),
+                t.status,
                 proj?.name ?? `Project #${e.projectId}`,
+                type?.name ?? '',
                 component?.name ?? '',
                 activities,
                 Number(e.hoursWorked).toFixed(2),
+                (dayTotals.get(fmtDate(e.date)) ?? 0).toFixed(2),
                 e.notes ?? '',
-                total,
-                t.status,
                 submitted,
+                // A linked task, whether or not its details resolved for this caller.
+                e.workTaskId != null ? 'Yes' : 'No',
+                ...approvedProjectCells(task),
             ])
         }
     }
