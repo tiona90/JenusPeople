@@ -22,14 +22,17 @@ public class EmailService : IEmailService
     private readonly MailSettings _mailSettings;
     private readonly EmailProviderType _providerType;
     private readonly ILogger<EmailService> _logger;
+    private readonly string? _siteUrl;
 
     public EmailService(
         IEnumerable<IEmailProvider> providers,
         IOptions<EmailOptions> emailOptions,
         IOptions<MailSettings> mailSettings,
+        IOptions<AppUrlOptions> appUrls,
         ILogger<EmailService> logger)
     {
         _logger = logger;
+        _siteUrl = appUrls.Value.ClientBaseUrl?.Trim().TrimEnd('/');
         _mailSettings = mailSettings.Value;
         _providerType = emailOptions.Value.Provider;
 
@@ -64,6 +67,8 @@ public class EmailService : IEmailService
             return false;
         }
 
+        (htmlBody, textBody) = WithSiteLink(htmlBody, textBody);
+
         var message = new EmailMessage
         {
             From = new EmailContact
@@ -96,6 +101,26 @@ public class EmailService : IEmailService
         }
 
         return result.IsSuccess;
+    }
+
+    /// <summary>
+    /// Every message gets a link back to the site, so a recipient told to "log in
+    /// and take action" can click straight through. Skipped when the body already
+    /// carries the site's address (the invite and reset-password emails link to
+    /// their own page there), so those are not given a second, vaguer link.
+    /// </summary>
+    private (string Html, string? Text) WithSiteLink(string htmlBody, string? textBody)
+    {
+        if (string.IsNullOrWhiteSpace(_siteUrl)
+            || htmlBody.Contains(_siteUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            return (htmlBody, textBody);
+        }
+
+        var safeUrl = System.Net.WebUtility.HtmlEncode(_siteUrl);
+        var html = $"{htmlBody}\n<p><a href=\"{safeUrl}\">Open Jenus People</a></p>";
+        var text = string.IsNullOrWhiteSpace(textBody) ? null : $"{textBody}\n\nOpen Jenus People: {_siteUrl}";
+        return (html, text);
     }
 
     private static string StripHtml(string htmlBody)
