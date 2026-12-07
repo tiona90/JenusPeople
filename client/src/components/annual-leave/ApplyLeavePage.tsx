@@ -9,6 +9,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import { currentYearEntitlement, proRateFirstYearAllowance } from '../../lib/leave-allowance'
 import { leaveYearBoundsOf, leaveYearKeyOf, pooledBalancesByLeaveYear, tightestLeaveYear } from '../../lib/leave-year-balance'
 import { buildLeaveBalanceRows, type LeaveBalanceRow } from '../../lib/leave-balance-rows'
+import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { createAnnualLeave, getAnnualLeaves, getAppSettings, getChildLeaveEntitlements, getEmployeeProfiles, getHolidays, getLeaveTypes, getTeammates, uploadCoverageHandover, uploadLeaveEvidence } from '../../lib/api'
 import { COVERAGE_NOTE_MAX_LENGTH, COVERAGE_REQUIRED_MESSAGE, isCoverageRequired } from '../../lib/coverage'
 import { autoApproves, isOpenStatus } from '../../lib/approval-stage'
@@ -358,11 +359,12 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
     // balance type asks for it — what the API will actually approve up to.
     const entitlement = currentYearEntitlement(myProfile)
 
-    const approvedThisYear = useMemo(() => {
-        const year = new Date().getFullYear()
-        return allLeaves.filter((l) =>
-            l.employeeId === user.id && l.status === 'Approved' && new Date(l.startDate).getFullYear() === year)
-    }, [allLeaves, user.id])
+    // Approved leave charged to the current leave year, each carrying only the days
+    // inside it — see `lib/leave-year-usage.ts`; the three balance pages share it.
+    const myApproved = useMemo(
+        () => allLeaves.filter((l) => l.employeeId === user.id && l.status === 'Approved'),
+        [allLeaves, user.id])
+    const approvedThisYear = useLeavesInLeaveYear(myApproved, today, settings?.leaveYearStartMonth ?? 1)
 
     /* One balance per offered type — the same rows My Leave and the Dashboard show,
        so the card here and the panel there cannot disagree. Every type is measured

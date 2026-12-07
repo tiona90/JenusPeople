@@ -23,6 +23,7 @@ import {
 } from '../../lib/api'
 import { approveButtonLabel, approveOutcome, canDecide, isOpenStatus, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
 import { currentYearEntitlement } from '../../lib/leave-allowance'
+import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
 import { isAdministrator, isSystemAdministrator } from '../../lib/roles'
 import { activityIcon } from '../../lib/hooks/useAttendance'
@@ -174,11 +175,13 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     const entitlement = currentYearEntitlement(myProfile)
     const leaveTypeById = useMemo(() => new Map(leaveTypes.map((lt) => [lt.id, lt])), [leaveTypes])
 
-    const currentYear = today.getFullYear()
-    const myApprovedThisYear = useMemo(
-        () => leaves.filter((l) => l.employeeId === user.id && l.status === 'Approved' && new Date(l.startDate).getFullYear() === currentYear),
-        [leaves, user.id, currentYear]
+    // Approved leave charged to the current leave year, each carrying only the days
+    // inside it — see `lib/leave-year-usage.ts`; the three balance pages share it.
+    const myApproved = useMemo(
+        () => leaves.filter((l) => l.employeeId === user.id && l.status === 'Approved'),
+        [leaves, user.id]
     )
+    const myApprovedThisYear = useLeavesInLeaveYear(myApproved, today, settings?.leaveYearStartMonth ?? 1)
 
     /* The balance card shows what the employee may actually request, measured
        against whichever ledger the type keeps — the same two rules My Leave

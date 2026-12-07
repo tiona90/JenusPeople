@@ -14,6 +14,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { isOpenStatus, statusChipLabel } from '../../lib/approval-stage'
 import { carriedOverLabel, currentYearEntitlement, describePerChildTotals, ordinal } from '../../lib/leave-allowance'
+import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { isAdministrator } from '../../lib/roles'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import { iconForLeaveType } from './leave-icons'
@@ -169,10 +170,12 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
     const currentYear = new Date().getFullYear()
     const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }, [])
 
-    const approvedThisYear = useMemo(
-        () => myLeaves.filter((l) => l.status === 'Approved' && new Date(l.startDate).getFullYear() === currentYear),
-        [myLeaves, currentYear]
-    )
+    /* Approved leave charged to the current *leave* year, each carrying only the days
+       that fall inside it — see `lib/leave-year-usage.ts`. It used to be "starts in
+       this calendar year, whole", which put a December-to-January leave wholly in
+       December's year and ignored the leave-year start month. */
+    const myApproved = useMemo(() => myLeaves.filter((l) => l.status === 'Approved'), [myLeaves])
+    const approvedThisYear = useLeavesInLeaveYear(myApproved, today, settings?.leaveYearStartMonth ?? 1)
 
     /* Two figures, not one. "Days remaining" is annual leave, so it deducts only
        what comes out of the pooled budget the API enforces — a sick day is not an

@@ -191,6 +191,17 @@ synced year in memory: the sync is idempotent, so a restart just syncs once more
 `LeaveCarryoverCalculationTests`, `LeaveCarryoverEnforcementTests` and
 `LeaveYearBalanceResyncTests` pin it.
 
+The balance cards on the Dashboard, My Leave and Apply Leave take their "used" figure
+from `useLeavesInLeaveYear` (`client/src/lib/use-leaves-in-leave-year.ts`, pure part in
+`leave-year-usage.ts`): approved leave overlapping the **current leave year** (the
+configured start month, not the calendar year), where a leave across the boundary counts
+only the working days inside it, holidays excluded, as the server charges it. They used
+to count a leave wholly in the calendar year it *started* in, so a December-to-January
+leave sat entirely in December's year. Holidays are fetched only when such a leave
+exists (same `['holidays', year]` keys as Apply Leave); until they arrive it counts
+weekdays, which errs high. `leave-year-usage.test.ts` pins it. The "Taken in {year}"
+tile label and My Leave's month-by-month usage chart are still the calendar year.
+
 `EmployeeProfile.AnnualLeaveEntitlement` and `LeaveBalance` are **derived, never
 edited per person**. Only three things write them, all from the allowance:
 `CreateAdminUser` on hire, `UpdateLeaveType` when the allowance moves (it re-stamps
