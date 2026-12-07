@@ -78,7 +78,20 @@ public class AddHoliday
                 context.PublicHolidays.Add(existing);
             }
 
-            await context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // The year's download (a reminder tick, another page) inserted the same
+                // date between the check above and this save; the unique index on
+                // country and date refused ours.
+                context.ChangeTracker.Clear();
+                return Result<ManagedHolidayDto>.Invalid(
+                    $"{request.Date:d MMMM yyyy} is already a holiday. Reload the list and try again.");
+            }
+
             await HolidayBalanceResync.ResyncAllAsync(context, cancellationToken);
             return Result<ManagedHolidayDto>.Success(ManagedHolidayDto.From(existing));
         }

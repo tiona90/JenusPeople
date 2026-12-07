@@ -48,12 +48,23 @@ export default function HolidayCalendarEditor({ countryCode }: { countryCode: st
     const add = useMutation({
         mutationFn: () => addHoliday(newDate, newName.trim()),
         onSuccess: () => {
+            // The list shows one year; follow the date to its year so the new row is on screen.
+            const addedYear = Number(newDate.slice(0, 4))
+            if (Number.isInteger(addedYear)) setYear(addedYear)
             setAdding(false)
             setNewDate('')
             setNewName('')
             return refresh()
         },
     })
+
+    // Each mutation keeps its own error until it runs again, so an old failure would
+    // stay on screen beside a later success. Starting any action clears them all.
+    const clearErrors = () => {
+        remove.reset()
+        restore.reset()
+        add.reset()
+    }
 
     if (!countryCode) {
         return (
@@ -99,11 +110,11 @@ export default function HolidayCalendarEditor({ countryCode }: { countryCode: st
                         inputProps={{ 'aria-label': 'Holiday name', maxLength: 100 }}
                         sx={{ flex: 1, minWidth: 180, '& .MuiInputBase-input': { fontSize: 13 } }} />
                     <Button size="small" variant="contained" disabled={!canSave || add.isPending}
-                        onClick={() => add.mutate()} aria-label="Save holiday"
+                        onClick={() => { clearErrors(); add.mutate() }} aria-label="Save holiday"
                         sx={{ textTransform: 'none', boxShadow: 'none' }}>
                         {add.isPending ? 'Saving…' : 'Save'}
                     </Button>
-                    <Button size="small" onClick={() => { setAdding(false); add.reset() }}
+                    <Button size="small" onClick={() => { setAdding(false); clearErrors() }}
                         sx={{ textTransform: 'none', color: 'text.secondary' }}>
                         Cancel
                     </Button>
@@ -147,12 +158,12 @@ export default function HolidayCalendarEditor({ countryCode }: { countryCode: st
                                 color={h.isExcluded ? 'default' : h.isCustom ? 'primary' : 'default'}
                                 sx={{ fontSize: 11, height: 22 }} />
                             {h.isExcluded ? (
-                                <Button size="small" disabled={busy} onClick={() => restore.mutate(h)}
+                                <Button size="small" disabled={busy} onClick={() => { clearErrors(); restore.mutate(h) }}
                                     aria-label={`Restore ${label}`} sx={{ textTransform: 'none', minWidth: 72 }}>
                                     Restore
                                 </Button>
                             ) : (
-                                <Button size="small" color="error" disabled={busy} onClick={() => remove.mutate(h)}
+                                <Button size="small" color="error" disabled={busy} onClick={() => { clearErrors(); remove.mutate(h) }}
                                     aria-label={`Remove ${label}`} sx={{ textTransform: 'none', minWidth: 72 }}>
                                     Remove
                                 </Button>

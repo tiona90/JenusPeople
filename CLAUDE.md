@@ -1146,7 +1146,11 @@ Two more traps worth knowing, both found the hard way:
   the table skips `IsExcluded`** (`WorkingWeek.LoadHolidaysAsync`,
   `LeaveYearQueries.GetHolidaySetAsync`, `GetHolidays`); a new one must too.
   `PublicHolidayCache.EnsureYearAsync` counts only non-custom rows as "downloaded", so
-  adding a date never stops the download. Changing the holiday country **no longer
+  adding a date never stops the download — and a custom date the provider later lists is
+  adopted as the official one (`IsCustom` off, provider's names), so removing it then
+  excludes it rather than deleting it. Remove and Restore act only on the configured
+  country's rows, and `AddHoliday` answers a concurrent insert of the same date (the
+  unique index on country and date) as "already a holiday" rather than a 500. Changing the holiday country **no longer
   empties the table** — every reader filters by country code, and switching away and
   back keeps the edits — and so nothing re-downloads a year already cached; a date the
   provider adds later has to be added by hand. A request keeps the `TotalDays` it was

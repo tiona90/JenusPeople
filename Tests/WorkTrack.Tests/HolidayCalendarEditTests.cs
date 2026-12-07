@@ -1,6 +1,11 @@
 using Application.Holidays.Commands;
 using Application.Holidays.Queries;
 using Application.Settings.Commands;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Domain;
 using Xunit;
 
@@ -194,6 +199,83 @@ public class HolidayCalendarEditTests
 
         Assert.True((await new RestoreHoliday.Handler(db).Handle(new RestoreHoliday.Command { Id = holiday.Id }, CancellationToken.None)).IsSuccess);
         Assert.Equal(19m, db.EmployeeProfiles.Single().LeaveBalance);
+    }
+
+    // Only the configured country's calendar is on screen, so only its rows can be
+    // changed: an id left over from another country is not found.
+    [Fact]
+    public async Task Removing_or_restoring_a_date_of_another_country_is_not_found()
+    {
+        var (db, _) = await SeedCyprusAsync();
+        await using var __ = db;
+        var greek = new PublicHoliday { CountryCode = "GR", Year = 2026, Date = new DateTime(2026, 3, 25), EnglishName = "Independence Day", IsExcluded = true };
+        db.PublicHolidays.Add(greek);
+        await db.SaveChangesAsync();
+
+        var removed = await new RemoveHoliday.Handler(db).Handle(new RemoveHoliday.Command { Id = greek.Id }, CancellationToken.None);
+        var restored = await new RestoreHoliday.Handler(db).Handle(new RestoreHoliday.Command { Id = greek.Id }, CancellationToken.None);
+
+        Assert.Equal(Application.Core.ResultErrorKind.NotFound, removed.ErrorKind);
+        Assert.Equal(Application.Core.ResultErrorKind.NotFound, restored.ErrorKind);
+        Assert.True(db.PublicHolidays.Single(h => h.Id == greek.Id).IsExcluded);
+    }
+
+    // The year's download (a reminder tick, another page) can insert the same date
+    // between Add's check and its save; the unique index then refuses the insert,
+    // which must read as "already a holiday", not a 500.
+    private sealed class InsertBeforeSave : SaveChangesInterceptor
+    {
+        public Func<Task>? Before { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var before = Before;
+            Before = null;
+            if (before is not null) await before();
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task Adding_a_date_a_concurrent_download_just_inserted_is_refused_not_a_crash()
+    {
+        var race = new InsertBeforeSave();
+        await using var db = await TransactionalTestDb.CreateAsync(race);
+        db.AppSettings.Add(new AppSettings { HolidayCountryCode = "CY" });
+        await db.SaveChangesAsync();
+        race.Before = async () =>
+        {
+            await using var other = TransactionalTestDb.Attach(db);
+            other.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 7, 1), EnglishName = "Downloaded" });
+            await other.SaveChangesAsync();
+        };
+
+        var result = await new AddHoliday.Handler(db).Handle(
+            new AddHoliday.Command { Date = new DateOnly(2026, 7, 1), Name = "Company day" }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(Application.Core.ResultErrorKind.Invalid, result.ErrorKind);
+        Assert.Equal("Downloaded", db.PublicHolidays.AsNoTracking().Single().EnglishName);
+    }
+
+    // The validator is wired in by assembly scanning; a handler-only test would not
+    // notice it going missing, and a blank name would then be stored as "".
+    [Fact]
+    public async Task A_blank_name_is_rejected_by_the_pipeline_before_the_handler_runs()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<Persistence.AppDbContext>(o => o
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+        services.AddMediatR(c => c.RegisterServicesFromAssemblyContaining<AddHoliday.Handler>());
+        services.AddValidatorsFromAssemblyContaining<AddHoliday>();
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(Application.Core.ValidationBehavior<,>));
+        services.AddLogging();
+        await using var provider = services.BuildServiceProvider();
+
+        await Assert.ThrowsAsync<ValidationException>(() => provider.GetRequiredService<IMediator>()
+            .Send(new AddHoliday.Command { Date = new DateOnly(2026, 7, 1), Name = "   " }));
     }
 
     [Fact]
