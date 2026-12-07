@@ -1,4 +1,5 @@
 using Application.Core;
+using Application.Holidays.Support;
 using Application.Holidays.DTOs;
 using Domain;
 using FluentValidation;
@@ -78,6 +79,7 @@ public class AddHoliday
             }
 
             await context.SaveChangesAsync(cancellationToken);
+            await HolidayBalanceResync.ResyncAllAsync(context, cancellationToken);
             return Result<ManagedHolidayDto>.Success(ManagedHolidayDto.From(existing));
         }
     }

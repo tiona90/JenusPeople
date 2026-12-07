@@ -9,8 +9,10 @@ date with a name; remove any date; restore a removed official date. Every
 working-day rule (leave day counts, reminders, attendance, timesheet match)
 follows the edited calendar.
 
-**Non-goals:** re-charging leave already filed (a request keeps the `TotalDays`
-it was filed with); a second company calendar.
+**Non-goals:** rewriting leave already filed (a request keeps the `TotalDays`
+it was filed with — though the balance check recounts approved leave against the
+calendar as it stands, so every edit re-syncs the stored `LeaveBalance`); a
+second company calendar.
 
 **Anti-goal:** an edit the next download silently undoes.
 
@@ -29,7 +31,7 @@ it was filed with); a second company calendar.
   any **non-custom** row (excluded included).
 - `UpdateAppSettings` no longer empties the table on a country change — rows are
   keyed by country, so edits survive switching away and back.
-- API, System Administrator only: `GET /api/holidays/manage?year=` (excluded
+- API, System Administrator only: `GET /api/holidays/manage/{year}` (excluded
   included), `POST /api/holidays` (date, name), `DELETE /api/holidays/{id}`
   (custom → delete row; official → mark excluded), `PUT /api/holidays/{id}/restore`.
   Adding a date that already exists is refused; adding one that is excluded

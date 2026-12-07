@@ -12,7 +12,7 @@ namespace Application.Holidays.Support;
 /// (<c>WorkingWeek.LoadHolidaysAsync</c>), but it used to be filled only by
 /// <see cref="Queries.GetHolidays"/> — that is, when somebody happened to open a
 /// page asking for the year's holidays. The reminder scheduler never does, and
-/// saving a new holiday country empties the whole table, so a host nobody had
+/// a newly chosen holiday country starts with nothing cached, so a host nobody had
 /// browsed since read a public holiday as an ordinary weekday and sent every
 /// check-in, check-out and timesheet reminder on it. Callers that decide
 /// something from the calendar call this first.

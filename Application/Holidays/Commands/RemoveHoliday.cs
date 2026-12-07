@@ -1,4 +1,5 @@
 using Application.Core;
+using Application.Holidays.Support;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Persistence;
@@ -29,6 +30,7 @@ public class RemoveHoliday
             else row.IsExcluded = true;
 
             await context.SaveChangesAsync(cancellationToken);
+            await HolidayBalanceResync.ResyncAllAsync(context, cancellationToken);
             return Result<Unit>.Success(Unit.Value);
         }
     }

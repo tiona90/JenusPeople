@@ -152,7 +152,7 @@ public class ReminderRunner(
         s.Length <= ReminderRun.OutcomeMaxLength ? s : s[..ReminderRun.OutcomeMaxLength];
 
     // The calendar is the PublicHolidays cache, which only a page asking for
-    // holidays used to fill, and saving a new holiday country empties it — so a
+    // holidays used to fill, and a newly chosen holiday country starts empty — so a
     // host nobody had browsed read a bank holiday as a working day and reminded
     // everybody. Returns false when the provider had nothing or could not be
     // reached; the tick then goes ahead on what is cached.

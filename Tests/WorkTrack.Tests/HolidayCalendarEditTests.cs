@@ -162,6 +162,40 @@ public class HolidayCalendarEditTests
         Assert.False(db.PublicHolidays.Single().IsExcluded);
     }
 
+    // The balance check recounts approved leave against the calendar as it stands, so
+    // a date removed from it makes leave over that date cost a day. The stored
+    // balance every screen quotes has to follow, or it disagrees with what the next
+    // approval enforces.
+    [Fact]
+    public async Task Editing_the_calendar_re_syncs_the_stored_balance()
+    {
+        await using var db = TestDb.Create();
+        var year = DateTime.UtcNow.Year;
+        var monday = new DateTime(year, 1, 8);
+        while (monday.DayOfWeek != DayOfWeek.Monday) monday = monday.AddDays(1);
+        var tuesday = monday.AddDays(1);
+        var wednesday = monday.AddDays(2);
+
+        db.AppSettings.Add(new AppSettings { HolidayCountryCode = "CY", LeaveYearStartMonth = 1 });
+        db.LeaveTypes.Add(new LeaveType { Id = 1, Name = "Annual Leave", IsActive = true, AffectsBalance = true, DefaultAllowance = 20 });
+        db.Users.Add(new User { Id = "u-1", UserName = "u-1", Email = "u-1@test.local", DisplayName = "u-1" });
+        db.EmployeeProfiles.Add(new EmployeeProfile { Id = "p-u-1", UserId = "u-1", AnnualLeaveEntitlement = 20, LeaveBalance = 19 });
+        db.AnnualLeaves.Add(new AnnualLeave
+        {
+            Id = "L-1", EmployeeId = "u-1", EmployeeProfileId = "p-u-1", LeaveTypeId = 1,
+            Status = AnnualLeaveStatus.Approved, Reason = "Taken", StartDate = tuesday, EndDate = wednesday,
+        });
+        var holiday = new PublicHoliday { CountryCode = "CY", Year = year, Date = wednesday, EnglishName = "Holiday" };
+        db.PublicHolidays.Add(holiday);
+        await db.SaveChangesAsync();
+
+        Assert.True((await new RemoveHoliday.Handler(db).Handle(new RemoveHoliday.Command { Id = holiday.Id }, CancellationToken.None)).IsSuccess);
+        Assert.Equal(18m, db.EmployeeProfiles.Single().LeaveBalance);
+
+        Assert.True((await new RestoreHoliday.Handler(db).Handle(new RestoreHoliday.Command { Id = holiday.Id }, CancellationToken.None)).IsSuccess);
+        Assert.Equal(19m, db.EmployeeProfiles.Single().LeaveBalance);
+    }
+
     [Fact]
     public async Task Removing_an_unknown_date_is_not_found()
     {

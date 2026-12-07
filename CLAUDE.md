@@ -1148,8 +1148,12 @@ Two more traps worth knowing, both found the hard way:
   `PublicHolidayCache.EnsureYearAsync` counts only non-custom rows as "downloaded", so
   adding a date never stops the download. Changing the holiday country **no longer
   empties the table** — every reader filters by country code, and switching away and
-  back keeps the edits. Leave already filed is not re-charged: a request keeps the
-  `TotalDays` it was filed with. `HolidayCalendarEditTests`, `PublicHolidayCacheTests`
+  back keeps the edits — and so nothing re-downloads a year already cached; a date the
+  provider adds later has to be added by hand. A request keeps the `TotalDays` it was
+  filed with, but **the balance check recounts approved leave against the calendar as
+  it stands**, so removing a date makes approved leave over it cost a day; every edit
+  therefore re-syncs each profile's stored `LeaveBalance` (`HolidayBalanceResync`).
+  `HolidayCalendarEditTests`, `PublicHolidayCacheTests`
   and `HolidayCalendarEditor.test.tsx` pin it.
 - **Account deactivation:** `User.IsActive` gates sign-in, enforced inside
   Identity by `API/Security/ActiveUserSignInManager.cs` (overrides
