@@ -1,3 +1,5 @@
+using Application.Holidays.Commands;
+using Application.Holidays.Queries;
 using Application.Settings.Commands;
 using Domain;
 using Xunit;
@@ -42,5 +44,152 @@ public class HolidayCalendarEditTests
 
         Assert.Single(db.PublicHolidays, h => h.IsExcluded && h.Date == new DateTime(2026, 12, 24));
         Assert.Single(db.PublicHolidays, h => h.IsCustom && h.Date == new DateTime(2026, 7, 1));
+    }
+
+    private static async Task<(Persistence.AppDbContext Db, PublicHoliday ChristmasEve)> SeedCyprusAsync()
+    {
+        var db = TestDb.Create();
+        db.AppSettings.Add(new AppSettings { HolidayCountryCode = "CY" });
+        var eve = new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 12, 24), LocalName = "Παραμονή Χριστουγέννων", EnglishName = "Christmas Eve" };
+        db.PublicHolidays.Add(eve);
+        await db.SaveChangesAsync();
+        return (db, eve);
+    }
+
+    [Fact]
+    public async Task Removing_an_official_date_excludes_it()
+    {
+        var (db, eve) = await SeedCyprusAsync();
+        await using var _ = db;
+
+        var result = await new RemoveHoliday.Handler(db).Handle(new RemoveHoliday.Command { Id = eve.Id }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.True(db.PublicHolidays.Single().IsExcluded);
+    }
+
+    [Fact]
+    public async Task Removing_a_custom_date_deletes_it()
+    {
+        var (db, _) = await SeedCyprusAsync();
+        await using var __ = db;
+        var custom = new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 7, 1), EnglishName = "Company day", IsCustom = true };
+        db.PublicHolidays.Add(custom);
+        await db.SaveChangesAsync();
+
+        var result = await new RemoveHoliday.Handler(db).Handle(new RemoveHoliday.Command { Id = custom.Id }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.DoesNotContain(db.PublicHolidays, h => h.Id == custom.Id);
+    }
+
+    [Fact]
+    public async Task Adding_a_new_date_stores_a_custom_holiday()
+    {
+        var (db, _) = await SeedCyprusAsync();
+        await using var __ = db;
+
+        var result = await new AddHoliday.Handler(db).Handle(
+            new AddHoliday.Command { Date = new DateOnly(2026, 7, 1), Name = " Company day " }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var row = db.PublicHolidays.Single(h => h.Date == new DateTime(2026, 7, 1));
+        Assert.True(row.IsCustom);
+        Assert.Equal("CY", row.CountryCode);
+        Assert.Equal(2026, row.Year);
+        Assert.Equal("Company day", row.EnglishName);
+        Assert.Equal("Company day", result.Value!.EnglishName);
+    }
+
+    [Fact]
+    public async Task Adding_an_existing_holiday_is_refused()
+    {
+        var (db, _) = await SeedCyprusAsync();
+        await using var __ = db;
+
+        var result = await new AddHoliday.Handler(db).Handle(
+            new AddHoliday.Command { Date = new DateOnly(2026, 12, 24), Name = "Again" }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(Application.Core.ResultErrorKind.Invalid, result.ErrorKind);
+        Assert.Single(db.PublicHolidays);
+    }
+
+    [Fact]
+    public async Task Adding_with_no_holiday_calendar_is_refused()
+    {
+        await using var db = TestDb.Create();
+        db.AppSettings.Add(new AppSettings());
+        await db.SaveChangesAsync();
+
+        var result = await new AddHoliday.Handler(db).Handle(
+            new AddHoliday.Command { Date = new DateOnly(2026, 7, 1), Name = "Company day" }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(Application.Core.ResultErrorKind.Invalid, result.ErrorKind);
+        Assert.Empty(db.PublicHolidays);
+    }
+
+    [Fact]
+    public async Task Adding_an_excluded_date_restores_it_under_the_new_name()
+    {
+        var (db, eve) = await SeedCyprusAsync();
+        await using var _ = db;
+        eve.IsExcluded = true;
+        await db.SaveChangesAsync();
+
+        var result = await new AddHoliday.Handler(db).Handle(
+            new AddHoliday.Command { Date = new DateOnly(2026, 12, 24), Name = "Office closed" }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var row = db.PublicHolidays.Single();
+        Assert.False(row.IsExcluded);
+        Assert.Equal("Office closed", row.EnglishName);
+        Assert.Equal("Office closed", row.LocalName);
+    }
+
+    [Fact]
+    public async Task Restore_brings_an_excluded_date_back()
+    {
+        var (db, eve) = await SeedCyprusAsync();
+        await using var _ = db;
+        eve.IsExcluded = true;
+        await db.SaveChangesAsync();
+
+        var result = await new RestoreHoliday.Handler(db).Handle(new RestoreHoliday.Command { Id = eve.Id }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.False(db.PublicHolidays.Single().IsExcluded);
+    }
+
+    [Fact]
+    public async Task Removing_an_unknown_date_is_not_found()
+    {
+        var (db, _) = await SeedCyprusAsync();
+        await using var __ = db;
+
+        var result = await new RemoveHoliday.Handler(db).Handle(new RemoveHoliday.Command { Id = 9999 }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(Application.Core.ResultErrorKind.NotFound, result.ErrorKind);
+    }
+
+    [Fact]
+    public async Task The_managed_list_includes_removed_dates_but_the_public_one_does_not()
+    {
+        var (db, eve) = await SeedCyprusAsync();
+        await using var _ = db;
+        eve.IsExcluded = true;
+        db.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 12, 25), EnglishName = "Christmas Day" });
+        await db.SaveChangesAsync();
+        // Both years are already cached, so neither query touches the network.
+        var client = new Application.Holidays.Support.NagerHolidayClient(new HttpClient { BaseAddress = new Uri("http://unused.invalid/") });
+
+        var managed = await new GetManagedHolidays.Handler(db, client).Handle(new GetManagedHolidays.Query { Year = 2026 }, CancellationToken.None);
+        var shown = await new Application.Holidays.Queries.GetHolidays.Handler(db, client).Handle(new Application.Holidays.Queries.GetHolidays.Query { Year = 2026 }, CancellationToken.None);
+
+        Assert.Equal(2, managed.Value!.Count);
+        Assert.True(managed.Value[0].IsExcluded);
+        Assert.Single(shown.Value!);
     }
 }
