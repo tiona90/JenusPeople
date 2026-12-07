@@ -84,7 +84,9 @@ export function annualCarryoverCap(leaveTypes: LeaveType[]): number | null {
  * plus this year's allowance, so 23 days carried into a 23-day year closes at 46 and
  * a 23-day cap still expires 23 of them. Only `null` carries everything.
  *
- * Nothing performs the rollover yet; this is what the preview on Leave Settings shows.
+ * The server performs the same split on every balance check and read
+ * (`LeaveCalculationService.CarryIntoLeaveYear`, from leave year 2026 on); this is
+ * what the preview on Leave Settings shows ahead of it.
  */
 export function splitAtCarryoverCap(closingBalance: number, cap: number | null) {
     const closing = Math.max(0, closingBalance)
@@ -121,6 +123,16 @@ export function currentYearEntitlement(
 ) {
     if (!profile) return 0
     return profile.currentYearEntitlement ?? profile.annualLeaveEntitlement
+}
+
+/**
+ * " (incl. 5 carried over)" when last year's unused days are inside this year's
+ * figure, otherwise nothing — an older API sends no `carriedOverDays`, and 0 is
+ * not worth saying.
+ */
+export function carriedOverLabel(profile: { carriedOverDays?: number } | undefined) {
+    const carried = profile?.carriedOverDays ?? 0
+    return carried > 0 ? ` (incl. ${carried} carried over)` : ''
 }
 
 /**

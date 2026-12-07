@@ -720,10 +720,11 @@ export default function AppSettingsPanel() {
                                             dot="success.main" badge="New Year" badgeBg={softBg('success')} badgeColor="success.dark" last />
                                         {/* A "▶ Run Rollover Manually" button sat here with no onClick — it
                                             offered an admin the single most consequential action on the page
-                                            and did nothing at all when pressed. Nothing performs a rollover
-                                            yet: there is no command, endpoint or job for it anywhere, and
-                                            AutoRunRollover above is a stored flag nothing acts on either.
-                                            Restore the button when a rollover command exists to call. */}
+                                            and did nothing at all when pressed. There is still nothing to
+                                            run: the carryover is computed from approved leave on every
+                                            balance check and read (LeaveCalculationService.CarryIntoLeaveYear,
+                                            from leave year 2026 on), so the year end needs no job, and
+                                            AutoRunRollover above is a stored flag nothing acts on. */}
                                     </Box>
                                 </Box>
                             </Stack>
@@ -951,10 +952,10 @@ export default function AppSettingsPanel() {
             </Box>
 
             {/* ── Unused leave at the year end ──────────────────────────────────
-                 Titled "Carryover Preview" while nothing performs a carryover: there is
-                 no rollover command, endpoint or job anywhere, which is why the manual
-                 rollover button was removed from the card above. So this states what a
-                 rollover *would* do to today's balances, and says so. */}
+                 A projection: what the year end will do to today's balances if no
+                 further leave is booked. The carry itself needs no job — the server
+                 computes it from approved leave on every read — so the figures here
+                 are what next year opens with, not a run somebody has to trigger. */}
             <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}>
                 <Box sx={{ px: 2.25, py: 1.75, borderBottom: '1px solid', borderColor: 'divider' }}>
                     <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>

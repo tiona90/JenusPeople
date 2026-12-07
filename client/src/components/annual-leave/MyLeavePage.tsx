@@ -13,7 +13,7 @@ import Divider from '@mui/material/Divider'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { isOpenStatus, statusChipLabel } from '../../lib/approval-stage'
-import { currentYearEntitlement, describePerChildTotals, ordinal } from '../../lib/leave-allowance'
+import { carriedOverLabel, currentYearEntitlement, describePerChildTotals, ordinal } from '../../lib/leave-allowance'
 import { isAdministrator } from '../../lib/roles'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import { iconForLeaveType } from './leave-icons'
@@ -323,7 +323,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                 gap: '12px', mb: '14px',
             }}>
                 <MiniStat label="🌴 Days remaining" value={String(remainingAnnual)} valueColor={'primary.main'}
-                          sub={`of ${entitlement} annual leave`} />
+                          sub={`of ${entitlement} annual leave${carriedOverLabel(myProfile)}`} />
                 <MiniStat label="⏳ Pending" value={String(tabCounts.Pending)} valueColor="#F59E0B"
                           sub={`request${tabCounts.Pending === 1 ? '' : 's'} awaiting approval`} />
                 <MiniStat label={`✓ Taken in ${currentYear}`} value={String(daysTakenThisYear)} valueColor="#22C47A"

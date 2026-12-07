@@ -10,14 +10,27 @@ public class EmployeeProfileDto
     public int AnnualLeaveEntitlement { get; set; }
 
     /// <summary>
-    /// What this employee may take in the current leave year. Equal to
-    /// <see cref="AnnualLeaveEntitlement"/> except for somebody who joined during
-    /// this leave year while the balance type pro-rates the first year, when it is
-    /// the scaled figure. Computed on every read, never stored, so the year after
-    /// the hire reads whole on its own. The employee-facing pages quote this;
-    /// the year-end carryover preview keeps the stored one, next year being full.
+    /// What this employee may take in the current leave year: the year's own
+    /// allowance — <see cref="AnnualLeaveEntitlement"/>, or the scaled figure for
+    /// somebody who joined during this leave year while the balance type pro-rates
+    /// the first year — plus <see cref="CarriedOverDays"/>. Computed on every read,
+    /// never stored. The employee-facing pages quote this; the year-end carryover
+    /// preview keeps the stored one, next year being full.
     /// </summary>
     public decimal CurrentYearEntitlement { get; set; }
+
+    /// <summary>
+    /// Unused days carried in from last leave year, already inside
+    /// <see cref="CurrentYearEntitlement"/>; capped by the balance type's
+    /// <c>MaxCarryoverDays</c>. 0 before the first year that carries.
+    /// </summary>
+    public decimal CarriedOverDays { get; set; }
+
+    /// <summary>
+    /// Next leave year's allowance plus what this year's approved leave leaves to
+    /// carry into it — what a request for next year is measured against today.
+    /// </summary>
+    public decimal NextYearEntitlement { get; set; }
 
     /// <summary>Decimal because a half day costs 0.5 of it. 22.5 of 23 is a balance.</summary>
     public decimal LeaveBalance { get; set; }

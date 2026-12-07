@@ -428,8 +428,13 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
        end of November — is measured against next year's allowance, not what is
        left of this one; one across the year end is split. The summary quotes the
        year it fits worst in. This year's allowance is the server's figure
-       (pro-rated for a first year); a later year's is the stored allowance,
-       pro-rated only when the employee's start date falls in that year. */
+       (pro-rated for a first year, plus last year's carried days); next year's is
+       the server's too — its allowance plus what this year's approved leave leaves
+       to carry. It does not take off the carry this request's own days in this
+       year would cost, so a request across the year end can read a little roomier
+       than the server finds it: a mirror may under-refuse, never over-refuse. A
+       year beyond (or an older API) falls back to the stored allowance, pro-rated
+       only when the employee's start date falls in that year. */
     const leaveYearStartMonth = settings?.leaveYearStartMonth ?? 1
     const thisLeaveYearKey = leaveYearKeyOf(isoDate(new Date()), leaveYearStartMonth)
     const balanceTypeProRates = activeLeaveTypes.some((lt) => lt.affectsBalance && lt.proRateFirstYear)
@@ -448,6 +453,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
             approved: pooledApproved,
             entitlementFor: (key) => {
                 if (key === thisLeaveYearKey) return entitlement
+                if (key === thisLeaveYearKey + 1 && myProfile?.nextYearEntitlement != null) return myProfile.nextYearEntitlement
                 const full = myProfile?.annualLeaveEntitlement ?? entitlement
                 return balanceTypeProRates
                     ? proRateFirstYearAllowance(full, myProfile?.employmentStartDate, leaveYearStartMonth,
