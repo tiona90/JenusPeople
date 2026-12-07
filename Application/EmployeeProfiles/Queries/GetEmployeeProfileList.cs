@@ -16,6 +16,9 @@ public class GetEmployeeProfileList
         public string RequestingUserId { get; set; } = string.Empty;
         public bool IsAdmin { get; set; }
         public bool IsManager { get; set; }
+
+        /// <summary>Test seam, left null by the controller: the instant "this leave year" is read at.</summary>
+        public DateTime? NowUtc { get; set; }
     }
 
     public class Handler(AppDbContext context) : IRequestHandler<Query, List<EmployeeProfileDto>>
@@ -71,7 +74,7 @@ public class GetEmployeeProfileList
             // type's switch and last year's unused days, worked out here rather than
             // stored — see the DTO.
             var startMonth = await LeaveYearQueries.GetLeaveYearStartMonthAsync(context, cancellationToken);
-            var currentLeaveYearKey = LeaveCalculationService.GetLeaveYearKey(DateTime.UtcNow, startMonth);
+            var currentLeaveYearKey = LeaveCalculationService.GetLeaveYearKey(request.NowUtc ?? DateTime.UtcNow, startMonth);
             var proRateFirstYear = await AnnualLeaveBalanceCalculator.ProRatesFirstYearAsync(context, cancellationToken);
             var ledger = await PooledLedger.LoadAsync(
                 context, profiles.Select(row => row.Profile).ToList(),
