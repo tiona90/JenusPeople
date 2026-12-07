@@ -130,17 +130,13 @@ public class UpdateAppSettings
             settings.EmailUrgentOnly = request.EmailUrgentOnly;
             settings.RemindersJson = ReminderSerializer.ToJson(request.Reminders);
 
+            // The cached holidays are not emptied when the country changes: every
+            // reader filters by country code, and the rows now carry the System
+            // Administrator's edits (dates added or removed), which switching away
+            // and back must not throw away.
             var newCode = request.HolidayCountryCode?.Trim().ToUpperInvariant();
-            var countryChanged = !string.Equals(settings.HolidayCountryCode, newCode, StringComparison.OrdinalIgnoreCase);
             settings.HolidayCountryCode = string.IsNullOrEmpty(newCode) ? null : newCode;
             settings.HolidayCountryName = string.IsNullOrWhiteSpace(request.HolidayCountryName) ? null : request.HolidayCountryName.Trim();
-
-            // Country changed → invalidate cached holidays from the previous country.
-            if (countryChanged)
-            {
-                var stale = await context.PublicHolidays.ToListAsync(cancellationToken);
-                if (stale.Count > 0) context.PublicHolidays.RemoveRange(stale);
-            }
 
             await context.SaveChangesAsync(cancellationToken);
 
