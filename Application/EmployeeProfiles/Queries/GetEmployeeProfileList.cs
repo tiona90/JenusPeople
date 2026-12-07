@@ -67,27 +67,41 @@ public class GetEmployeeProfileList
                 })
                 .ToListAsync(cancellationToken);
 
-            // This year's figure is a projection over the start date and the balance
-            // type's switch, worked out here rather than stored — see the DTO.
+            // This year's figure is a projection over the start date, the balance
+            // type's switch and last year's unused days, worked out here rather than
+            // stored — see the DTO.
             var startMonth = await LeaveYearQueries.GetLeaveYearStartMonthAsync(context, cancellationToken);
             var currentLeaveYearKey = LeaveCalculationService.GetLeaveYearKey(DateTime.UtcNow, startMonth);
             var proRateFirstYear = await AnnualLeaveBalanceCalculator.ProRatesFirstYearAsync(context, cancellationToken);
+            var ledger = await PooledLedger.LoadAsync(
+                context, profiles.Select(row => row.Profile).ToList(),
+                currentLeaveYearKey, currentLeaveYearKey + 1,
+                excludeLeaveId: null, alsoApproved: null, cancellationToken);
 
             return profiles
-                .Select(row => new EmployeeProfileDto
+                .Select(row =>
                 {
-                    Id = row.Profile.Id,
-                    UserId = row.Profile.UserId,
-                    DisplayName = row.DisplayName,
-                    DepartmentId = row.Profile.DepartmentId,
-                    ManagerId = row.Profile.ManagerId,
-                    AnnualLeaveEntitlement = row.Profile.AnnualLeaveEntitlement,
-                    CurrentYearEntitlement = AnnualLeaveBalanceCalculator.EntitlementForLeaveYear(
-                        row.Profile, currentLeaveYearKey, startMonth, proRateFirstYear),
-                    LeaveBalance = row.Profile.LeaveBalance,
-                    JobTitle = row.Profile.JobTitle,
-                    EmploymentStartDate = row.Profile.EmploymentStartDate,
-                    CreatedAt = row.Profile.CreatedAt
+                    var own = AnnualLeaveBalanceCalculator.EntitlementForLeaveYear(
+                        row.Profile, currentLeaveYearKey, startMonth, proRateFirstYear);
+                    var carried = ledger?.CarryInto(row.Profile, currentLeaveYearKey) ?? 0m;
+                    return new EmployeeProfileDto
+                    {
+                        Id = row.Profile.Id,
+                        UserId = row.Profile.UserId,
+                        DisplayName = row.DisplayName,
+                        DepartmentId = row.Profile.DepartmentId,
+                        ManagerId = row.Profile.ManagerId,
+                        AnnualLeaveEntitlement = row.Profile.AnnualLeaveEntitlement,
+                        CurrentYearEntitlement = own + carried,
+                        CarriedOverDays = carried,
+                        NextYearEntitlement = ledger?.BudgetFor(row.Profile, currentLeaveYearKey + 1)
+                            ?? AnnualLeaveBalanceCalculator.EntitlementForLeaveYear(
+                                row.Profile, currentLeaveYearKey + 1, startMonth, proRateFirstYear),
+                        LeaveBalance = row.Profile.LeaveBalance,
+                        JobTitle = row.Profile.JobTitle,
+                        EmploymentStartDate = row.Profile.EmploymentStartDate,
+                        CreatedAt = row.Profile.CreatedAt
+                    };
                 })
                 .ToList();
         }

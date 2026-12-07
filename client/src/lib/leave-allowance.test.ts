@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import {
-    currentYearEntitlement, describePerChildTotals, ordinal, proRateFirstYearAllowance, resolvePerChildTotals,
+    carriedOverLabel, currentYearEntitlement, describePerChildTotals, ordinal, proRateFirstYearAllowance, resolvePerChildTotals,
 } from './leave-allowance'
+
+describe('carriedOverLabel', () => {
+    it('names the carried days inside this year’s figure', () => {
+        expect(carriedOverLabel({ carriedOverDays: 5 })).toBe(' (incl. 5 carried over)')
+        expect(carriedOverLabel({ carriedOverDays: 2.5 })).toBe(' (incl. 2.5 carried over)')
+    })
+
+    it('says nothing for 0, a missing field or no profile', () => {
+        expect(carriedOverLabel({ carriedOverDays: 0 })).toBe('')
+        expect(carriedOverLabel({})).toBe('')
+        expect(carriedOverLabel(undefined)).toBe('')
+    })
+})
 
 /**
  * What one employee may take this leave year. The server computes it — pro-rated

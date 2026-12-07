@@ -62,9 +62,9 @@ public class LeaveType
        balance is last year's carry-in plus this year's allowance, so 23 days carried
        into a 23-day year can close at 46. A cap equal to the allowance therefore
        still expires days, which is why "carry everything" is null and not the
-       allowance. Nothing enforces any of this yet — there is no year-end rollover
-       job; the figure is read by the carryover preview on Leave Settings and by the
-       leave type's card. */
+       allowance. Enforced on the AffectsBalance type, from leave year 2026 on, by
+       LeaveCalculationService.CarryIntoLeaveYear — computed from approved leave on
+       every check and read, so there is no year-end job. */
     public int? MaxCarryoverDays { get; set; }
 
     /* Per-child entitlement. Paternity leave is not one budget per employee but one

@@ -156,11 +156,36 @@ Note the cap and the allowance are not the same quantity at year end: a closing 
 is last year's carry-in plus this year's allowance, so 23 days carried into a 23-day
 year closes at 46 and a cap of 23 still expires 23 of them. That is why "carry
 everything" is `null` and not `cap = allowance`. `splitAtCarryoverCap` in
-`leave-allowance.ts` is the one place that arithmetic lives, and a `null` must never be
-flattened to 0 on the way to it — the two are opposites. Nothing performs a rollover
-yet: the figure drives the preview on Leave Settings and the leave type's card. A
-per-child type has no cap at all (the dialog hides the field and sends 0) — that ledger
-is bounded by the child's age, not by the leave year.
+`leave-allowance.ts` is the client's copy of that arithmetic, and a `null` must never be
+flattened to 0 on the way to it — the two are opposites. A per-child type has no cap at
+all (the dialog hides the field and sends 0) — that ledger is bounded by the child's
+age, not by the leave year.
+
+**The carryover is enforced, and nothing runs at the year end.** A leave year's pooled
+budget is its own allowance plus what the year before carried in
+(`LeaveCalculationService.CarryIntoLeaveYear`): each year closes at allowance + carry-in
+− approved days, floored at 0, and passes on at most the cap. It is **computed from
+approved leave on every check and read, never stored**, like the pro-rated first year —
+so there is no rollover job, and approving or cancelling leave in an earlier year moves
+the carry with it. Four things that are deliberate:
+
+- **It starts with leave year 2026** (`FirstLeaveYearCarriedFrom`): carrying from earlier
+  years would have grown every balance mid-year the day it shipped.
+- **Carried days do not expire** within the year they land in, and are not spent first —
+  a year's budget is one number.
+- **A year before the employee joined carries nothing** (`PooledLedger.AllowanceBeforeCarry`).
+- **An approval may not strand later leave.** Days taken in one year are days it no longer
+  carries, so `CheckSufficientBalanceAsync` also walks every later year with approved
+  leave and refuses an approval that would leave one overspent *because of* it (one
+  already overspent is not made the request's fault). `PooledLedger` in
+  `AnnualLeaveBalanceCalculator.cs` loads it all once.
+
+`EmployeeProfileDto.CurrentYearEntitlement` includes the carry, `CarriedOverDays` names it
+(My Leave: "of 25 annual leave (incl. 5 carried over)", `carriedOverLabel`), and
+`NextYearEntitlement` is what the apply page measures a next-year request against. The
+stored `LeaveBalance` includes it once re-synced, but is still only re-synced by a write,
+so it reads last year's figure from the year turn until something touches the profile.
+`LeaveCarryoverCalculationTests` and `LeaveCarryoverEnforcementTests` pin it.
 
 `EmployeeProfile.AnnualLeaveEntitlement` and `LeaveBalance` are **derived, never
 edited per person**. Only three things write them, all from the allowance:

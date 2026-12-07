@@ -187,6 +187,45 @@ public static class LeaveCalculationService
         return Math.Ceiling(exact * 2) / 2;
     }
 
+    /// <summary>
+    /// The first leave year whose unused days carry into the next. Years before it
+    /// predate carryover: counting them would have grown everybody's balance the day
+    /// the feature shipped, mid-year, by whatever they happened to leave unused in a
+    /// year nobody had been told would carry.
+    /// </summary>
+    public const int FirstLeaveYearCarriedFrom = 2026;
+
+    /// <summary>
+    /// Unused pooled days carried into <paramref name="leaveYearKey"/>, chained from
+    /// <paramref name="firstCarriedFrom"/>: each year closes at its allowance plus what
+    /// it carried in, less what it used, floored at zero, and passes on at most
+    /// <paramref name="cap"/> of that. <c>null</c> is no cap — every unused day carries;
+    /// 0 carries nothing. Carried days do not expire within the year they land in.
+    ///
+    /// Computed on every read, never stored, the same way the pro-rated first year is,
+    /// so approving or cancelling leave in an earlier year moves the carry-in with it.
+    /// </summary>
+    /// <param name="allowanceFor">A year's own allowance, 0 for a year the employee had not joined.</param>
+    /// <param name="usedIn">Approved pooled days charged to a year.</param>
+    public static decimal CarryIntoLeaveYear(
+        int leaveYearKey,
+        int? cap,
+        Func<int, decimal> allowanceFor,
+        Func<int, decimal> usedIn,
+        int firstCarriedFrom = FirstLeaveYearCarriedFrom)
+    {
+        if (cap is <= 0)
+            return 0m;
+
+        var carry = 0m;
+        for (var year = firstCarriedFrom; year < leaveYearKey; year++)
+        {
+            var closing = Math.Max(0m, allowanceFor(year) + carry - usedIn(year));
+            carry = cap is null ? closing : Math.Min(closing, cap.Value);
+        }
+        return carry;
+    }
+
     private static bool IsBusinessDay(DateTime date, IReadOnlySet<DateTime>? holidays)
     {
         if (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return false;
