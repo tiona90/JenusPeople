@@ -21,6 +21,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { getAppSettings, getDepartments, getEmployeeProfiles, getHolidayCountries, getLeaveTypes, updateAppSettings } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
+import HolidayCalendarEditor from './HolidayCalendarEditor'
 import { breakSettingsError } from '../../lib/break-policy'
 import { annualCarryoverCap, annualLeaveAllowance, describeCarryoverCap, employeeAnnualEntitlement, splitAtCarryoverCap } from '../../lib/leave-allowance'
 import type { AppSettings, HolidayCountry } from '../../lib/types'
@@ -876,7 +877,7 @@ export default function AppSettingsPanel() {
                         <SectionLabel>Public Holidays</SectionLabel>
                         <Grid container spacing={2}>
                             <Field label="Holiday calendar" span={6}
-                                hint="Fetched from date.nager.at and cached server-side. Changing country re-fetches on the next request.">
+                                hint="Fetched from date.nager.at. Remove a date the company works, or add one it closes on — your changes are kept.">
                                 <Autocomplete<HolidayCountry, false, false, false>
                                     size="small" fullWidth
                                     loading={isLoadingCountries}
@@ -905,6 +906,8 @@ export default function AppSettingsPanel() {
                                 />
                             </Field>
                         </Grid>
+                        {/* The saved calendar, not the unsaved pick: the list edits what is stored. */}
+                        <HolidayCalendarEditor countryCode={saved?.holidayCountryCode ?? null} />
                     </Box>
 
                     {errorGroup === 'organization' && (

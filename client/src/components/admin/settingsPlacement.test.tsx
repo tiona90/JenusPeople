@@ -445,7 +445,8 @@ describe('no button offers an action nothing implements', () => {
         const labelled = screen.getAllByRole('button')
             .map((b) => b.textContent?.trim())
             .filter((t): t is string => !!t)
-        expect(labelled).toEqual(['Cancel', 'Save Settings', 'Reset working week & policy', 'Save Changes'])
+        // "Add holiday" opens the holiday calendar's add row (HolidayCalendarEditor).
+        expect(labelled).toEqual(['Cancel', 'Save Settings', 'Add holiday', 'Reset working week & policy', 'Save Changes'])
     })
 })
 
