@@ -85,6 +85,37 @@ describe('HolidayCalendarEditor', () => {
         await waitFor(() => expect(api.addHoliday).toHaveBeenCalledWith(`${YEAR}-08-03`, 'Summer close'))
     })
 
+    // A failed Remove used to keep its alert up after a later Restore succeeded, because
+    // each mutation's error was only cleared when that same mutation ran again.
+    it('drops an earlier error once another action starts', async () => {
+        api.removeHoliday.mockRejectedValueOnce(new Error('Holiday not found.'))
+        renderEditor()
+
+        fireEvent.click(await screen.findByRole('button', { name: /remove christmas eve/i }))
+        expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: /restore easter tuesday/i }))
+
+        await waitFor(() => expect(api.restoreHoliday).toHaveBeenCalledWith(1))
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    })
+
+    // Adding a date outside the year on screen used to succeed with nothing visibly
+    // happening; the list follows the date to its year.
+    it('shows the year of a date that was just added', async () => {
+        renderEditor()
+        await screen.findByTestId('holiday-3')
+
+        fireEvent.click(screen.getByRole('button', { name: /add holiday/i }))
+        fireEvent.change(screen.getByLabelText('Holiday date'), { target: { value: `${YEAR + 1}-01-02` } })
+        fireEvent.change(screen.getByLabelText('Holiday name'), { target: { value: 'New year close' } })
+        fireEvent.click(screen.getByRole('button', { name: /^save holiday$/i }))
+
+        await waitFor(() => expect(api.addHoliday).toHaveBeenCalledWith(`${YEAR + 1}-01-02`, 'New year close'))
+        await waitFor(() => expect(api.getManagedHolidays).toHaveBeenCalledWith(YEAR + 1))
+        expect(screen.getByText(`Holidays in ${YEAR + 1}`)).toBeInTheDocument()
+    })
+
     it('steps to the next year', async () => {
         renderEditor()
         await screen.findByTestId('holiday-3')

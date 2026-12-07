@@ -39,15 +39,30 @@ public static class PublicHolidayCache
         var fetched = await client.GetPublicHolidaysAsync(year, code, cancellationToken);
         if (fetched.Count == 0) return false;
 
-        var existingDates = await context.PublicHolidays
+        var existing = await context.PublicHolidays
             .Where(h => h.CountryCode == code)
-            .Select(h => h.Date)
             .ToListAsync(cancellationToken);
-        var existingSet = existingDates.Select(d => d.Date).ToHashSet();
+        var existingByDate = existing.GroupBy(h => h.Date.Date).ToDictionary(g => g.Key, g => g.First());
+
+        // A date the System Administrator added that the provider now lists is the
+        // official date: it takes the provider's identity, so removing it later
+        // excludes it (and Restore brings it back) instead of deleting it, and the
+        // year counts as downloaded.
+        var adopted = 0;
+        foreach (var official in fetched.GroupBy(h => h.Date.Date).Select(g => g.First()))
+        {
+            if (!existingByDate.TryGetValue(official.Date.Date, out var row) || !row.IsCustom) continue;
+            row.IsCustom = false;
+            row.Year = year;
+            row.LocalName = official.LocalName;
+            row.EnglishName = official.EnglishName;
+            row.CachedAt = DateTime.UtcNow;
+            adopted++;
+        }
 
         var entities = fetched
             .GroupBy(h => h.Date.Date)
-            .Where(g => !existingSet.Contains(g.Key))
+            .Where(g => !existingByDate.ContainsKey(g.Key))
             .Select(g => g.First())
             .Select(h => new PublicHoliday
             {
@@ -61,7 +76,7 @@ public static class PublicHolidayCache
 
         // Every date already held under another year's rows: nothing to add, and
         // nothing for this year either.
-        if (entities.Count == 0) return false;
+        if (entities.Count == 0 && adopted == 0) return false;
         context.PublicHolidays.AddRange(entities);
         await context.SaveChangesAsync(cancellationToken);
         return true;
