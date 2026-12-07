@@ -294,6 +294,10 @@ builder.Services.AddScoped<ReminderDispatcher>();
 builder.Services.AddScoped<ReminderRunner>();
 builder.Services.AddHostedService<ReminderBackgroundService>();
 
+// Re-syncs every stored leave balance when the leave year turns (and once at
+// startup); see LeaveYearBalanceResync.
+builder.Services.AddHostedService<LeaveBalanceResyncService>();
+
 // System errors — an unhandled 500 or a reminder that threw — are emailed to
 // the System Administrators (the attendance report and the digests go to HR
 // and the managers, not to them). The throttle is a singleton so "once an

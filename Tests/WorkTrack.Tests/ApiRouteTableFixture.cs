@@ -226,11 +226,12 @@ internal sealed class ProductionHostFactory(
 
         builder.ConfigureServices(services =>
         {
-            // Nothing about routing needs the reminder scheduler, and it wakes
-            // up immediately on startup.
+            // Nothing about routing needs the reminder scheduler or the leave
+            // balance re-sync, and both wake up immediately on startup.
             foreach (var hostedService in services
                 .Where(s => s.ServiceType == typeof(IHostedService)
-                    && s.ImplementationType == typeof(ReminderBackgroundService))
+                    && (s.ImplementationType == typeof(ReminderBackgroundService)
+                        || s.ImplementationType == typeof(LeaveBalanceResyncService)))
                 .ToList())
             {
                 services.Remove(hostedService);

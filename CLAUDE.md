@@ -183,9 +183,13 @@ the carry with it. Four things that are deliberate:
 `EmployeeProfileDto.CurrentYearEntitlement` includes the carry, `CarriedOverDays` names it
 (My Leave: "of 25 annual leave (incl. 5 carried over)", `carriedOverLabel`), and
 `NextYearEntitlement` is what the apply page measures a next-year request against. The
-stored `LeaveBalance` includes it once re-synced, but is still only re-synced by a write,
-so it reads last year's figure from the year turn until something touches the profile.
-`LeaveCarryoverCalculationTests` and `LeaveCarryoverEnforcementTests` pin it.
+stored `LeaveBalance` — which the low-balance reminder and HR's "balances to watch"
+read — is rewritten for every profile when the leave year turns
+(`Application/AnnualLeaves/Support/LeaveYearBalanceResync.cs`, driven at startup and
+hourly by `API/BackgroundServices/LeaveBalanceResyncService.cs`, which keeps the last
+synced year in memory: the sync is idempotent, so a restart just syncs once more).
+`LeaveCarryoverCalculationTests`, `LeaveCarryoverEnforcementTests` and
+`LeaveYearBalanceResyncTests` pin it.
 
 `EmployeeProfile.AnnualLeaveEntitlement` and `LeaveBalance` are **derived, never
 edited per person**. Only three things write them, all from the allowance:

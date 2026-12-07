@@ -120,10 +120,11 @@ internal static class AnnualLeaveBalanceCalculator
     public static async Task SyncCurrentYearBalanceAsync(
         AppDbContext context,
         EmployeeProfile employeeProfile,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTime? nowUtc = null)
     {
         var startMonth = await LeaveYearQueries.GetLeaveYearStartMonthAsync(context, cancellationToken);
-        var currentLeaveYearKey = LeaveCalculationService.GetLeaveYearKey(DateTime.UtcNow, startMonth);
+        var currentLeaveYearKey = LeaveCalculationService.GetLeaveYearKey(nowUtc ?? DateTime.UtcNow, startMonth);
 
         var ledger = await PooledLedger.LoadAsync(
             context, [employeeProfile], currentLeaveYearKey, currentLeaveYearKey,
