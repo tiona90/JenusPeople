@@ -6,14 +6,15 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
-import { currentYearEntitlement } from '../../lib/leave-allowance'
+import { currentYearEntitlement, proRateFirstYearAllowance } from '../../lib/leave-allowance'
+import { leaveYearBoundsOf, leaveYearKeyOf, pooledBalancesByLeaveYear, tightestLeaveYear } from '../../lib/leave-year-balance'
 import { buildLeaveBalanceRows, type LeaveBalanceRow } from '../../lib/leave-balance-rows'
 import { createAnnualLeave, getAnnualLeaves, getAppSettings, getChildLeaveEntitlements, getEmployeeProfiles, getHolidays, getLeaveTypes, getTeammates, uploadCoverageHandover, uploadLeaveEvidence } from '../../lib/api'
 import { COVERAGE_NOTE_MAX_LENGTH, COVERAGE_REQUIRED_MESSAGE, isCoverageRequired } from '../../lib/coverage'
 import { autoApproves, isOpenStatus } from '../../lib/approval-stage'
 import { isLeaveTypeOffered, isParentalLeaveType } from '../../lib/parental-leave'
 import { attachmentRequirement, isAttachmentBlockingSubmit, isAttachmentMissing, isAttachmentOffered } from '../../lib/attachment-policy'
-import { earliestStartDate, maxConsecutiveError, noticeError } from '../../lib/leave-limits'
+import { earliestStartDate, leaveYearBoundaryError, leaveYearLastDay, maxConsecutiveError, noticeError } from '../../lib/leave-limits'
 import { chargeableDays, collapseToHalfDay, durationLabel, isHalfDay, isHalfDayOffered, type LeaveDurationValue } from '../../lib/half-day'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { useStore } from '../../lib/mobx'
@@ -328,6 +329,16 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         enabled: selectionYear !== calYear,
         staleTime: 60 * 60 * 1000,
     })
+    /* The end date's year too: a request over New Year runs into a year neither of
+       the two above asked for, and without its holidays the summary counted 1 January
+       as a working day while the server — which reads them — charged one day less. */
+    const endYear = endDate ? Number(endDate.slice(0, 4)) : selectionYear
+    const { data: holidaysEndYear = [] } = useQuery({
+        queryKey: ['holidays', endYear],
+        queryFn: () => getHolidays(endYear),
+        enabled: endYear !== calYear && endYear !== selectionYear,
+        staleTime: 60 * 60 * 1000,
+    })
 
     const holidayMap = useMemo(() => {
         const map = new Map<string, string>()
@@ -337,8 +348,9 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         }
         holidaysCurrentYear.forEach(add)
         holidaysSelectionYear.forEach(add)
+        holidaysEndYear.forEach(add)
         return map
-    }, [holidaysCurrentYear, holidaysSelectionYear])
+    }, [holidaysCurrentYear, holidaysSelectionYear, holidaysEndYear])
     const holidaySet = useMemo(() => new Set(holidayMap.keys()), [holidayMap])
 
     const myProfile = profiles.find((p) => p.userId === user.id)
@@ -408,11 +420,56 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
        picker re-reports its own blocked state when it remounts. An effect clearing
        them would be a setState-in-effect for no gain. */
 
-    const currentBalance = Math.max(0, entitlement - usedDays)
     const workingDays = workingDaysBetween(startDate, endDate, holidaySet)
     const daysDeducted = chargeableDays(workingDays, duration)
-    const balanceAfter = selectedAffectsBalance ? currentBalance - daysDeducted : currentBalance
-    const balancePct = entitlement > 0 ? Math.min(100, ((usedDays + (selectedAffectsBalance ? daysDeducted : 0)) / entitlement) * 100) : 0
+
+    /* The pooled balance per leave year the request touches, as the server checks
+       it (`lib/leave-year-balance.ts`). A request in next year — bookable from the
+       end of November — is measured against next year's allowance, not what is
+       left of this one; one across the year end is split. The summary quotes the
+       year it fits worst in. This year's allowance is the server's figure
+       (pro-rated for a first year); a later year's is the stored allowance,
+       pro-rated only when the employee's start date falls in that year. */
+    const leaveYearStartMonth = settings?.leaveYearStartMonth ?? 1
+    const thisLeaveYearKey = leaveYearKeyOf(isoDate(new Date()), leaveYearStartMonth)
+    const balanceTypeProRates = activeLeaveTypes.some((lt) => lt.affectsBalance && lt.proRateFirstYear)
+    const pooledApproved = useMemo(() => {
+        const affectsBalance = new Set(activeLeaveTypes.filter((lt) => lt.affectsBalance).map((lt) => lt.id))
+        return allLeaves.filter((l) => l.employeeId === user.id && l.status === 'Approved'
+            && (l.leaveTypeId == null || affectsBalance.has(l.leaveTypeId)))
+    }, [allLeaves, user.id, activeLeaveTypes])
+    const yearBalances = selectedAffectsBalance
+        ? pooledBalancesByLeaveYear({
+            startDate,
+            endDate,
+            halfDay: isHalfDay(duration),
+            leaveYearStartMonth,
+            holidays: holidaySet,
+            approved: pooledApproved,
+            entitlementFor: (key) => {
+                if (key === thisLeaveYearKey) return entitlement
+                const full = myProfile?.annualLeaveEntitlement ?? entitlement
+                return balanceTypeProRates
+                    ? proRateFirstYearAllowance(full, myProfile?.employmentStartDate, leaveYearStartMonth,
+                        new Date(`${leaveYearBoundsOf(key, leaveYearStartMonth).start}T00:00:00`))
+                    : full
+            },
+        })
+        : []
+    const quotedYear = tightestLeaveYear(yearBalances)
+    /* A year other than this one is named in the summary, so "Balance after" is
+       not read as this year's figure. */
+    const quotedYearLabel = quotedYear && quotedYear.yearKey !== thisLeaveYearKey
+        ? (leaveYearStartMonth === 1 ? `${quotedYear.yearKey}` : `${quotedYear.yearKey}/${`${quotedYear.yearKey + 1}`.slice(2)}`)
+        : null
+
+    // Nothing picked yet: this year's figures, as before.
+    const quotedEntitlement = quotedYear?.entitlement ?? entitlement
+    const quotedUsed = quotedYear?.used ?? usedDays
+    const quotedRequested = quotedYear?.requested ?? (selectedAffectsBalance ? daysDeducted : 0)
+    const currentBalance = Math.max(0, quotedEntitlement - quotedUsed)
+    const balanceAfter = selectedAffectsBalance ? quotedEntitlement - quotedUsed - quotedRequested : currentBalance
+    const balancePct = quotedEntitlement > 0 ? Math.min(100, ((quotedUsed + quotedRequested) / quotedEntitlement) * 100) : 0
 
     /* The third ledger the summary can quote: a non-balance type's own allowance
        (sick leave's 10 days, Military Leave's 2). It is `tracked` only when the
@@ -442,6 +499,9 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
     const earliestStart = earliestStartDate(selectedType)
     const noticeBreach = noticeError(selectedType, startDate)
     const lengthBreach = maxConsecutiveError(selectedType, workingDays)
+    // "Block leave spanning into next year" — an Organization setting, not the type's.
+    const yearLastDay = leaveYearLastDay(settings)
+    const yearBreach = leaveYearBoundaryError(settings, endDate)
     const isShortNotice = !noticeBreach && !!startDate && notice >= 0 && notice < 7
     const isInsufficient = selectedAffectsBalance && balanceAfter < 0
 
@@ -656,6 +716,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         // may run. Both are refusals the server will certainly make.
         && !noticeBreach
         && !lengthBreach
+        && !yearBreach
         // Cover the server will refuse the request without (CoverageRule).
         && !coverageMissing
         // Dates already booked — the server's overlap check.
@@ -1003,14 +1064,18 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                    quietly ban backdating — a separate rule nobody
                                    asked for, and not one the server enforces. */
                                 const isTooSoon = (selectedType?.minNoticeDays ?? 0) > 0 && iso < earliestStart
+                                // Past the last day of the leave year while that is blocked.
+                                const isBeyondYear = !!yearLastDay && iso > yearLastDay
                                 const ownLeave = myLeaveByDay.get(iso)
-                                const clickable = !isWeekend && !isHoliday && !isTooSoon && !ownLeave
+                                const clickable = !isWeekend && !isHoliday && !isTooSoon && !isBeyondYear && !ownLeave
                                 const tooltip = ownLeave
                                     ? ownLeave === 'approved' ? 'You are already on approved leave' : 'You already have a pending request for this day'
                                     : isHoliday
                                     ? `🎉 ${holidayName}`
                                     : isTooSoon
                                         ? `${selectedType?.name ?? 'This leave type'} needs ${selectedType?.minNoticeDays ?? 0} days notice`
+                                    : isBeyondYear
+                                        ? 'Next leave year — leave cannot be requested into it yet'
                                         : teammates
                                             ? `${teammates.join(', ')} on leave`
                                             : ''
@@ -1024,7 +1089,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                             ownLeave: !!ownLeave,
                                             weekend: isWeekend,
                                             holiday: isHoliday,
-                                            tooSoon: isTooSoon,
+                                            tooSoon: isTooSoon || isBeyondYear,
                                             teammate: !!teammates,
                                             today: isToday,
                                             rangeStart: isStart,
@@ -1541,7 +1606,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                             <Box sx={{ fontWeight: 600, color: 'text.primary' }}>
                                 {/* Not named after the selected child: the figure covers
                                     every eligible child, picked or not. */}
-                                {requiresChild ? 'Balance after (all children)' : 'Balance after'}
+                                {requiresChild ? 'Balance after (all children)' : quotedYearLabel ? `Balance after (${quotedYearLabel})` : 'Balance after'}
                             </Box>
                             <Box sx={{
                                 fontWeight: 600,
@@ -1555,7 +1620,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                     allowance of its own has nothing to quote, and the
                                     annual pool is not a stand-in for it. */}
                                 {perChildBalanceAfter ?? (selectedAffectsBalance
-                                    ? `${balanceAfter} / ${entitlement}`
+                                    ? `${balanceAfter} / ${quotedEntitlement}`
                                     : ownAllowance
                                         ? `${Math.max(0, ownBalanceAfter ?? 0)} / ${ownAllowance.total}`
                                         : 'No allowance to track')}
@@ -1577,7 +1642,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                     {isInsufficient && (
                         <Warning tone="error">
                             <strong>Not enough balance.</strong>{' '}
-                            You'd be {Math.abs(balanceAfter)} day{Math.abs(balanceAfter) === 1 ? '' : 's'} over. Consider unpaid leave or a shorter request.
+                            You'd be {Math.abs(balanceAfter)} day{Math.abs(balanceAfter) === 1 ? '' : 's'} over{quotedYearLabel ? ` for ${quotedYearLabel}` : ''}. Consider unpaid leave or a shorter request.
                         </Warning>
                     )}
                     {isOverPerChildCap && selectedChild && (
@@ -1624,13 +1689,18 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                             <strong>Too long.</strong> {lengthBreach}
                         </Warning>
                     )}
+                    {yearBreach && (
+                        <Warning tone="error">
+                            <strong>Next leave year.</strong> {yearBreach}
+                        </Warning>
+                    )}
                     {isShortNotice && (
                         <Warning tone="info">
                             <strong>Short notice.</strong>{' '}
                             {notice === 0 ? 'Today' : notice === 1 ? 'Tomorrow' : `${notice} days from now`} — approval may take longer than usual.
                         </Warning>
                     )}
-                    {workingDays > 0 && !ownOverlap && conflictNames.length === 0 && !isInsufficient && !isOverPerChildCap && !isShortNotice && !noticeBreach && !lengthBreach && (
+                    {workingDays > 0 && !ownOverlap && conflictNames.length === 0 && !isInsufficient && !isOverPerChildCap && !isShortNotice && !noticeBreach && !lengthBreach && !yearBreach && (
                         <Warning tone="good">All clear — no conflicts, good notice, plenty of balance.</Warning>
                     )}
 
@@ -1671,6 +1741,8 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                                         // which the dates already are.
                                         : ownOverlap
                                             ? 'Pick dates you have not booked'
+                                        : yearBreach
+                                            ? 'End within the current leave year'
                                         : lengthBreach
                                             ? 'Shorten the request to continue'
                                         : noticeBreach

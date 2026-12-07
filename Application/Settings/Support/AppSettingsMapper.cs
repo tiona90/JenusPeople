@@ -10,6 +10,7 @@ public static class AppSettingsMapper
         AutoRunRollover = s.AutoRunRollover,
         SendYearEndWarningEmails = s.SendYearEndWarningEmails,
         BlockLeaveSpanningIntoNextYear = s.BlockLeaveSpanningIntoNextYear,
+        NextYearBookingOpensDaysBeforeYearEnd = s.NextYearBookingOpensDaysBeforeYearEnd,
         NotifyManagersOfTeamExpiries = s.NotifyManagersOfTeamExpiries,
         HolidayCountryCode = s.HolidayCountryCode,
         HolidayCountryName = s.HolidayCountryName,

@@ -4,6 +4,7 @@ using Application.AnnualLeaves.Queries;
 using API.Hubs;
 using Application.Files;
 using Application.Files.Commands;
+using Application.Holidays.Queries;
 using Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -128,6 +129,22 @@ public class AnnualLeavesController : BaseApiController
         return HandleResult(result);
     }
 
+    /// <summary>
+    /// Every working-day count and balance check reads the cached public holidays,
+    /// and a year is cached only once somebody asks for it. A request reaching into
+    /// a year nobody has opened — next year's, now that it can be booked from the
+    /// end of November — would otherwise be charged for a bank holiday as if it
+    /// were a working day. Asking for each year the request touches fills the cache
+    /// first; a provider that cannot be reached leaves the request to go ahead on
+    /// what is cached, as the reminder scheduler does.
+    /// </summary>
+    private async Task EnsureHolidaysCachedAsync(DateTime start, DateTime end)
+    {
+        if (end < start || start.Year < 2000 || end.Year > 2100) return;
+        for (var year = start.Year; year <= end.Year; year++)
+            await Mediator.Send(new GetHolidays.Query { Year = year });
+    }
+
     // All roles can create leaves; status is determined by the selected leave type's approval settings.
     // An HR Administrator can supply a target EmployeeId to create on behalf of another user, inside their assigned departments.
     [HttpPost]
@@ -142,6 +159,7 @@ public class AnnualLeavesController : BaseApiController
         if (!isAdmin || string.IsNullOrWhiteSpace(request.EmployeeId))
             request.EmployeeId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
+        await EnsureHolidaysCachedAsync(request.StartDate, request.EndDate);
         var result = await Mediator.Send(new CreateAnnualLeave.Command
         {
             AnnualLeave = request,
@@ -251,6 +269,7 @@ public class AnnualLeavesController : BaseApiController
     [Authorize(Policy = "AnnualLeaveUpdate")]
     public async Task<ActionResult> EditAnnualLeave(EditAnnualLeaveRequest request)
     {
+        await EnsureHolidaysCachedAsync(request.StartDate, request.EndDate);
         var result = await Mediator.Send(new EditAnnualLeave.Command
         {
             AnnualLeave = request,

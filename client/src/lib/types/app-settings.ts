@@ -12,6 +12,8 @@ export interface AppSettings {
     autoRunRollover: boolean
     sendYearEndWarningEmails: boolean
     blockLeaveSpanningIntoNextYear: boolean
+    /** Days before the leave year ends that next-year requests open; 0 = not until it turns. */
+    nextYearBookingOpensDaysBeforeYearEnd?: number
     notifyManagersOfTeamExpiries: boolean
     holidayCountryCode: string | null
     holidayCountryName: string | null

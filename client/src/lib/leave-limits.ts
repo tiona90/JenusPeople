@@ -86,6 +86,71 @@ export function noticeError(
     return `${type.name} needs ${type.minNoticeDays} days notice. The earliest you can start is ${day}.`
 }
 
+type YearBlockSettings = {
+    blockLeaveSpanningIntoNextYear?: boolean
+    nextYearBookingOpensDaysBeforeYearEnd?: number
+    leaveYearStartMonth?: number
+}
+
+/**
+ * The last day (ISO) a request may end on while "Block leave spanning into next
+ * year" is on, or `null` when the switch is off or the settings have not loaded.
+ * That is the last day of the leave year containing `today` — or, once the
+ * booking window has opened (`nextYearBookingOpensDaysBeforeYearEnd` days before
+ * that, default 31), the last day of the *next* leave year. Mirrors
+ * `LeaveYearBoundaryRule.cs`; an unloaded setting reads as no limit, so the
+ * mirror under-refuses and the server makes the call.
+ */
+export function leaveYearLastDay(
+    settings: YearBlockSettings | undefined,
+    today: Date = new Date(),
+): string | null {
+    if (!settings?.blockLeaveSpanningIntoNextYear) return null
+    const startMonth = Math.min(12, Math.max(1, settings.leaveYearStartMonth || 1))
+    const key = today.getMonth() + 1 >= startMonth ? today.getFullYear() : today.getFullYear() - 1
+    // Day before the first day of the next leave year.
+    const yearEnd = new Date(key + 1, startMonth - 1, 0)
+    const opensDays = settings.nextYearBookingOpensDaysBeforeYearEnd ?? 31
+    const opensOn = new Date(yearEnd.getFullYear(), yearEnd.getMonth(), yearEnd.getDate() - opensDays)
+    const windowOpen = opensDays > 0 && startOfDay(today).getTime() >= opensOn.getTime()
+    return toIso(windowOpen ? new Date(key + 2, startMonth - 1, 0) : yearEnd)
+}
+
+function longDate(iso: string): string {
+    return new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    })
+}
+
+/**
+ * Why the request ends too late, or `null`. Same wording as the server.
+ */
+export function leaveYearBoundaryError(
+    settings: YearBlockSettings | undefined,
+    endDate: string,
+    today: Date = new Date(),
+): string | null {
+    if (!endDate) return null
+    const lastDay = leaveYearLastDay(settings, today)
+    if (!lastDay || endDate.slice(0, 10) <= lastDay) return null
+
+    const startMonth = Math.min(12, Math.max(1, settings?.leaveYearStartMonth || 1))
+    const key = today.getMonth() + 1 >= startMonth ? today.getFullYear() : today.getFullYear() - 1
+    const yearEnd = new Date(key + 1, startMonth - 1, 0)
+    // The window being open means the limit already is next year's end.
+    if (lastDay !== toIso(yearEnd)) {
+        return `Leave cannot end after ${longDate(lastDay)}, the last day of the next leave year.`
+    }
+    const opensDays = settings?.nextYearBookingOpensDaysBeforeYearEnd ?? 31
+    const opensOn = new Date(yearEnd.getFullYear(), yearEnd.getMonth(), yearEnd.getDate() - opensDays)
+    return `Leave cannot end after ${longDate(lastDay)}, the last day of the current leave year. `
+        + (opensDays > 0
+            ? `Requests for the next leave year open on ${longDate(toIso(opensOn))}.`
+            : 'Requests for the next leave year cannot be filed yet.')
+}
+
 /**
  * `date` plus `months`, clamping the day the way .NET's `DateOnly.AddMonths` does:
  * 31 January plus one month is 28 February, not 3 March. The JS `Date` overflows

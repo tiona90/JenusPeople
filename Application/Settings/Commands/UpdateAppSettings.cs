@@ -15,6 +15,7 @@ public class UpdateAppSettings
         public bool AutoRunRollover { get; set; }
         public bool SendYearEndWarningEmails { get; set; }
         public bool BlockLeaveSpanningIntoNextYear { get; set; }
+        public int NextYearBookingOpensDaysBeforeYearEnd { get; set; } = 31;
         public bool NotifyManagersOfTeamExpiries { get; set; }
         public string? HolidayCountryCode { get; set; }
         public string? HolidayCountryName { get; set; }
@@ -65,6 +66,8 @@ public class UpdateAppSettings
                 return Invalid(nameof(request.WorkingHoursStart), "Working hours start must be a valid time (HH:mm).");
             if (!WorkingTimeFormat.TryNormalizeTime(request.WorkingHoursEnd, out var workEnd))
                 return Invalid(nameof(request.WorkingHoursEnd), "Working hours end must be a valid time (HH:mm).");
+            if (request.NextYearBookingOpensDaysBeforeYearEnd < 0 || request.NextYearBookingOpensDaysBeforeYearEnd > 366)
+                return Invalid(nameof(request.NextYearBookingOpensDaysBeforeYearEnd), "Next-year booking window must be between 0 and 366 days.");
             if (request.WeeklyHoursTarget < 1 || request.WeeklyHoursTarget > 168)
                 return Invalid(nameof(request.WeeklyHoursTarget), "Weekly hours target must be between 1 and 168.");
             if (!WorkingTimeFormat.IsKnownDay(request.TimesheetSubmissionDeadlineDay))
@@ -108,6 +111,7 @@ public class UpdateAppSettings
             settings.AutoRunRollover = request.AutoRunRollover;
             settings.SendYearEndWarningEmails = request.SendYearEndWarningEmails;
             settings.BlockLeaveSpanningIntoNextYear = request.BlockLeaveSpanningIntoNextYear;
+            settings.NextYearBookingOpensDaysBeforeYearEnd = request.NextYearBookingOpensDaysBeforeYearEnd;
             settings.NotifyManagersOfTeamExpiries = request.NotifyManagersOfTeamExpiries;
 
             settings.WorkingHoursStart = workStart;

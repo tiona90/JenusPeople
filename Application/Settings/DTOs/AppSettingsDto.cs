@@ -7,6 +7,7 @@ public class AppSettingsDto
     public bool AutoRunRollover { get; set; }
     public bool SendYearEndWarningEmails { get; set; }
     public bool BlockLeaveSpanningIntoNextYear { get; set; }
+    public int NextYearBookingOpensDaysBeforeYearEnd { get; set; } = 31;
     public bool NotifyManagersOfTeamExpiries { get; set; }
     public string? HolidayCountryCode { get; set; }
     public string? HolidayCountryName { get; set; }

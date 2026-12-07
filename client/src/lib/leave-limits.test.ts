@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { earliestStartDate, maxConsecutiveError, minServiceError, noticeError } from './leave-limits'
+import { earliestStartDate, leaveYearBoundaryError, maxConsecutiveError, minServiceError, noticeError } from './leave-limits'
 import type { LeaveType } from './types'
 
 function type(overrides: Partial<LeaveType> = {}): LeaveType {
@@ -122,5 +122,49 @@ describe('maxConsecutiveError', () => {
 
     it('says nothing without a type', () => {
         expect(maxConsecutiveError(undefined, 400)).toBeNull()
+    })
+})
+
+describe('leaveYearBoundaryError', () => {
+    const on = { blockLeaveSpanningIntoNextYear: true, leaveYearStartMonth: 1 }
+
+    it('allows an end date on the last day of the leave year', () => {
+        expect(leaveYearBoundaryError(on, '2026-12-31', today)).toBeNull()
+    })
+
+    it('refuses an end date crossing the year end or in the next year', () => {
+        const message =
+            'Leave cannot end after 31 December 2026, the last day of the current leave year. '
+            + 'Requests for the next leave year open on 30 November 2026.'
+        expect(leaveYearBoundaryError(on, '2027-01-05', today)).toBe(message)
+        expect(leaveYearBoundaryError(on, '2027-03-12', today)).toBe(message)
+    })
+
+    it('says nothing when the switch is off or the settings have not loaded', () => {
+        expect(leaveYearBoundaryError({ ...on, blockLeaveSpanningIntoNextYear: false }, '2027-03-12', today)).toBeNull()
+        expect(leaveYearBoundaryError(undefined, '2027-03-12', today)).toBeNull()
+    })
+
+    it('follows the configured start month', () => {
+        const april = { blockLeaveSpanningIntoNextYear: true, leaveYearStartMonth: 4 }
+        expect(leaveYearBoundaryError(april, '2027-03-31', today)).toBeNull()
+        expect(leaveYearBoundaryError(april, '2027-04-01', today)).not.toBeNull()
+    })
+
+    it('opens next year from the booking window, up to the end of next year', () => {
+        const lateNov = new Date('2026-11-30T00:00:00')
+        expect(leaveYearBoundaryError(on, '2027-01-05', lateNov)).toBeNull()
+        expect(leaveYearBoundaryError(on, '2027-12-31', lateNov)).toBeNull()
+        expect(leaveYearBoundaryError(on, '2028-01-04', lateNov)).toBe(
+            'Leave cannot end after 31 December 2027, the last day of the next leave year.')
+        // The day before it opens is still closed.
+        expect(leaveYearBoundaryError(on, '2027-01-05', new Date('2026-11-29T00:00:00'))).not.toBeNull()
+    })
+
+    it('stays closed until the year turns when the window is 0', () => {
+        const zero = { ...on, nextYearBookingOpensDaysBeforeYearEnd: 0 }
+        expect(leaveYearBoundaryError(zero, '2027-01-05', new Date('2026-12-20T00:00:00'))).toBe(
+            'Leave cannot end after 31 December 2026, the last day of the current leave year. '
+            + 'Requests for the next leave year cannot be filed yet.')
     })
 })

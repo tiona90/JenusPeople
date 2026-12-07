@@ -170,6 +170,9 @@ namespace Persistence.Migrations
                     b.Property<int>("LeaveYearStartMonth")
                         .HasColumnType("int");
 
+                    b.Property<int>("NextYearBookingOpensDaysBeforeYearEnd")
+                        .HasColumnType("int");
+
                     b.Property<bool>("NotifyManagersOfTeamExpiries")
                         .HasColumnType("bit");
 

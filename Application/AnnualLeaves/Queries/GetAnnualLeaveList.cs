@@ -96,9 +96,11 @@ public class GetAnnualLeaveList
                 pageQuery = ordered.Skip((pg.Page - 1) * pg.Size).Take(pg.Size);
 
             var annualLeaves = await pageQuery.ToListAsync(cancellationToken);
+            var items = mapper.Map<List<AnnualLeaveDto>>(annualLeaves);
+            await LeaveDayCounts.ApplyAsync(context, items, cancellationToken);
             return new PagedResult<AnnualLeaveDto>
             {
-                Items = mapper.Map<List<AnnualLeaveDto>>(annualLeaves),
+                Items = items,
                 Total = total,
                 Page = paging?.Page,
                 PageSize = paging?.Size,

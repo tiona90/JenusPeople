@@ -68,6 +68,7 @@ public class GetAnnualLeaveDetails
             if (annualLeave == null) return Result<AnnualLeaveDto>.Failure("Annual leave not found");
 
             var annualLeaveDto = mapper.Map<AnnualLeaveDto>(annualLeave);
+            await LeaveDayCounts.ApplyAsync(context, [annualLeaveDto], cancellationToken);
             return Result<AnnualLeaveDto>.Success(annualLeaveDto);
         }
     }

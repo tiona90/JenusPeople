@@ -14,6 +14,10 @@ public class AppSettings
     public bool AutoRunRollover { get; set; } = true;
     public bool SendYearEndWarningEmails { get; set; } = true;
     public bool BlockLeaveSpanningIntoNextYear { get; set; } = true;
+    // How many days before the leave year ends requests for the next leave year open
+    // (31 = from 30 Nov in a calendar year). Read only while the block above is on;
+    // 0 keeps next year closed until the year turns. See LeaveYearBoundaryRule.
+    public int NextYearBookingOpensDaysBeforeYearEnd { get; set; } = 31;
     public bool NotifyManagersOfTeamExpiries { get; set; } = true;
 
     public string? HolidayCountryCode { get; set; }

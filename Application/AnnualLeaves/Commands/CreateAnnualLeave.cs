@@ -88,6 +88,13 @@ public class CreateAnnualLeave
             if (maxConsecutiveError is not null)
                 return Result<string>.Failure(maxConsecutiveError);
 
+            /* The Organization setting "Block leave spanning into next year". Not a
+               property of the type, so it sits outside the leave-type limits above. */
+            var yearBoundaryError = await LeaveYearBoundaryRule.CheckAsync(
+                context, annualLeave.EndDate, DateTime.UtcNow, cancellationToken);
+            if (yearBoundaryError is not null)
+                return Result<string>.Failure(yearBoundaryError);
+
             /* How long the employee has to have worked here before this type is
                offered to them, measured to today. The client hides the card until
                then; this is what makes hiding it mean something. No exemption for an

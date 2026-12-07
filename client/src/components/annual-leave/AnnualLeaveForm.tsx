@@ -18,7 +18,8 @@ import { autoApproves, statusChipLabel } from '../../lib/approval-stage'
 import { COVERAGE_NOTE_MAX_LENGTH, isCoverageRequired } from '../../lib/coverage'
 import { isLeaveTypeOffered } from '../../lib/parental-leave'
 import { attachmentRequirement, isAttachmentBlockingSubmit, isAttachmentMissing, isAttachmentOffered } from '../../lib/attachment-policy'
-import { maxConsecutiveError, noticeError } from '../../lib/leave-limits'
+import { leaveYearBoundaryError, maxConsecutiveError, noticeError } from '../../lib/leave-limits'
+import { useAppSettings } from '../../lib/hooks/useAppSettings'
 import { collapseToHalfDay, durationLabel, isHalfDayOffered } from '../../lib/half-day'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
@@ -179,6 +180,13 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
        forward — the reason could not be corrected the morning before a trip. */
     const startDateMoved = !isEdit || watchedStartDate !== (leave?.startDate?.slice(0, 10) ?? '')
     const noticeBreach = startDateMoved ? noticeError(selectedLeaveType, watchedStartDate) : null
+
+    /* "Block leave spanning into next year", mirroring LeaveYearBoundaryRule — and,
+       like the notice period, only when the end date moves on an edit, so a request
+       filed before the switch was turned on can still have its reason corrected. */
+    const { data: orgSettings } = useAppSettings()
+    const endDateMoved = !isEdit || watchedEndDate !== (leave?.endDate?.slice(0, 10) ?? '')
+    const yearBreach = endDateMoved ? leaveYearBoundaryError(orgSettings, watchedEndDate) : null
 
     // On the admin create path, no employee is chosen yet means no ledger to
     // load — showing the picker anyway would fetch the signed-in admin's own
@@ -982,6 +990,7 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
                     )}
 
                     {!readOnly && noticeBreach ? <Alert severity="error">{noticeBreach}</Alert> : null}
+                    {!readOnly && yearBreach ? <Alert severity="error">{yearBreach}</Alert> : null}
                     {/* Advisory, not a blocker — see `lengthWarning` above. */}
                     {!readOnly && !noticeBreach && lengthWarning
                         ? <Alert severity="warning">{lengthWarning}</Alert>
@@ -1001,7 +1010,7 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
                         form="leave-form"
                         variant="contained"
                         sx={saveBtnSx}
-                        disabled={isPending || isLoadingLeaveTypes || childPickerBlocked || attachmentBlocking || !!noticeBreach}
+                        disabled={isPending || isLoadingLeaveTypes || childPickerBlocked || attachmentBlocking || !!noticeBreach || !!yearBreach}
                         startIcon={isPending ? <CircularProgress size={16} color="inherit" /> : null}
                     >
                         {submitLabel}

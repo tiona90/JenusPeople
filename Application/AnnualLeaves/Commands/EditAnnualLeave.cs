@@ -92,6 +92,7 @@ public class EditAnnualLeave
                corrected the morning before a trip. So it is checked only when the
                start date actually moves. */
             var startDateBeforeEdit = annualLeave.StartDate;
+            var endDateBeforeEdit = annualLeave.EndDate;
 
             annualLeave.StartDate = request.AnnualLeave.StartDate;
             annualLeave.EndDate = request.AnnualLeave.EndDate;
@@ -142,6 +143,20 @@ public class EditAnnualLeave
                     context, editedLeaveType, annualLeave.StartDate, annualLeave.EndDate, cancellationToken);
                 if (maxConsecutiveError is not null)
                     return Result<Unit>.Failure(maxConsecutiveError);
+            }
+
+            /* "Block leave spanning into next year", only when the end date moves: a
+               request filed before the switch was turned on, or one an approver is
+               merely deciding, must not be stranded by it — an edit that leaves the
+               end alone is not somebody trying to reach into next year. */
+            if (annualLeave.EndDate.Date != endDateBeforeEdit.Date
+                && request.AnnualLeave.Status != AnnualLeaveStatus.Cancelled
+                && request.AnnualLeave.Status != AnnualLeaveStatus.Rejected)
+            {
+                var yearBoundaryError = await LeaveYearBoundaryRule.CheckAsync(
+                    context, annualLeave.EndDate, DateTime.UtcNow, cancellationToken);
+                if (yearBoundaryError is not null)
+                    return Result<Unit>.Failure(yearBoundaryError);
             }
 
             annualLeave.DelegateId = string.IsNullOrWhiteSpace(request.AnnualLeave.DelegateId)

@@ -310,6 +310,7 @@ const GROUP_FIELDS: Record<SaveGroup, readonly (keyof AppSettings)[]> = {
         'leaveYearStartMonth',
         'autoRunRollover',
         'blockLeaveSpanningIntoNextYear',
+        'nextYearBookingOpensDaysBeforeYearEnd',
     ],
     organization: [
         'workingHoursStart', 'workingHoursEnd', 'timeZoneId', 'workingDays', 'workingDaysCustom',
@@ -331,6 +332,7 @@ const DEFAULT: AppSettings = {
     autoRunRollover: true,
     sendYearEndWarningEmails: true,
     blockLeaveSpanningIntoNextYear: true,
+    nextYearBookingOpensDaysBeforeYearEnd: 31,
     notifyManagersOfTeamExpiries: true,
     holidayCountryCode: null,
     holidayCountryName: null,
@@ -630,9 +632,25 @@ export default function AppSettingsPanel() {
                                     <Box sx={TOGGLE_GROUP}>
                                         <ToggleRow
                                             title="Block leave spanning into next year"
-                                            sub={`Employees cannot request leave ending after ${fmt(lyEnd)}`}
+                                            sub={`Employees cannot request leave ending after ${fmt(lyEnd)}, until the booking window below opens`}
                                             checked={form.blockLeaveSpanningIntoNextYear} onChange={(v) => set('blockLeaveSpanningIntoNextYear', v)} />
                                     </Box>
+                                    {form.blockLeaveSpanningIntoNextYear && (
+                                        <Box sx={{ mt: 1.5 }}>
+                                            <Typography sx={{ fontSize: 12, fontWeight: 600, mb: 0.5 }}>Open next-year requests (days before year end)</Typography>
+                                            <TextField
+                                                type="number" size="small"
+                                                value={form.nextYearBookingOpensDaysBeforeYearEnd ?? 31}
+                                                onChange={(e) => set('nextYearBookingOpensDaysBeforeYearEnd', Math.min(366, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
+                                                inputProps={{ min: 0, max: 366, 'aria-label': 'Next-year booking window (days)' }}
+                                                sx={{ width: 120, '& .MuiInputBase-input': { fontSize: 13 } }} />
+                                            <Typography sx={{ fontSize: 11, color: 'text.disabled', mt: 0.5 }}>
+                                                {(form.nextYearBookingOpensDaysBeforeYearEnd ?? 31) > 0
+                                                    ? `From ${fmt(addDays(lyEnd, -(form.nextYearBookingOpensDaysBeforeYearEnd ?? 31)))} employees may request leave up to the end of next leave year. 0 keeps it closed until the year turns.`
+                                                    : 'Next year stays closed until the leave year turns.'}
+                                            </Typography>
+                                        </Box>
+                                    )}
                                 </Box>
 
                                 {errorGroup === 'leaveYear' && (
