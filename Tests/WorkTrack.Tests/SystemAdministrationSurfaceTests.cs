@@ -54,6 +54,10 @@ public class SystemAdministrationSurfaceTests
     [InlineData(typeof(SettingsController), nameof(SettingsController.RunReminder))]
     [InlineData(typeof(WorkTaskSettingsController), nameof(WorkTaskSettingsController.UpdateSettings))]
     [InlineData(typeof(HolidaysController), nameof(HolidaysController.GetCountries))]
+    [InlineData(typeof(HolidaysController), nameof(HolidaysController.GetManagedHolidays))]
+    [InlineData(typeof(HolidaysController), nameof(HolidaysController.AddHoliday))]
+    [InlineData(typeof(HolidaysController), nameof(HolidaysController.RemoveHoliday))]
+    [InlineData(typeof(HolidaysController), nameof(HolidaysController.RestoreHoliday))]
     // A read, despite the theory's name — the same exception HolidaysController.GetCountries
     // above already is. The rows say which departments each HR Administrator runs, so
     // the table is a map of who reaches whose leave and timesheets.

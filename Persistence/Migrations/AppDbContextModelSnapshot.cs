@@ -852,6 +852,12 @@ namespace Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<bool>("IsCustom")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsExcluded")
+                        .HasColumnType("bit");
+
                     b.Property<string>("LocalName")
                         .IsRequired()
                         .HasMaxLength(200)

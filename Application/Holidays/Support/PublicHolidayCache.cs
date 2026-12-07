@@ -12,7 +12,7 @@ namespace Application.Holidays.Support;
 /// (<c>WorkingWeek.LoadHolidaysAsync</c>), but it used to be filled only by
 /// <see cref="Queries.GetHolidays"/> — that is, when somebody happened to open a
 /// page asking for the year's holidays. The reminder scheduler never does, and
-/// saving a new holiday country empties the whole table, so a host nobody had
+/// a newly chosen holiday country starts with nothing cached, so a host nobody had
 /// browsed since read a public holiday as an ordinary weekday and sent every
 /// check-in, check-out and timesheet reminder on it. Callers that decide
 /// something from the calendar call this first.
@@ -21,7 +21,9 @@ public static class PublicHolidayCache
 {
     /// <summary>
     /// Ensures <paramref name="year"/>'s holidays for <paramref name="countryCode"/>
-    /// are cached. A year already holding any row is left alone; a country the
+    /// are cached. A year already holding any downloaded row — an excluded one
+    /// included, which is what keeps a removed date removed — is left alone; dates
+    /// the admin added do not count, so adding one never stops the download. A country the
     /// provider has nothing for stores nothing. Network failures surface as
     /// <see cref="HttpRequestException"/>, so the caller chooses whether to fail.
     /// Returns whether the year is cached afterwards — false when the provider
@@ -31,7 +33,7 @@ public static class PublicHolidayCache
         AppDbContext context, NagerHolidayClient client, string countryCode, int year, CancellationToken cancellationToken)
     {
         var code = countryCode.Trim().ToUpperInvariant();
-        if (await context.PublicHolidays.AnyAsync(h => h.CountryCode == code && h.Year == year, cancellationToken))
+        if (await context.PublicHolidays.AnyAsync(h => h.CountryCode == code && h.Year == year && !h.IsCustom, cancellationToken))
             return true;
 
         var fetched = await client.GetPublicHolidaysAsync(year, code, cancellationToken);

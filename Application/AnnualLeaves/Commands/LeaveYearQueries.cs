@@ -32,7 +32,7 @@ internal static class LeaveYearQueries
 
         var dates = await context.PublicHolidays
             .AsNoTracking()
-            .Where(h => h.CountryCode == code && h.Date >= startDate && h.Date <= endDate)
+            .Where(h => h.CountryCode == code && !h.IsExcluded && h.Date >= startDate && h.Date <= endDate)
             .Select(h => h.Date)
             .ToListAsync(cancellationToken);
 

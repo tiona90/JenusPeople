@@ -67,6 +67,56 @@ public class PublicHolidayCacheTests
         Assert.Equal(2, context.PublicHolidays.Count());
     }
 
+    // An admin removes an official date the provider gets wrong (Christmas Eve in
+    // Cyprus); the row is kept, flagged, so the next download does not bring it back.
+    [Fact]
+    public async Task An_excluded_holiday_is_a_working_day()
+    {
+        await using var context = TestDb.Create();
+        context.AppSettings.Add(new AppSettings { HolidayCountryCode = "CY", WorkingDays = "mon-fri" });
+        context.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 12, 24), EnglishName = "Christmas Eve", IsExcluded = true });
+        context.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 12, 25), EnglishName = "Christmas Day" });
+        await context.SaveChangesAsync();
+        var settings = context.AppSettings.Single();
+
+        Assert.True(await WorkingWeek.IsWorkingDayAsync(context, settings, new DateOnly(2026, 12, 24), CancellationToken.None));
+        Assert.False(await WorkingWeek.IsWorkingDayAsync(context, settings, new DateOnly(2026, 12, 25), CancellationToken.None));
+
+        var leaveSet = await Application.AnnualLeaves.Commands.LeaveYearQueries.GetHolidaySetAsync(
+            context, new DateTime(2026, 12, 1), new DateTime(2026, 12, 31), CancellationToken.None);
+        Assert.DoesNotContain(new DateTime(2026, 12, 24), leaveSet);
+        Assert.Contains(new DateTime(2026, 12, 25), leaveSet);
+    }
+
+    [Fact]
+    public async Task A_year_whose_official_dates_are_all_excluded_is_not_fetched_again()
+    {
+        await using var context = TestDb.Create();
+        context.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 10, 1), IsExcluded = true });
+        context.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 10, 28), IsExcluded = true });
+        await context.SaveChangesAsync();
+        var handler = new StubHandler(HttpStatusCode.OK, CyprusOctober);
+
+        Assert.True(await PublicHolidayCache.EnsureYearAsync(context, Client(handler), "CY", 2026, CancellationToken.None));
+
+        Assert.Equal(0, handler.Calls);
+        Assert.All(context.PublicHolidays, h => Assert.True(h.IsExcluded));
+    }
+
+    [Fact]
+    public async Task A_year_holding_only_custom_dates_is_still_fetched()
+    {
+        await using var context = TestDb.Create();
+        context.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = 2026, Date = new DateTime(2026, 7, 1), EnglishName = "Company day", IsCustom = true });
+        await context.SaveChangesAsync();
+        var handler = new StubHandler(HttpStatusCode.OK, CyprusOctober);
+
+        Assert.True(await PublicHolidayCache.EnsureYearAsync(context, Client(handler), "CY", 2026, CancellationToken.None));
+
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(3, context.PublicHolidays.Count());
+    }
+
     [Fact]
     public async Task A_provider_answering_nothing_reports_the_year_as_not_cached()
     {

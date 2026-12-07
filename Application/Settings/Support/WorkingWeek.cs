@@ -78,7 +78,7 @@ public static class WorkingWeek
         var start = from.ToDateTime(TimeOnly.MinValue);
         var end = to.ToDateTime(TimeOnly.MinValue).AddDays(1);
         var dates = await context.PublicHolidays
-            .Where(h => h.CountryCode == country && h.Date >= start && h.Date < end)
+            .Where(h => h.CountryCode == country && !h.IsExcluded && h.Date >= start && h.Date < end)
             .Select(h => h.Date)
             .ToListAsync(cancellationToken);
 

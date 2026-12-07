@@ -36,7 +36,7 @@ public class GetHolidays
 
             var holidays = await context.PublicHolidays
                 .AsNoTracking()
-                .Where(h => h.CountryCode == code && h.Year == request.Year)
+                .Where(h => h.CountryCode == code && h.Year == request.Year && !h.IsExcluded)
                 .OrderBy(h => h.Date)
                 .ToListAsync(cancellationToken);
 
