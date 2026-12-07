@@ -1133,6 +1133,24 @@ Two more traps worth knowing, both found the hard way:
   worth reading in the afternoon. The cutoff never refuses a reminder scheduled
   after it. The on-demand `run-reminder` endpoint records nothing — it is a
   delivery test, not the day's send.
+- **The holiday calendar is editable, on top of the download.** `PublicHolidays` is
+  filled from date.nager.at per country and year, and the provider is wrong for us in
+  places (it lists 24 December as a Cyprus public holiday). The System Administrator
+  corrects it under Organization → Public holidays (`HolidayCalendarEditor`, saved
+  per click; `GET /api/holidays/manage/{year}`, `POST /api/holidays`,
+  `DELETE /api/holidays/{id}`, `PUT /api/holidays/{id}/restore`, all System
+  Administrator only). Migration `AddPublicHolidayOverrides` added two flags:
+  `IsCustom` (a date they added — deleted outright when removed) and `IsExcluded` (an
+  official date they removed — **kept as a row**, because a year holding no downloaded
+  row is fetched again, and the row is what Restore brings back). **Every reader of
+  the table skips `IsExcluded`** (`WorkingWeek.LoadHolidaysAsync`,
+  `LeaveYearQueries.GetHolidaySetAsync`, `GetHolidays`); a new one must too.
+  `PublicHolidayCache.EnsureYearAsync` counts only non-custom rows as "downloaded", so
+  adding a date never stops the download. Changing the holiday country **no longer
+  empties the table** — every reader filters by country code, and switching away and
+  back keeps the edits. Leave already filed is not re-charged: a request keeps the
+  `TotalDays` it was filed with. `HolidayCalendarEditTests`, `PublicHolidayCacheTests`
+  and `HolidayCalendarEditor.test.tsx` pin it.
 - **Account deactivation:** `User.IsActive` gates sign-in, enforced inside
   Identity by `API/Security/ActiveUserSignInManager.cs` (overrides
   `CanSignInAsync`), so no sign-in path can miss it. A refusal surfaces as
