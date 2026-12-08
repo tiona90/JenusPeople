@@ -1492,14 +1492,14 @@ function DayCard({
                                     onChange={(e) => onUpdateTask(t._id, 'hours', e.target.value)}
                                     placeholder="0"
                                     inputProps={{
-                                        step: 0.5, min: 0, max: 24,
+                                        // "any": the browser must not flag 0.15 as off-step.
+                                        step: 'any', min: 0, max: 24,
                                         style: { textAlign: 'center', fontWeight: 700, fontSize: 14 },
                                     }}
                                     disabled={disabled}
                                     sx={{
                                         ...TASK_TEXTFIELD_SX,
-                                        // Centred figures read better without the spinner crowding them;
-                                        // arrow keys still step by 0.5.
+                                        // Centred figures read better without the spinner crowding them.
                                         '& input[type=number]': { MozAppearance: 'textfield' },
                                         '& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button': {
                                             WebkitAppearance: 'none', margin: 0,

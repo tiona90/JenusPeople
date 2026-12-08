@@ -79,6 +79,21 @@ public class LogTaskTimeTests
         Assert.Equal(2m, result.Value.Task.LoggedHours);
     }
 
+    [Theory]
+    [InlineData(0.15)]
+    [InlineData(0.75)]
+    public async Task Logs_hours_under_half_an_hour_and_in_quarters(double hours)
+    {
+        await using var db = await TransactionalTestDb.CreateAsync();
+        await SeedAsync(db);
+        var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
+
+        var result = await Log(db, id, Employee, Monday, (decimal)hours, "Quick call", assignedOnly: true);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal((decimal)hours, (await db.TimesheetEntries.AsNoTracking().SingleAsync()).HoursWorked);
+    }
+
     [Fact]
     public async Task A_second_log_on_the_same_task_and_day_adds_to_the_entry()
     {
@@ -228,10 +243,10 @@ public class LogTaskTimeTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(0.25)]
-    [InlineData(1.3)]
+    [InlineData(-1)]
+    [InlineData(0.125)]
     [InlineData(24.5)]
-    public async Task Refuses_hours_that_are_not_half_hours_between_half_and_24(double hours)
+    public async Task Refuses_hours_outside_0_to_24_or_past_two_decimals(double hours)
     {
         await using var db = await TransactionalTestDb.CreateAsync();
         await SeedAsync(db);

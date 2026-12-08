@@ -22,7 +22,7 @@ public class LogTaskTime
     public const string TaskClosedMessage = "This task is closed. Reopen it to log more time.";
     public const string TaskHasNoProjectMessage = "This task has no project, so its hours have nowhere to go on a timesheet.";
     public const string WeekSubmittedMessage = "This week's timesheet has already been submitted. Open it from Timesheets to change it.";
-    public const string HoursMessage = "Hours must be in half hours, between 0.5 and 24.";
+    public const string HoursMessage = "Hours must be more than 0 and at most 24, with up to two decimals.";
     public const string FutureDateMessage = "Time can't be logged for a future date.";
     public const string NoProfileMessage = "No employee profile found for the current user.";
     /// <summary>The column holds 300 (TimesheetEntry.Notes); appended notes count together.</summary>
@@ -56,7 +56,7 @@ public class LogTaskTime
             if (task.ProjectId is not { } projectId)
                 return Result<LogTaskTimeResult>.Conflict(TaskHasNoProjectMessage);
 
-            if (request.Hours < 0.5m || request.Hours > TimesheetEntryValidator.MaxHoursPerDay || request.Hours * 2 != decimal.Truncate(request.Hours * 2))
+            if (request.Hours <= 0 || request.Hours > TimesheetEntryValidator.MaxHoursPerDay || !TimesheetEntryValidator.HasAtMostTwoDecimals(request.Hours))
                 return Result<LogTaskTimeResult>.Invalid(HoursMessage);
             var now = request.NowUtc ?? DateTime.UtcNow;
             // The same "future" TimesheetEntryValidator applies: the UTC calendar day.

@@ -13,6 +13,11 @@ public static class TimesheetEntryValidator
 
     public const string OutsideWeekMessage = "That date is outside this timesheet's week.";
 
+    public const string TwoDecimalsMessage = "Hours can have at most two decimal places.";
+
+    /// <summary>Any hours with no more than two decimals (0.15, 0.3, 0.75) — what the column stores.</summary>
+    public static bool HasAtMostTwoDecimals(decimal hours) => decimal.Round(hours, 2) == hours;
+
     public readonly record struct ValidationResult(bool IsValid, string? Error)
     {
         public static ValidationResult Ok() => new(true, null);
@@ -66,6 +71,10 @@ public static class TimesheetEntryValidator
 
         if (candidate.HoursWorked > MaxHoursPerDay)
             return ValidationResult.Fail($"A single entry cannot exceed {MaxHoursPerDay} hours.");
+
+        // The column is decimal(4,2): a third decimal would be rounded away on save.
+        if (!HasAtMostTwoDecimals(candidate.HoursWorked))
+            return ValidationResult.Fail(TwoDecimalsMessage);
 
         var todayDate = (today ?? DateTime.UtcNow).Date;
         if (candidate.Date.Date > todayDate)

@@ -8,11 +8,12 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import { logTaskTime } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
+import { isValidEntryHours } from '../../lib/validation/timesheet'
 import type { LogTaskTimeResult, WorkTask } from '../../lib/types'
 
 /**
  * Hours on a task without opening the timesheet: a date (today by default, never
- * after it), hours in half hours and an optional note. The server puts them on the
+ * after it), hours (up to two decimals) and an optional note. The server puts them on the
  * week's draft and refuses a week already submitted; its message shows here.
  */
 export default function LogTimeButton({ task, today, onLogged, dense = false }: {
@@ -27,7 +28,7 @@ export default function LogTimeButton({ task, today, onLogged, dense = false }: 
     const [notes, setNotes] = useState('')
 
     const h = Number(hours)
-    const hoursValid = Number.isFinite(h) && h >= 0.5 && h <= 24 && Number.isInteger(h * 2)
+    const hoursValid = isValidEntryHours(h)
     const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today
 
     const log = useMutation({
@@ -80,7 +81,7 @@ export default function LogTimeButton({ task, today, onLogged, dense = false }: 
                             label="Hours" type="number" size="small" value={hours}
                             onChange={(e) => setHours(e.target.value)}
                             error={!hoursValid}
-                            slotProps={{ htmlInput: { step: 0.5, min: 0.5, max: 24 } }}
+                            slotProps={{ htmlInput: { step: 'any', min: 0, max: 24 } }}
                             sx={{ width: 90 }}
                         />
                     </Stack>
