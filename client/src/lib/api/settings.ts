@@ -17,9 +17,3 @@ export async function resetReminders(): Promise<AppSettings> {
     return res.data
 }
 
-// Danger zone: delete leave & timesheet approval-history from the past 30 days.
-// Returns the number of records removed.
-export async function clearApprovalHistory(): Promise<number> {
-    const res = await apiClient.post<number>('/settings/clear-approval-history')
-    return res.data
-}

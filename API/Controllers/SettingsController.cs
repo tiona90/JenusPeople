@@ -41,11 +41,6 @@ public class SettingsController : BaseApiController
         return HandleResult(result);
     }
 
-    [HttpPost("clear-approval-history")]
-    [Authorize(Roles = AppRoles.SystemAdministrator)]
-    public async Task<ActionResult<int>> ClearApprovalHistory(CancellationToken cancellationToken) =>
-        HandleResult(await Mediator.Send(new ClearApprovalHistory.Command(), cancellationToken));
-
     // On-demand dispatch of a single reminder, ignoring its time and frequency.
     // Lets an admin verify reminder delivery without waiting for the configured
     // time. A non-working day (weekend or public holiday) still sends nothing.

@@ -20,7 +20,6 @@ import LabelRoundedIcon from '@mui/icons-material/LabelRounded'
 import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded'
 import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded'
 import StyleRoundedIcon from '@mui/icons-material/StyleRounded'
-import StorageRoundedIcon from '@mui/icons-material/StorageRounded'
 import BugReportRoundedIcon from '@mui/icons-material/BugReportRounded'
 import EventRoundedIcon from '@mui/icons-material/EventRounded'
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
@@ -279,7 +278,6 @@ const Sidebar = observer(function Sidebar() {
                 // public-holiday country and the working week all live on this one page.
                 { kind: 'item', label: 'Organization', icon: <EventRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAdminSection('organization'), active: onAdminSection('organization') } as NavEntry,
                 { kind: 'item', label: 'Notification Settings', icon: <NotificationsActiveRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAdminSection('reminders-notifications'), active: onAdminSection('reminders-notifications') } as NavEntry,
-                { kind: 'item', label: 'Data Maintenance', icon: <StorageRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAdminSection('maintenance'), active: onAdminSection('maintenance') } as NavEntry,
                 // The faults the system hit — what the System Administrator's bell points at.
                 { kind: 'item', label: 'System Log', icon: <BugReportRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAdminSection('system-log'), active: onAdminSection('system-log') } as NavEntry,
             ] : []),

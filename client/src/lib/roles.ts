@@ -7,7 +7,7 @@ import type { UserRole } from './types/user'
  * - **Reach** — who may open the company-wide pages: `isAdministrator`. System Administrator and HR Administrator both do — but only the System Administrator sees every department; an HR Administrator sees the departments assigned to them, and the server scopes their data. The role-scoped rules (no department, gender or start date of their own, no coverage on their own leave) read this one.
  * - **System administration** — who configures the system: `isSystemAdministrator`.
  *   System Administrator alone. Users, Departments, Projects and their catalogues,
- *   Leave Types, Organization, Notification Settings and Data Maintenance read this
+ *   Leave Types, Organization, and Notification Settings read this
  *   one, and so does the `/admin/*` route guard.
  *
  * An HR Administrator is the difference between the two: full reach over leave and

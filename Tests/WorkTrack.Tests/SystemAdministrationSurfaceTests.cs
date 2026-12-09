@@ -10,7 +10,7 @@ namespace WorkTrack.Tests;
 /// An HR Administrator has the administrator's <b>reach</b> — every department's
 /// leave, attendance and timesheets — and none of the <b>system administration</b>:
 /// Users, Departments, Projects and their catalogues, Leave Types, Organization,
-/// Notification Settings, Data Maintenance. The two are told apart by which gate an
+/// Notification Settings. The two are told apart by which gate an
 /// action carries: <c>AppRoles.AdministratorRoles</c> for the reach,
 /// <c>AppRoles.SystemAdministrator</c> by name for the configuration.
 ///
@@ -50,7 +50,6 @@ public class SystemAdministrationSurfaceTests
     [InlineData(typeof(ProjectsController), nameof(ProjectsController.DeleteProject))]
     [InlineData(typeof(SettingsController), nameof(SettingsController.UpdateSettings))]
     [InlineData(typeof(SettingsController), nameof(SettingsController.ResetReminders))]
-    [InlineData(typeof(SettingsController), nameof(SettingsController.ClearApprovalHistory))]
     [InlineData(typeof(SettingsController), nameof(SettingsController.RunReminder))]
     [InlineData(typeof(WorkTaskSettingsController), nameof(WorkTaskSettingsController.UpdateSettings))]
     [InlineData(typeof(HolidaysController), nameof(HolidaysController.GetCountries))]

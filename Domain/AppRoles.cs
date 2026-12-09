@@ -17,8 +17,7 @@ public static class AppRoles
     /// role-scoped rules as a System Administrator (no department, gender or employment
     /// start date of their own, no coverage on their own leave, excluded from
     /// attendance). What they cannot touch is system administration: Users, Departments,
-    /// Projects and their catalogues, Leave Types, Organization, Notification Settings
-    /// and Data Maintenance.
+    /// Projects and their catalogues, Leave Types, Organization, Notification Settings.
     ///
     /// So there are three questions, and a gate has to ask the right one:
     /// <list type="bullet">

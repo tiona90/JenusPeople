@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppSettings } from '../../lib/types'
 import AppSettingsPanel from './AppSettingsPanel'
-import DataMaintenancePanel from './DataMaintenancePanel'
 import OrgSettingsPanel from './OrgSettingsPanel'
 
 /*
@@ -26,7 +25,6 @@ vi.mock('../../lib/api', () => ({
     updateAppSettings: vi.fn(),
     updateLeaveType: vi.fn(),
     resetReminders: vi.fn(),
-    clearApprovalHistory: vi.fn(),
 }))
 
 const api = vi.mocked(await import('../../lib/api'))
@@ -507,15 +505,6 @@ describe('the irreversible action is off the preferences page', () => {
         expect(screen.getByRole('button', { name: /Reset reminders to defaults/ })).toBeInTheDocument()
     })
 
-    it('lives on Data Maintenance, which holds nothing else', () => {
-        renderPanel(<DataMaintenancePanel />)
-
-        expect(screen.getByText('Clear all approval history')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /Clear history/ })).toBeInTheDocument()
-        expect(screen.getByText(/This cannot be undone/)).toBeInTheDocument()
-        // Nothing on this page is a preference.
-        expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
-    })
 })
 
 /*

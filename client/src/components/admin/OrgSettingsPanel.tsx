@@ -244,7 +244,7 @@ export default function OrgSettingsPanel() {
 
             {/* Reset lives with the reminders it resets, and is a preference reset — the
                 irreversible data deletion that used to sit beside it under a "Danger
-                Zone" heading is now on Administration › Data Maintenance. */}
+                Zone" heading has been removed. */}
             <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', alignItems: 'center' }}>
                 <Button variant="outlined" size="small" onClick={onResetReminders} disabled={resetRemindersMutation.isPending}
                     startIcon={resetRemindersMutation.isPending ? <CircularProgress size={13} color="inherit" /> : null}
