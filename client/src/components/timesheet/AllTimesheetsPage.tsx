@@ -9,6 +9,7 @@ import Paper from '@mui/material/Paper'
 import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
+import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import {
     approveTimesheet,
@@ -108,6 +109,27 @@ function getDeadlineUtc(periodStart: string, deadlineDay: string, deadlineTime: 
 function isLateSubmission(periodStart: string, submittedAt: string | null | undefined, deadlineDay: string, deadlineTime: string) {
     if (!submittedAt) return false
     return new Date(submittedAt) > getDeadlineUtc(periodStart, deadlineDay, deadlineTime)
+}
+
+/** "by Dana (Manager)" under an Approved badge; empty when the API does not say. */
+function approvedByLine(ts: { status: string; approverName?: string | null; approverRole?: string | null; selfCertified?: boolean }): string {
+    if (ts.status !== 'Approved') return ''
+    if (ts.selfCertified) return 'self-certified'
+    if (!ts.approverName) return ''
+    const role = ts.approverRole === 'HR Administrator' ? 'HR' : ts.approverRole === 'Manager' ? 'Manager' : ''
+    return role ? `by ${ts.approverName} · ${role}` : `by ${ts.approverName}`
+}
+
+function approverRoleLabel(ts: { approverRole?: string | null }): string {
+    return ts.approverRole === 'HR Administrator' ? 'HR' : ts.approverRole === 'Manager' ? 'Manager' : ''
+}
+
+function statusTooltip(ts: { status: string; approverName?: string | null; approverRole?: string | null; selfCertified?: boolean }): string {
+    if (ts.status !== 'Approved') return 'Status — not a button'
+    if (ts.selfCertified) return "Approved automatically: a manager's own sheet with no other manager to review it"
+    if (!ts.approverName) return 'Approved — this is a status, not a button'
+    const role = ts.approverRole ? ` (${ts.approverRole})` : ''
+    return `Approved by ${ts.approverName}${role}`
 }
 
 function statusBadge(status: string) {
@@ -327,17 +349,33 @@ function ReviewRow({
                             {canReopen && onReopen && ts.status === 'Approved' && (
                                 <ActionBtn variant="danger" onClick={onReopen} disabled={actionPending}>Cancel</ActionBtn>
                             )}
-                            <Box sx={{
-                                display: 'inline-flex', alignItems: 'center',
-                                bgcolor: statusBadge(ts.status).bg,
-                                color: statusBadge(ts.status).color,
-                                fontSize: 11, fontWeight: 500,
-                                px: 1.25, py: '3px',
-                                borderRadius: '20px',
-                                whiteSpace: 'nowrap',
-                            }}>
-                                {statusBadge(ts.status).label}
-                            </Box>
+                            <Tooltip title={statusTooltip(ts)} arrow>
+                                <Box component="span" tabIndex={0} sx={{
+                                    display: 'inline-flex', alignItems: 'center', flexDirection: 'column',
+                                    bgcolor: statusBadge(ts.status).bg,
+                                    color: statusBadge(ts.status).color,
+                                    fontSize: 11, fontWeight: 500,
+                                    px: 1.25, py: '3px',
+                                    borderRadius: '20px',
+                                    whiteSpace: 'nowrap',
+                                    cursor: 'default', userSelect: 'none',
+                                }}>
+                                    <span>{statusBadge(ts.status).label}</span>
+                                    {approvedByLine(ts) && (
+                                        <Box component="span" sx={{ fontSize: 10, fontWeight: 400, opacity: 0.9 }}>
+                                            {ts.selfCertified ? 'self-certified' : (
+                                                <>
+                                                    <span style={{ opacity: 0.75 }}>Approved by </span>
+                                                    <strong style={{ fontWeight: 700 }}>{ts.approverName}</strong>
+                                                    {approverRoleLabel(ts) && (
+                                                        <span style={{ opacity: 0.75 }}> · {approverRoleLabel(ts)}</span>
+                                                    )}
+                                                </>
+                                            )}
+                                        </Box>
+                                    )}
+                                </Box>
+                            </Tooltip>
                         </>
                     )}
                 </Stack>
@@ -351,7 +389,7 @@ function ReviewRow({
                     borderTop: '1px solid', borderTopColor: 'divider',
                     borderBottom: '1px solid', borderBottomColor: 'divider',
                 }}>
-                    <TimesheetDailyBreakdown ts={ts} />
+                    <TimesheetDailyBreakdown ts={ts} layout="list" showSummary />
                 </Box>
             )}
         </>

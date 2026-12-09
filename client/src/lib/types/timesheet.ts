@@ -28,6 +28,11 @@ export interface Timesheet {
   approverId?: string | null;
   submittedAt?: string | null;
   approvedAt?: string | null;
+  /** Who approved an Approved sheet, and in which role; absent on an older API. */
+  approverName?: string | null;
+  approverRole?: string | null;
+  /** A manager's own sheet, filed straight into Approved. */
+  selfCertified?: boolean;
   createdAt: string;
   entries?: TimesheetEntry[];
   statusHistory?: TimesheetStatusHistory[];

@@ -24,6 +24,15 @@ namespace Application.Timesheets.DTOs
         public DateTime? SubmittedAt { get; set; }
         public DateTime? ApprovedAt { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        /// <summary>Display name of whoever approved an Approved sheet; null otherwise.</summary>
+        public string? ApproverName { get; set; }
+
+        /// <summary>That approver's role (Manager, HR Administrator, …); null when unknown.</summary>
+        public string? ApproverRole { get; set; }
+
+        /// <summary>A manager's own sheet filed straight into Approved (<c>SelfCertifiedComment</c>).</summary>
+        public bool SelfCertified { get; set; }
         public List<TimesheetProjectSummaryDto> ProjectSummaries { get; set; } = new();
 
         /// <summary>Hours per weekday — index 0 = Monday … 4 = Friday.</summary>

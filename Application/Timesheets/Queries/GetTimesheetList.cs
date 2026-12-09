@@ -1,4 +1,4 @@
-﻿using Application.Core;
+using Application.Core;
 using Application.Timesheets.DTOs;
 using Application.Timesheets.Support;
 using MediatR;
@@ -104,6 +104,28 @@ namespace Application.Timesheets.Queries
                     ? await TimesheetReviewRule.ManagerAvailableAsync(_context, openSubmitters, now, cancellationToken)
                     : new Dictionary<string, bool>();
 
+                // Who closed each approved sheet, and in which role, so the list can say
+                // "Approved by Dana (Manager)" rather than a bare badge.
+                var approverIds = timesheets
+                    .Where(t => t.Status == Domain.TimesheetStatus.Approved && !string.IsNullOrEmpty(t.ApproverId))
+                    .Select(t => t.ApproverId!)
+                    .Distinct()
+                    .ToList();
+                var approverNames = approverIds.Count == 0
+                    ? new Dictionary<string, string>()
+                    : await _context.Users.AsNoTracking()
+                        .Where(u => approverIds.Contains(u.Id))
+                        .Select(u => new { u.Id, Name = u.DisplayName ?? u.UserName ?? u.Id })
+                        .ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken);
+                var approverRoles = approverIds.Count == 0
+                    ? new List<(string UserId, string Role)>()
+                    : (await (from ur in _context.UserRoles.AsNoTracking()
+                              join r in _context.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                              where approverIds.Contains(ur.UserId)
+                              select new { ur.UserId, Role = r.Name! })
+                        .ToListAsync(cancellationToken))
+                        .Select(x => (x.UserId, x.Role)).ToList();
+
                 var items = timesheets.Select(t =>
                 {
                     var weekStart = t.PeriodStart.Date;
@@ -131,6 +153,13 @@ namespace Application.Timesheets.Queries
                         Status = t.Status.ToString(),
                         SubmittedAt = t.SubmittedAt,
                         ApprovedAt = t.ApprovedAt,
+                        ApproverName = t.Status == Domain.TimesheetStatus.Approved && t.ApproverId != null
+                            && approverNames.TryGetValue(t.ApproverId, out var approverName) ? approverName : null,
+                        ApproverRole = t.Status == Domain.TimesheetStatus.Approved && t.ApproverId != null
+                            ? approverRoles.Where(r => r.UserId == t.ApproverId).Select(r => r.Role).FirstOrDefault()
+                            : null,
+                        SelfCertified = t.Status == Domain.TimesheetStatus.Approved
+                            && t.ApproverId != null && t.Employee != null && t.ApproverId == t.Employee.UserId,
                         CreatedAt = t.CreatedAt,
                         ProjectSummaries = t.Entries
                             .Where(e => e.Project != null)
