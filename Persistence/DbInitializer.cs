@@ -889,6 +889,24 @@ public class DbInitializer
             },
             new LeaveType
             {
+                // Cyprus parental leave: 18 weeks per child (90 business days), at most
+                // 5 weeks (25 business days) a year, until the child turns 15. Both
+                // parents, so AvailableTo stays Both. Manager then HR, since HR tracks
+                // the cumulative weeks across years.
+                Name = SystemLeaveTypes.ParentalLeave, Icon = "👪", ColorKey = "parental",
+                Description = "Time off for either parent to care for a child, after maternity or paternity leave, until the child turns 15.",
+                RequiresManagerApproval = true, RequiresHrApproval = true, IsActive = true, AffectsBalance = false, Paid = false,
+                AttachmentPolicy = AttachmentPolicy.Required,
+                DefaultAllowance = 0, AllowanceUnit = "weeks/child",
+                PerChildEntitlement = true,
+                PerChildTotalWeeks = 18, PerChildWeeksPerYear = 5, ChildEligibleUntilAge = 15,
+                AccrualNotes = "18 weeks per child · Max 5 weeks per year · Until age 15",
+                MinNoticeDays = 21, MaxConsecutiveDays = 25, HalfDayAllowed = false,
+                MinServiceMonths = 6,
+                AvailableTo = GenderAvailability.Both
+            },
+            new LeaveType
+            {
                 Name = "Unpaid Leave", Icon = "💼", ColorKey = "unpaid",
                 Description = "Extended time off without pay or balance deduction.",
                 RequiresManagerApproval = true, IsActive = true, AffectsBalance = false, Paid = false,

@@ -65,7 +65,7 @@ public class SystemLeaveTypesAreProtectedTests
 
     /// <summary>Every protected name, so none of the three is covered by accident.</summary>
     public static TheoryData<string> SystemNames() =>
-        new(SystemLeaveTypes.AnnualLeave, SystemLeaveTypes.MaternityLeave, SystemLeaveTypes.PaternityLeave);
+        new(SystemLeaveTypes.AnnualLeave, SystemLeaveTypes.MaternityLeave, SystemLeaveTypes.PaternityLeave, SystemLeaveTypes.ParentalLeave);
 
     /* ── Deleting ───────────────────────────────────────────────────────────── */
 

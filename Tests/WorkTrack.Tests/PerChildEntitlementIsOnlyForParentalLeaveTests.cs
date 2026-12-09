@@ -34,12 +34,13 @@ public class PerChildEntitlementIsOnlyForParentalLeaveTests
         ChildEligibleUntilAge = perChild ? 15 : 0,
     };
 
-    private const string Message = "Only Maternity Leave and Paternity Leave can carry a per-child entitlement.";
+    private const string Message = "Only Maternity, Paternity and Parental Leave can carry a per-child entitlement.";
 
     [Theory]
     [InlineData(SystemLeaveTypes.MaternityLeave)]
     [InlineData(SystemLeaveTypes.PaternityLeave)]
-    public void The_two_parental_types_may_carry_a_per_child_entitlement(string name)
+    [InlineData(SystemLeaveTypes.ParentalLeave)]
+    public void The_parental_types_may_carry_a_per_child_entitlement(string name)
     {
         var result = new UpsertLeaveTypeRequestValidator().Validate(Request(name, perChild: true));
 
@@ -91,6 +92,7 @@ public class PerChildEntitlementIsOnlyForParentalLeaveTests
     [Theory]
     [InlineData(SystemLeaveTypes.MaternityLeave)]
     [InlineData(SystemLeaveTypes.PaternityLeave)]
+    [InlineData(SystemLeaveTypes.ParentalLeave)]
     public void The_dto_marks_the_parental_types_as_per_child_capable(string name)
     {
         Assert.True(new LeaveTypeDto { Name = name }.SupportsPerChildEntitlement);

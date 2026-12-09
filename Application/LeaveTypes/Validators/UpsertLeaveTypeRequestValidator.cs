@@ -81,7 +81,7 @@ public class UpsertLeaveTypeRequestValidator : AbstractValidator<UpsertLeaveType
         RuleFor(x => x.PerChildEntitlement)
             .Must((request, perChild) =>
                 !perChild || SystemLeaveTypes.SupportsPerChildEntitlement(request.Name))
-            .WithMessage("Only Maternity Leave and Paternity Leave can carry a per-child entitlement.");
+            .WithMessage("Only Maternity, Paternity and Parental Leave can carry a per-child entitlement.");
 
         /* Only when the type is per-child: otherwise these three describe nothing, and
            every leave type that is not per-child has them at 0. */

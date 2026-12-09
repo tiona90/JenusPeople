@@ -23,8 +23,14 @@ public static class SystemLeaveTypes
     public const string AnnualLeave = "Annual Leave";
     public const string MaternityLeave = "Maternity Leave";
     public const string PaternityLeave = "Paternity Leave";
+    /// <summary>
+    /// Cyprus parental leave: an individual right of both parents, taken after
+    /// maternity/paternity leave while the child is young. Unlike the other two it is
+    /// offered to both genders, so <see cref="FixedAvailability"/> says nothing of it.
+    /// </summary>
+    public const string ParentalLeave = "Parental Leave";
 
-    public static readonly string[] All = [AnnualLeave, MaternityLeave, PaternityLeave];
+    public static readonly string[] All = [AnnualLeave, MaternityLeave, PaternityLeave, ParentalLeave];
 
     /// <summary>
     /// Whether <paramref name="name"/> names a protected type. Trimmed and
@@ -36,7 +42,7 @@ public static class SystemLeaveTypes
         && All.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The two types whose entitlement is per child rather than one pool per
+    /// The three types whose entitlement is per child rather than one pool per
     /// employee. Nothing else may carry a per-child entitlement: the ledger is
     /// keyed by <c>AnnualLeave.ChildId</c>, and a request against a per-child type
     /// has to name a child, which only makes sense for the leave a birth grants.
@@ -45,7 +51,7 @@ public static class SystemLeaveTypes
     /// dialog shows the three numbers for them with no toggle, so
     /// <c>PerChildEntitlement</c> follows the name.
     /// </summary>
-    public static readonly string[] PerChildEntitlementTypes = [MaternityLeave, PaternityLeave];
+    public static readonly string[] PerChildEntitlementTypes = [MaternityLeave, PaternityLeave, ParentalLeave];
 
     /// <summary>
     /// Whether a type of this name keeps a per-child ledger. Trimmed and
