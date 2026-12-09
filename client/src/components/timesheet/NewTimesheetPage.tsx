@@ -870,6 +870,12 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
 
             {/* Footer */}
             <Box sx={{
+                // Pinned to the bottom of the viewport so the running total stays in
+                // view while entries are added, without scrolling back up.
+                position: 'sticky',
+                bottom: 0,
+                zIndex: 5,
+                boxShadow: '0 -4px 12px rgba(0,0,0,0.08)',
                 bgcolor: 'background.paper',
                 border: '1px solid', borderColor: 'divider',
                 borderRadius: '10px',
@@ -1239,7 +1245,7 @@ function DayCard({
                         fontWeight: dayTotal === 0 ? 500 : 700,
                         color: dayTotal === 0 ? 'text.disabled' : 'text.primary',
                     }}>
-                        {dayTotal.toFixed(1)} hrs
+                        {formatHours(dayTotal)} hrs
                     </Typography>
                     {isFuture ? (
                         <LockRoundedIcon sx={{ fontSize: 16, color: 'text.disabled' }} />
@@ -1611,8 +1617,33 @@ function DayCard({
                             )}
                         </Stack>
                     )}
+
+                    {/* Day total at the bottom, so it is visible next to Add entry */}
+                    <Stack
+                        direction="row"
+                        justifyContent="flex-end"
+                        alignItems="baseline"
+                        spacing={1}
+                        sx={{ mt: 1.5, px: 0.5 }}
+                    >
+                        <Typography sx={{
+                            fontSize: 11, color: 'text.secondary',
+                            textTransform: 'uppercase', letterSpacing: '0.05em',
+                        }}>
+                            Day total
+                        </Typography>
+                        <Typography sx={{ fontSize: 16, fontWeight: 700 }}>
+                            {formatHours(dayTotal)} hrs
+                        </Typography>
+                    </Stack>
                 </Box>
             )}
         </Box>
     )
+}
+
+// Up to two decimals (0.25 stays 0.25), at least one (3 reads 3.0).
+function formatHours(h: number): string {
+    const r = Math.round(h * 100) / 100
+    return Number.isInteger(r * 10) ? r.toFixed(1) : r.toFixed(2)
 }
