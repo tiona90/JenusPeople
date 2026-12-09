@@ -61,6 +61,7 @@ beforeEach(() => {
     vi.clearAllMocks()
     attendanceApi.getAttendanceToday.mockResolvedValue(TODAY)
     api.getAttendanceHistory.mockResolvedValue([])
+    api.getHolidays.mockResolvedValue([])
 })
 
 async function renderPage(settings: AppSettings) {
@@ -167,9 +168,23 @@ describe('My Attendance flags a short day and reads leave as leave', () => {
         ])
         await renderPage(SETTINGS)
 
-        expect(await screen.findByText('On leave')).toBeInTheDocument()
+        expect((await screen.findAllByText('On leave')).length).toBeGreaterThan(0)
         expect(screen.getByText('Day off')).toBeInTheDocument()
         expect(screen.queryByText('No record')).not.toBeInTheDocument()
+    })
+
+
+    it('shows leave and a public holiday in this week\'s hours with their own wording', async () => {
+        api.getHolidays.mockResolvedValue([{ date: '2026-09-22T00:00:00', localName: 'Holiday', englishName: 'Founders Day', countryCode: 'CY' }])
+        api.getAttendanceHistory.mockResolvedValue([
+            historyDay({ date: '2026-09-21', status: 'leave', onLeave: true, checkInAt: null, checkOutAt: null, workedMinutes: 0, totalBreakMinutes: 0 }),
+            historyDay({ date: '2026-09-22', status: 'off', checkInAt: null, checkOutAt: null, workedMinutes: 0, totalBreakMinutes: 0 }),
+        ])
+        await renderPage(SETTINGS)
+
+        expect(await screen.findByText('Public holiday')).toBeInTheDocument()
+        expect(screen.getByText(/Founders Day/)).toBeInTheDocument()
+        expect(screen.getByText('Approved leave', { exact: false })).toBeInTheDocument()
     })
 
     it('reads an older API with no short-day fields as it always did', async () => {

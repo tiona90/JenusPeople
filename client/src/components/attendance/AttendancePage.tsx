@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -13,7 +13,7 @@ import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
-import { getAppSettings, getAttendanceHistory } from '../../lib/api'
+import { getAppSettings, getAttendanceHistory, getHolidays } from '../../lib/api'
 import type { SxProps, Theme } from '@mui/material/styles'
 import { describeBreakPolicy, describeBreakVariance } from '../../lib/break-policy'
 import { describeShortDay } from '../../lib/daily-hours'
@@ -97,6 +97,20 @@ function formatHistoryDate(iso: string) {
     return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
+/** Calendar-date arithmetic on the first ten characters, never through local midnight. */
+function mondayOf(iso: string): string {
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+    const dt = new Date(Date.UTC(y, m - 1, d))
+    dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7))
+    return dt.toISOString().slice(0, 10)
+}
+
+function isWeekend(iso: string): boolean {
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+    return dow === 0 || dow === 6
+}
+
 function fmtHm(minutes: number | null) {
     if (minutes == null) return '—'
     return formatElapsed(minutes)
@@ -137,8 +151,37 @@ export default function AttendancePage() {
     const stateLabel = isOut ? 'Not checked in' : isBreak ? 'On break' : 'Working'
     const elapsedDisplay = isOut && status !== 'done' ? '—' : formatElapsed(elapsed)
 
-    const thisWeekMinutes = history.slice(-7).reduce((s, d) => s + d.workedMinutes, 0)
-    const daysLoggedThisWeek = history.slice(-7).filter((d) => d.workedMinutes > 0).length
+    // "This week" is Monday to Sunday (as timesheets run), not a rolling seven days.
+    const anchorDate = today?.date ?? history[history.length - 1]?.date
+    const thisWeekDays = useMemo(() => {
+        if (!anchorDate) return []
+        const monday = mondayOf(anchorDate)
+        return history.filter((d) => d.date.slice(0, 10) >= monday && d.date.slice(0, 10) <= anchorDate.slice(0, 10)
+            // A weekend is listed only when it carries hours (or is today).
+            && (!isWeekend(d.date) || d.workedMinutes > 0 || d.date === today?.date))
+    }, [history, anchorDate, today?.date])
+    // Public holidays, so a day off for one reads as a holiday and not just "off".
+    // The week can straddle New Year, hence a query per year it touches (same keys
+    // as the leave pages, so usually already cached).
+    const weekYears = [...new Set([anchorDate?.slice(0, 4), anchorDate ? mondayOf(anchorDate).slice(0, 4) : undefined])]
+        .filter((y): y is string => !!y).map(Number)
+    const holidayQueries = useQueries({
+        queries: weekYears.map((year) => ({
+            queryKey: ['holidays', year],
+            queryFn: () => getHolidays(year),
+            staleTime: 60 * 60 * 1000,
+        })),
+    })
+    const holidayNames = useMemo(() => {
+        const map = new Map<string, string>()
+        for (const q of holidayQueries) {
+            for (const h of q.data ?? []) map.set(h.date.slice(0, 10), h.englishName || h.localName)
+        }
+        return map
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [holidayQueries.map((q) => q.dataUpdatedAt).join(',')])
+    const thisWeekMinutes = thisWeekDays.reduce((s, d) => s + d.workedMinutes, 0)
+    const daysLoggedThisWeek = thisWeekDays.filter((d) => d.workedMinutes > 0).length
     const thisMonthMinutes = history.reduce((s, d) => s + d.workedMinutes, 0)
     const monthDays = history.filter((d) => d.workedMinutes > 0).length
     const monthAvg = monthDays > 0 ? thisMonthMinutes / monthDays : 0
@@ -323,17 +366,35 @@ export default function AttendancePage() {
 
                 <Card title="This Week's Hours">
                     <Stack spacing={1.25}>
-                        {history.slice(-7).map((day) => {
-                            const dayName = new Date(day.date).toLocaleDateString('en-GB', { weekday: 'long' })
+                        {thisWeekDays.map((day) => {
+                            const dayName = new Date(`${day.date.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })
                             const isInProgress = day.status === 'in-progress'
                             const isToday = day.date === today?.date
+                            // A day nobody was expected to work reads as what it was, in its
+                            // own colour, rather than as an empty bar that looks like absence.
+                            const holidayName = holidayNames.get(day.date.slice(0, 10))
+                            const offKind: 'leave' | 'holiday' | 'weekend' | null =
+                                day.status === 'leave' ? 'leave'
+                                    : day.status === 'off' ? (holidayName ? 'holiday' : 'weekend')
+                                        : null
+                            const offStyle = offKind === 'leave'
+                                ? { color: 'info.dark', bar: BLUE, label: 'On leave', note: 'Approved leave' }
+                                : offKind === 'holiday'
+                                    ? { color: 'secondary.main', bar: 'secondary.main', label: 'Public holiday', note: holidayName }
+                                    : offKind === 'weekend'
+                                        ? { color: 'text.disabled', bar: 'divider', label: 'Day off', note: 'Weekend' }
+                                        : null
                             // The day's own target from the server (net of the break,
                             // halved for a half day of leave); 8h for an older API.
                             const target = day.targetMinutes || 8 * 60
-                            const pct = Math.min(100, (day.workedMinutes / target) * 100)
-                            const barColor = day.workedMinutes === 0
-                                ? 'divider'
-                                : isInProgress ? BLUE : day.shortByMinutes != null ? AMBER : GREEN
+                            const pct = offStyle && day.workedMinutes === 0
+                                ? (offKind === 'weekend' ? 0 : 100)
+                                : Math.min(100, (day.workedMinutes / target) * 100)
+                            const barColor = offStyle && day.workedMinutes === 0
+                                ? offStyle.bar
+                                : day.workedMinutes === 0
+                                    ? 'divider'
+                                    : isInProgress ? BLUE : day.shortByMinutes != null ? AMBER : GREEN
                             return (
                                 <Box key={day.date}>
                                     <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
@@ -351,11 +412,24 @@ export default function AttendancePage() {
                                                     Today
                                                 </Box>
                                             )}
+                                            {offStyle?.note && (
+                                                <Typography component="span" sx={{ fontSize: 11, color: offStyle.color }}>
+                                                    · {offStyle.note}
+                                                </Typography>
+                                            )}
                                         </Stack>
-                                        <Typography sx={{ fontSize: 12, color: day.workedMinutes === 0 && !isToday ? 'text.disabled' : 'text.primary' }}>
-                                            {day.workedMinutes === 0 && !isToday
-                                                ? '—'
-                                                : `${formatElapsed(day.workedMinutes)}${isInProgress ? ' · ongoing' : ''}`}
+                                        <Typography sx={{
+                                            fontSize: 12,
+                                            fontWeight: offStyle && day.workedMinutes === 0 ? 500 : 400,
+                                            color: offStyle && day.workedMinutes === 0
+                                                ? offStyle.color
+                                                : day.workedMinutes === 0 && !isToday ? 'text.disabled' : 'text.primary',
+                                        }}>
+                                            {offStyle && day.workedMinutes === 0
+                                                ? offStyle.label
+                                                : day.workedMinutes === 0 && !isToday
+                                                    ? '—'
+                                                    : `${formatElapsed(day.workedMinutes)}${isInProgress ? ' · ongoing' : ''}`}
                                         </Typography>
                                     </Stack>
                                     <Box sx={{ height: 6, bgcolor: 'divider', borderRadius: 3, overflow: 'hidden' }}>
