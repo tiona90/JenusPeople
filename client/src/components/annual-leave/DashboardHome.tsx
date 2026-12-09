@@ -24,6 +24,8 @@ import {
 import { approveButtonLabel, approveOutcome, canDecide, isOpenStatus, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
 import { currentYearEntitlement } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
+import { useWeekTarget } from '../../lib/use-week-target'
+import { localIsoDate } from '../../lib/leave-year-usage'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
 import { isAdministrator, isSystemAdministrator } from '../../lib/roles'
 import { activityIcon } from '../../lib/hooks/useAttendance'
@@ -41,7 +43,6 @@ import type {
     RecentActivity, TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
 } from '../../lib/types'
 
-const WEEKLY_TARGET = 40
 
 // Soft semantic-tint backgrounds used for status pills, alerts, and hover states.
 // `alpha` keeps them legible in both light and dark modes by tinting the
@@ -217,7 +218,10 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
         [timesheets, today]
     )
     const currentHours = currentTimesheet ? Number(currentTimesheet.totalHours) : 0
-    const hoursRemaining = Math.max(0, WEEKLY_TARGET - currentHours)
+    // This week's target less the employee's approved leave — the timesheet editor's figure.
+    const { forUser } = useWeekTarget()
+    const thisWeekTarget = forUser(user.id, localIsoDate(mondayOf(today)))
+    const hoursRemaining = Math.max(0, thisWeekTarget.hours - currentHours)
 
     // Days left until Friday 6pm of the current week
     const now = useNow()
@@ -258,9 +262,9 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     // Attention items
     const attentionItems = useMemo(() => {
         const items: AttentionItem[] = []
-        if (currentTimesheet && currentHours < WEEKLY_TARGET) {
+        if (currentTimesheet && currentHours < thisWeekTarget.hours) {
             const filled = (currentTimesheet.dailyHours ?? []).filter((h) => h > 0).length
-            const missing = 5 - filled
+            const missing = Math.max(0, thisWeekTarget.days - filled)
             items.push({
                 icon: '📝',
                 label: `Finish this week's timesheet`,
@@ -289,12 +293,12 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
             })
         }
         return items
-    }, [currentTimesheet, currentHours, hoursRemaining, fridayEod, myRejectedTs, myPendingLeaves, leaveTypeById, uiStore])
+    }, [currentTimesheet, currentHours, thisWeekTarget.hours, thisWeekTarget.days, hoursRemaining, fridayEod, myRejectedTs, myPendingLeaves, leaveTypeById, uiStore])
 
     if (isLoading) return <CenterSpinner />
 
     const summary = buildEmployeeSummary({
-        currentHours, hoursRemaining, balanceRemaining, nextLeave, today, pendingCount: myPendingLeaves.length,
+        currentHours, targetHours: thisWeekTarget.hours, hoursRemaining, balanceRemaining, nextLeave, today, pendingCount: myPendingLeaves.length,
     })
 
     return (
@@ -324,7 +328,7 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
                 {currentTimesheet
-                    ? <ThisWeekCard ts={currentTimesheet} hoursRemaining={hoursRemaining} todayDow={today.getDay()} onContinue={() => uiStore.navigateToNewTimesheet()} />
+                    ? <ThisWeekCard ts={currentTimesheet} targetHours={thisWeekTarget.hours} hoursRemaining={hoursRemaining} todayDow={today.getDay()} onContinue={() => uiStore.navigateToNewTimesheet()} />
                     : <NoCurrentWeek onOpen={() => uiStore.navigateToNewTimesheet()} />}
 
                 {nextLeave
@@ -357,14 +361,14 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     )
 }
 
-function buildEmployeeSummary({ currentHours, hoursRemaining, balanceRemaining, nextLeave, today, pendingCount }: {
-    currentHours: number; hoursRemaining: number; balanceRemaining: number
+function buildEmployeeSummary({ currentHours, targetHours, hoursRemaining, balanceRemaining, nextLeave, today, pendingCount }: {
+    currentHours: number; targetHours: number; hoursRemaining: number; balanceRemaining: number
     nextLeave: AnnualLeave | null; today: Date; pendingCount: number
 }) {
     const parts: React.ReactNode[] = []
     if (hoursRemaining > 0) {
         parts.push(<>You're <strong>{hoursRemaining.toFixed(1)} hours</strong> away from finishing this week's timesheet</>)
-    } else if (currentHours >= WEEKLY_TARGET) {
+    } else if (currentHours >= targetHours) {
         parts.push(<>This week's timesheet is on target</>)
     }
     if (nextLeave) {
@@ -467,9 +471,10 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
 
     // Build queue: merge leaves + timesheets, sort by age
     const now = useNow()
+    const { forSheet } = useWeekTarget()
     const queue = useMemo(
-        () => buildApprovalQueue(pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, { isHrAdministrator: false }),
-        [pendingLeaves, pendingTs, leaveTypeById, conflictMap, now],
+        () => buildApprovalQueue(pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, { isHrAdministrator: false }, (t) => forSheet(t).hours),
+        [pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, forSheet],
     )
 
     // Team submissions this week
@@ -928,9 +933,10 @@ function HrDashboard({ user }: { user: UserInfo }) {
         [timesheets, myProfileId],
     )
     const conflictMap = useMemo(() => buildConflictMap(pendingLeaves, leaves), [pendingLeaves, leaves])
+    const { forSheet } = useWeekTarget()
     const queue = useMemo(
-        () => buildApprovalQueue(pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, HR_VIEWER),
-        [pendingLeaves, pendingTs, leaveTypeById, conflictMap, now],
+        () => buildApprovalQueue(pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, HR_VIEWER, (t) => forSheet(t).hours),
+        [pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, forSheet],
     )
     const awaitingDocument = queue.filter((q) => q.blocked).length
     const oldestPending = queue.length > 0
@@ -1356,6 +1362,7 @@ function buildApprovalQueue(
     conflictMap: Map<string, string[]>,
     now: number,
     viewer: ApprovalViewer,
+    targetFor: (ts: Timesheet) => number = () => 40,
 ): QueueItem[] {
     const items: QueueItem[] = []
     for (const l of pendingLeaves) {
@@ -1387,8 +1394,9 @@ function buildApprovalQueue(
     }
     for (const t of pendingTs) {
         const hours = Number(t.totalHours)
+        const target = targetFor(t)
         const tags: QueueTag[] = []
-        if (hours < WEEKLY_TARGET * 0.9) tags.push({ label: 'Under target', tone: 'warning' })
+        if (hours < target * 0.9) tags.push({ label: 'Under target', tone: 'warning' })
         const submittedAt = t.submittedAt ? new Date(t.submittedAt) : null
         const periodEnd = new Date(t.periodEnd); periodEnd.setHours(23, 59, 59, 999)
         const isLate = submittedAt ? submittedAt > periodEnd : false
@@ -1401,7 +1409,7 @@ function buildApprovalQueue(
             id: t.id,
             name: t.employeeName,
             title: `${t.employeeName} · Timesheet · ${formatRange(t.periodStart, t.periodEnd)}`,
-            meta: `📋 ${hours.toFixed(1)}h logged${hours >= WEEKLY_TARGET ? ' ✓' : ' (under target)'}`,
+            meta: `📋 ${hours.toFixed(1)}h logged${hours >= target ? ' ✓' : ' (under target)'}`,
             tags,
             createdAt: t.submittedAt ?? t.createdAt,
             urgent: isLate,
@@ -1636,15 +1644,16 @@ function OutlineBtn({ onClick, children }: { onClick: () => void; children: Reac
     )
 }
 
-function ThisWeekCard({ ts, hoursRemaining, todayDow, onContinue }: {
+function ThisWeekCard({ ts, targetHours, hoursRemaining, todayDow, onContinue }: {
     ts: Timesheet
+    targetHours: number
     hoursRemaining: number
     todayDow: number
     onContinue: () => void
 }) {
     const daily = ts.dailyHours ?? [0, 0, 0, 0, 0]
     const hours = Number(ts.totalHours)
-    const pct = Math.min(100, (hours / WEEKLY_TARGET) * 100)
+    const pct = targetHours > 0 ? Math.min(100, (hours / targetHours) * 100) : 100
     // dayDow: Sun=0 .. Sat=6  → Mon=0..Fri=4
     const todayIdx = todayDow === 0 || todayDow === 6 ? -1 : todayDow - 1
 
@@ -1674,7 +1683,7 @@ function ThisWeekCard({ ts, hoursRemaining, todayDow, onContinue }: {
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '6px' }}>
                     <Box sx={{ fontSize: 24, fontWeight: 700, color: 'text.primary' }}>
                         {hours.toFixed(1)}
-                        <Box component="span" sx={{ fontSize: 14, color: 'text.secondary', fontWeight: 500 }}>{` / ${WEEKLY_TARGET}h`}</Box>
+                        <Box component="span" sx={{ fontSize: 14, color: 'text.secondary', fontWeight: 500 }}>{` / ${targetHours}h`}</Box>
                     </Box>
                     <Box sx={{ fontSize: 11, color: hoursRemaining > 0 ? 'warning.main' : 'success.main', fontWeight: 600 }}>
                         {hoursRemaining > 0 ? `${hoursRemaining.toFixed(1)}h remaining` : '✓ Complete'}
@@ -2524,3 +2533,11 @@ function formatMinutesAgo(mins: number) {
 type _Unused = TimesheetStatus | AnnualLeaveStatus
 const _unused: _Unused | null = null
 void _unused
+
+/** Monday of the week `d` falls in, at local midnight. */
+function mondayOf(d: Date): Date {
+    const m = new Date(d)
+    m.setHours(0, 0, 0, 0)
+    m.setDate(m.getDate() - ((m.getDay() + 6) % 7))
+    return m
+}

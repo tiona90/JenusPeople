@@ -24,6 +24,7 @@ import {
     rejectTimesheet,
     reopenTimesheet,
 } from '../../lib/api'
+import { useWeekTarget } from '../../lib/use-week-target'
 import type { Timesheet, TimesheetProjectSummary } from '../../lib/types/timesheet'
 import type { TimesheetEntry } from '../../lib/types/timesheet-entry'
 import { isTimesheetWithManager } from '../../lib/approval-stage'
@@ -86,7 +87,6 @@ function formatWeekHeader(periodStartIso: string): string {
 }
 
 // Default timesheet policy, used until AppSettings loads (and as a fallback).
-const DEFAULT_WEEKLY_TARGET = 40
 const DEFAULT_DEADLINE_DAY = 'fri'
 const DEFAULT_DEADLINE_TIME = '18:00'
 
@@ -398,7 +398,8 @@ export default function AllTimesheetsPage() {
     // Timesheet policy (weekly target + submission deadline) is admin-configurable
     // via AppSettings; fall back to the historical defaults until it loads.
     const { data: appSettings } = useAppSettings()
-    const weeklyTarget = appSettings?.weeklyHoursTarget ?? DEFAULT_WEEKLY_TARGET
+    // Each row's target is the weekly figure less that employee's approved leave that week.
+    const { forSheet } = useWeekTarget()
     const deadlineDay = appSettings?.timesheetSubmissionDeadlineDay ?? DEFAULT_DEADLINE_DAY
     const deadlineTime = appSettings?.timesheetSubmissionDeadlineTime ?? DEFAULT_DEADLINE_TIME
 
@@ -1083,7 +1084,7 @@ export default function AllTimesheetsPage() {
                                     }}
                                     onReject={() => openRejectDialog(ts)}
                                     actionPending={actionTarget === ts.id && (approveMutation.isPending || rejectMutation.isPending)}
-                                    weeklyTarget={weeklyTarget}
+                                    weeklyTarget={forSheet(ts).hours}
                                     deadlineDay={deadlineDay}
                                     deadlineTime={deadlineTime}
                                     own={isOwn(ts)}

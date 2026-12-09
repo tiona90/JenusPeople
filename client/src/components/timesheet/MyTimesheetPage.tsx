@@ -10,13 +10,13 @@ import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { describeMismatch } from '../../lib/daily-hours'
 import { useStore } from '../../lib/mobx'
 import { thisWeekActionLabel } from '../../lib/timesheet-week'
+import { useWeekTarget, type WeekTarget } from '../../lib/use-week-target'
 import type { Timesheet, TimesheetStatus, TimesheetStatusHistory, UserInfo } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { isCancelledApproval, latestCommentByTimesheet } from '../../lib/timesheet-review-note'
 import MismatchChip from './MismatchChip'
 
 
-const WEEKLY_TARGET = 40
 const MONTHLY_TARGET = 160
 
 const PROJECT_PALETTE = ['primary.main', 'success.main', 'warning.main', '#8B5CF6', 'error.main', '#06B6D4', '#EC4899', '#84CC16']
@@ -75,7 +75,10 @@ function projectColor(projectId: number) {
 
 /* ─── Page ──────────────────────────────────────────────────────────────── */
 
-export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
+export default function MyTimesheetPage({ user }: { user: UserInfo }) {
+    // Each week's target is the configured weekly hours less that week's approved leave.
+    const { weekly, forUser } = useWeekTarget()
+    const targetFor = (t: Timesheet) => forUser(user.id, t.periodStart)
     const queryClient = useQueryClient()
     const { uiStore } = useStore()
 
@@ -235,11 +238,11 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                 gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
                 gap: '12px', mb: '14px',
             }}>
-                <ThisWeekStat current={currentTimesheet} />
+                <ThisWeekStat current={currentTimesheet} targetHours={currentTimesheet ? targetFor(currentTimesheet).hours : weekly} />
                 <MiniStat label="⏳ Pending" value={String(pendingCount)} valueColor="#F59E0B"
                           sub={`timesheet${pendingCount === 1 ? '' : 's'} awaiting approval`} />
                 <MiniStat label="📊 Year to date" value={totalYTD.toFixed(0)} valueColor={'primary.main'}
-                          sub={`hours · ${(totalYTD / WEEKLY_TARGET).toFixed(0)} weeks logged`} />
+                          sub={`hours · ${(totalYTD / weekly).toFixed(0)} weeks logged`} />
                 <MiniStat label="🔥 On-time streak" value={String(onTimeStreak)} valueColor="#22C47A"
                           sub="weeks submitted on time" />
             </Box>
@@ -253,6 +256,7 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                 {currentTimesheet
                     ? <CurrentWeekCard
                         timesheet={currentTimesheet}
+                        targetHours={targetFor(currentTimesheet).hours}
                         dayHours={currentTimesheet.dailyHours ?? null}
                         today={today}
                         onContinue={() => openWeek(currentTimesheet.periodStart)}
@@ -331,7 +335,7 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                         <>
                             <SectionHeader title="⚠️ Action needed" tone="danger" />
                             {groupedList.rejected.map((t) => (
-                                <TimesheetCard key={t.id} t={t} comment={latestComment.get(t.id)}
+                                <TimesheetCard key={t.id} t={t} target={targetFor(t)} comment={latestComment.get(t.id)}
                                                onEdit={() => openWeek(t.periodStart)} />
                             ))}
                         </>
@@ -340,7 +344,7 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                         <>
                             <SectionHeader title="⏳ Awaiting approval" />
                             {groupedList.pending.map((t) => (
-                                <TimesheetCard key={t.id} t={t} comment={latestComment.get(t.id)}
+                                <TimesheetCard key={t.id} t={t} target={targetFor(t)} comment={latestComment.get(t.id)}
                                                onView={() => openWeek(t.periodStart)} />
                             ))}
                         </>
@@ -349,7 +353,7 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                         <>
                             <SectionHeader title="✎ Drafts" />
                             {groupedList.drafts.map((t) => (
-                                <TimesheetCard key={t.id} t={t} comment={latestComment.get(t.id)}
+                                <TimesheetCard key={t.id} t={t} target={targetFor(t)} comment={latestComment.get(t.id)}
                                                onEdit={() => openWeek(t.periodStart)}
                                                onDelete={() => void handleDeleteDraft(t)} />
                             ))}
@@ -359,7 +363,7 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                         <>
                             <SectionHeader title="Approved timesheets" />
                             {groupedList.approved.map((t) => (
-                                <TimesheetCard key={t.id} t={t} comment={latestComment.get(t.id)}
+                                <TimesheetCard key={t.id} t={t} target={targetFor(t)} comment={latestComment.get(t.id)}
                                                onView={() => openWeek(t.periodStart)} />
                             ))}
                         </>
@@ -376,7 +380,7 @@ export default function MyTimesheetPage({ user: _user }: { user: UserInfo }) {
                             No timesheets in this category.
                         </Box>
                     ) : listForTab.map((t) => (
-                        <TimesheetCard key={t.id} t={t} comment={latestComment.get(t.id)}
+                        <TimesheetCard key={t.id} t={t} target={targetFor(t)} comment={latestComment.get(t.id)}
                                        onEdit={t.status === 'Draft' || t.status === 'Rejected' ? () => openWeek(t.periodStart) : undefined}
                                        onView={t.status === 'Approved' || t.status === 'Submitted' || t.status === 'Resubmitted' ? () => openWeek(t.periodStart) : undefined}
                                        onDelete={t.status === 'Draft' && t.id !== currentTimesheet?.id ? () => void handleDeleteDraft(t) : undefined} />
@@ -403,12 +407,12 @@ function MiniStat({ label, value, sub, valueColor }: {
     )
 }
 
-function ThisWeekStat({ current }: { current: Timesheet | null }) {
+function ThisWeekStat({ current, targetHours }: { current: Timesheet | null; targetHours: number }) {
     if (!current) {
         return <MiniStat label="📝 This week" value="—" sub="No timesheet started" />
     }
     const hours = Number(current.totalHours)
-    const isUnder = hours < WEEKLY_TARGET
+    const isUnder = hours < targetHours
     return (
         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px' }}>
             <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -416,24 +420,25 @@ function ThisWeekStat({ current }: { current: Timesheet | null }) {
             </Box>
             <Box sx={{ fontSize: 22, fontWeight: 700, color: isUnder ? 'warning.main' : 'success.main', lineHeight: 1 }}>
                 {hours.toFixed(1)}
-                <Box component="span" sx={{ fontSize: 14, color: 'text.disabled', fontWeight: 500 }}>{` / ${WEEKLY_TARGET}h`}</Box>
+                <Box component="span" sx={{ fontSize: 14, color: 'text.disabled', fontWeight: 500 }}>{` / ${targetHours}h`}</Box>
             </Box>
             <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>
-                {isUnder ? `${(WEEKLY_TARGET - hours).toFixed(1)}h to go` : 'Week complete'}
+                {isUnder ? `${(targetHours - hours).toFixed(1)}h to go` : 'Week complete'}
             </Box>
         </Box>
     )
 }
 
-function CurrentWeekCard({ timesheet, dayHours, today, onContinue }: {
+function CurrentWeekCard({ timesheet, targetHours, dayHours, today, onContinue }: {
     timesheet: Timesheet
+    targetHours: number
     dayHours: number[] | null
     today: Date
     onContinue: () => void
 }) {
     const hours = Number(timesheet.totalHours)
-    const pct = Math.min(100, (hours / WEEKLY_TARGET) * 100)
-    const remaining = Math.max(0, WEEKLY_TARGET - hours)
+    const pct = targetHours > 0 ? Math.min(100, (hours / targetHours) * 100) : 100
+    const remaining = Math.max(0, targetHours - hours)
     const weekNum = isoWeek(new Date(timesheet.periodStart))
     const periodStartDate = new Date(timesheet.periodStart); periodStartDate.setHours(0, 0, 0, 0)
     const todayIdx = Math.max(0, Math.min(4, Math.round((today.getTime() - periodStartDate.getTime()) / 86_400_000)))
@@ -462,7 +467,7 @@ function CurrentWeekCard({ timesheet, dayHours, today, onContinue }: {
             <Box sx={{ bgcolor: 'rgba(255,255,255,0.08)', borderRadius: '10px', p: '14px 16px', position: 'relative', zIndex: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '8px', mb: '10px' }}>
                     <Box sx={{ fontSize: 32, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{hours.toFixed(1)}</Box>
-                    <Box sx={{ fontSize: 14, opacity: 0.7 }}>{`/ ${WEEKLY_TARGET}h logged`}</Box>
+                    <Box sx={{ fontSize: 14, opacity: 0.7 }}>{`/ ${targetHours}h logged`}</Box>
                     <Box sx={{
                         ml: 'auto', fontSize: 12, px: '10px', py: '3px', borderRadius: '12px',
                         bgcolor: remaining > 0 ? 'rgba(245,158,11,0.2)' : 'rgba(34,196,122,0.2)',
@@ -724,8 +729,9 @@ function SectionHeader({ title, tone }: { title: string; tone?: 'danger' }) {
     )
 }
 
-function TimesheetCard({ t, comment, onEdit, onView, onDelete }: {
+function TimesheetCard({ t, target, comment, onEdit, onView, onDelete }: {
     t: Timesheet
+    target: WeekTarget
     comment?: TimesheetStatusHistory
     onEdit?: () => void
     onView?: () => void
@@ -733,7 +739,7 @@ function TimesheetCard({ t, comment, onEdit, onView, onDelete }: {
 }) {
     const status = t.status
     const hours = Number(t.totalHours)
-    const isUnder = hours < WEEKLY_TARGET * 0.9
+    const isUnder = hours < target.hours * 0.9
     const weekNum = isoWeek(new Date(t.periodStart))
     const daily = t.dailyHours ?? [0, 0, 0, 0, 0]
     const filledDays = daily.filter((h) => h > 0).length
@@ -771,8 +777,8 @@ function TimesheetCard({ t, comment, onEdit, onView, onDelete }: {
                     </Box>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: '18px', mb: '10px', flexWrap: 'wrap' }}>
                         <SummaryItem label="Total" value={`${hours.toFixed(1)}h`} tone={isUnder ? 'amber' : undefined} />
-                        <SummaryItem label="Target" value={`${WEEKLY_TARGET}h`} muted />
-                        <SummaryItem label="Days" value={`${filledDays} / 5`} muted />
+                        <SummaryItem label="Target" value={`${target.hours}h`} muted />
+                        <SummaryItem label="Days" value={`${filledDays} / ${target.days}`} muted />
                     </Box>
 
                     <Box sx={{ display: 'flex', gap: '4px', mb: '8px' }}>

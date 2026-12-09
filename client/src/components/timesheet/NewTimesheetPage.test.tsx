@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectActivityType, ProjectComponent, ProjectType, TimesheetTaskOption, UserInfo } from '../../lib/types'
+import type { AnnualLeave } from '../../lib/types'
 import type { Timesheet } from '../../lib/types/timesheet'
 import type { TimesheetEntry } from '../../lib/types/timesheet-entry'
 import NewTimesheetPage from './NewTimesheetPage'
@@ -78,6 +79,7 @@ interface Setup {
     activities?: ProjectActivityType[]
     taskOptions?: TimesheetTaskOption[]
     sheet?: Timesheet
+    leaves?: AnnualLeave[]
 }
 
 async function renderPage(s: Setup = {}) {
@@ -87,6 +89,8 @@ async function renderPage(s: Setup = {}) {
     api.getProjectComponents.mockResolvedValue(s.components ?? [DM, JDOCS])
     api.getProjectActivityTypes.mockResolvedValue(s.activities ?? [DEV, REVIEW])
     api.getTimesheetTaskOptions.mockResolvedValue(s.taskOptions ?? [])
+    api.getAnnualLeaves.mockResolvedValue(s.leaves ?? [])
+    api.getLeaveTypes.mockResolvedValue([{ id: 1, name: 'Annual Leave' }] as never)
     api.getMyTimesheets.mockResolvedValue(s.sheet ? [s.sheet] : [])
     if (s.sheet) api.getTimesheet.mockResolvedValue(s.sheet)
     api.createTimesheet.mockResolvedValue({ id: 'ts-new' } as Timesheet)
@@ -100,7 +104,7 @@ async function renderPage(s: Setup = {}) {
     )
     // Today's card opens by itself; its one row is the row under test. The columns
     // follow the catalogues, so wait for every query to land before asserting.
-    await screen.findByRole('combobox', { name: 'Project' })
+    if (!s.leaves?.length) await screen.findByRole('combobox', { name: 'Project' })
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
 }
 
@@ -364,5 +368,38 @@ describe('NewTimesheetPage — a task a Manager or HR closed', () => {
         expect(combo('Approved project')).toHaveTextContent('Old report (closed)')
         fireEvent.mouseDown(combo('Approved project'))
         expect(await screen.findByRole('option', { name: /Old report/ })).toHaveAttribute('aria-disabled', 'true')
+    })
+})
+
+describe('NewTimesheetPage — a day of approved leave', () => {
+    const leaveToday = (over: Partial<AnnualLeave> = {}) => ({
+        id: 'l1', employeeId: 'u1', leaveTypeId: 1, status: 'Approved', duration: 'Full',
+        startDate: `${thisWeek().today}T00:00:00`, endDate: `${thisWeek().today}T00:00:00`,
+        ...over,
+    } as AnnualLeave)
+
+    it('locks a full day and says it is on leave', async () => {
+        await renderPage({ leaves: [leaveToday()] })
+        expect(await screen.findByText('Locked · On leave · Annual Leave')).toBeInTheDocument()
+        expect(screen.queryByRole('combobox', { name: 'Project' })).not.toBeInTheDocument()
+        // The footer takes the day out of the target — only meaningful on a weekday.
+        const dow = new Date().getDay()
+        if (dow >= 1 && dow <= 5) {
+            expect(screen.getByText('0 / 4')).toBeInTheDocument()
+            // Remaining and Target, nothing logged yet.
+            expect(screen.getAllByText('32.0 hrs')).toHaveLength(2)
+        }
+    })
+
+    it('leaves a half day open, saying which half is leave', async () => {
+        await renderPage({ leaves: [leaveToday({ duration: 'HalfDayMorning' })] })
+        expect(await screen.findByRole('combobox', { name: 'Project' })).toBeInTheDocument()
+        expect(screen.getByText('Half day (AM) · Annual Leave')).toBeInTheDocument()
+    })
+
+    it('locks nothing for a request not yet approved', async () => {
+        await renderPage({ leaves: [leaveToday({ status: 'Pending' })] })
+        expect(await screen.findByRole('combobox', { name: 'Project' })).toBeInTheDocument()
+        expect(screen.queryByText(/On leave/)).not.toBeInTheDocument()
     })
 })

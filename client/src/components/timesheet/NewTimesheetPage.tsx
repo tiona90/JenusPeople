@@ -28,6 +28,8 @@ import {
     createTimesheet,
     createTimesheetEntry,
     deleteTimesheetEntry,
+    getAnnualLeaves,
+    getLeaveTypes,
     getMyTimesheets,
     getProjects,
     getProjectActivityTypes,
@@ -52,6 +54,8 @@ import type { Project, TimesheetTaskOption, UserInfo } from '../../lib/types'
 import type { Timesheet, TimesheetStatus } from '../../lib/types/timesheet'
 import type { TimesheetEntry } from '../../lib/types/timesheet-entry'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
+import { describeLeaveDay, leaveDaysFor, weekTarget, type LeaveDay } from '../../lib/timesheet-leave-days'
+import { useWeekTarget } from '../../lib/use-week-target'
 import { validateTimesheetTask, type TimesheetTaskFieldErrors } from '../../lib/validation/timesheet'
 
 const BLUE = 'primary.main'
@@ -246,7 +250,7 @@ function buildBucketsFromEntries(
     return out
 }
 
-export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
+export default function NewTimesheetPage({ user }: { user: UserInfo }) {
     const queryClient = useQueryClient()
     const { uiStore } = useStore()
 
@@ -325,6 +329,16 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
     const [pendingMode, setPendingMode] = useState<'draft' | 'submit' | null>(null)
     const [snack, setSnack] = useState<string>('')
 
+    // Approved leave locks the days it covers in full; a half day only says so.
+    const { data: leaves = [] } = useQuery({ queryKey: ['annualLeaves'], queryFn: getAnnualLeaves })
+    const { data: leaveTypes = [] } = useQuery({ queryKey: ['leaveTypes'], queryFn: getLeaveTypes })
+    const leaveDays = useMemo(
+        () => leaveDaysFor(leaves ?? [], leaveTypes ?? [], user.id, dayDates.map(isoDate)),
+        [leaves, leaveTypes, user.id, dayDates],
+    )
+    const isLeaveLocked = (key: string) => leaveDays.get(key)?.halfDay === null
+    const { weekly: weeklyHours } = useWeekTarget()
+
     const { data: projects = [] } = useQuery({ queryKey: ['projects'], queryFn: getProjects })
     const activeProjects = projects.filter((p) => p.isActive)
     const { data: activityTypes = [] } = useQuery({ queryKey: ['projectActivityTypes'], queryFn: getProjectActivityTypes })
@@ -390,6 +404,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
     }, 0)
 
     const daysLogged = dayDates.slice(0, 5).filter((d) => {
+        if (isLeaveLocked(isoDate(d))) return false
         const bucket = buckets[isoDate(d)]
         if (!bucket) return false
         return bucket.tasks.some((t) => {
@@ -398,8 +413,10 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
         })
     }).length
 
-    const remaining = Math.max(0, 40 - weekTotal)
-    const progressPct = Math.min(100, (weekTotal / 40) * 100)
+    // The configured weekly target spread over Mon–Fri, less approved leave (a half day counts half).
+    const target = weekTarget(dayDates.map(isoDate), leaveDays, weeklyHours / 5)
+    const remaining = Math.max(0, target.hours - weekTotal)
+    const progressPct = target.hours > 0 ? Math.min(100, (weekTotal / target.hours) * 100) : 100
 
     const toggleDay = (key: string) =>
         setBuckets((b) => ({ ...b, [key]: { ...b[key], open: !b[key].open } }))
@@ -439,7 +456,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
     const copyTargets = (key: string) =>
         dayDates.slice(0, 5)
             .map(isoDate)
-            .filter((target) => target > key && target <= todayIso && isDayUntouched(target))
+            .filter((target) => target > key && target <= todayIso && !isLeaveLocked(target) && isDayUntouched(target))
 
     const copyToRestOfWeek = (key: string) => {
         setIsDirty(true)
@@ -777,7 +794,7 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                             <Box component="strong" sx={{ color: 'text.primary', fontWeight: 700, fontSize: 14 }}>
                                 {weekTotal.toFixed(1)}
                             </Box>
-                            {' '}/ 40 hrs
+                            {' '}/ {formatHours(target.hours)} hrs
                         </Typography>
                         <Box sx={{ width: 100, height: 6, bgcolor: 'divider', borderRadius: 3, overflow: 'hidden' }}>
                             <Box sx={{
@@ -814,6 +831,9 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                         const isWeekend = i >= 5
                         const isToday = key === todayIso
                         const isFuture = key > todayIso
+                        const leaveDay = leaveDays.get(key)
+                        const onLeave = isLeaveLocked(key)
+                        const locked = isFuture || onLeave
                         const dayTotal = bucket.tasks.reduce((s, t) => {
                             const h = parseFloat(t.hours)
                             return s + (isNaN(h) ? 0 : h)
@@ -836,7 +856,8 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                                 isToday={isToday}
                                 isWeekend={isWeekend}
                                 isFuture={isFuture}
-                                isOpen={bucket.open && !isFuture}
+                                leaveDay={leaveDay}
+                                isOpen={bucket.open && !locked}
                                 tasks={bucket.tasks}
                                 taskErrors={taskErrors}
                                 dayTotal={dayTotal}
@@ -846,16 +867,16 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
                                 shown={shown}
                                 retainFrom={retainFrom}
                                 taskOptions={taskOptions}
-                                onToggle={() => { if (!isFuture) toggleDay(key) }}
+                                onToggle={() => { if (!locked) toggleDay(key) }}
                                 onAddTask={() => addTask(key)}
                                 onCopyToWeek={() => copyToRestOfWeek(key)}
-                                copyTargetCount={isWeekend || isFuture ? 0 : copyTargets(key).length}
+                                copyTargetCount={isWeekend || locked ? 0 : copyTargets(key).length}
                                 canCopy={bucket.tasks.some((t) => !!t.projectId)}
                                 onRemoveTask={(taskId) => removeTask(key, taskId)}
                                 onUpdateTask={(taskId, field, value) => updateTask(key, taskId, field, value)}
                                 onUpdateTaskActivities={(taskId, ids) => updateTaskActivities(key, taskId, ids)}
-                                disabled={isBusy || !isEditable || isFuture}
-                                readOnly={!isEditable || isFuture}
+                                disabled={isBusy || !isEditable || locked}
+                                readOnly={!isEditable || locked}
                                 banner={showBanner ? (
                                     <AutoFillBanner
                                         text={`Hours from your check-in at ${formatTime12(attendanceToday!.checkInAt!)} — ${bannerSuffix}.`}
@@ -888,13 +909,13 @@ export default function NewTimesheetPage({ user: _user }: { user: UserInfo }) {
             }}>
                 <Stack direction="row" spacing={3.25} flexWrap="wrap">
                     <FooterStat label="Total this week" value={`${weekTotal.toFixed(1)} hrs`} />
-                    <FooterStat label="Days logged" value={`${daysLogged} / 5`} valueColor={'text.secondary'} />
+                    <FooterStat label="Days logged" value={`${daysLogged} / ${target.days}`} valueColor={'text.secondary'} />
                     <FooterStat
                         label="Remaining"
                         value={`${remaining.toFixed(1)} hrs`}
                         valueColor={remaining > 0 ? AMBER : 'text.primary'}
                     />
-                    <FooterStat label="Target" value="40 hrs" valueColor={'text.secondary'} />
+                    <FooterStat label="Target" value={`${formatHours(target.hours)} hrs`} valueColor={'text.secondary'} />
                 </Stack>
                 {isEditable && (
                     <Stack direction="row" spacing={1}>
@@ -1073,6 +1094,8 @@ type DayCardProps = {
     isToday: boolean
     isWeekend: boolean
     isFuture: boolean
+    /** Approved leave on this day; a full day locks the card like a future date. */
+    leaveDay?: LeaveDay
     isOpen: boolean
     tasks: Task[]
     taskErrors: Record<string, TimesheetTaskFieldErrors>
@@ -1143,7 +1166,7 @@ function AutoFillBanner({ text, onAutoFill }: { text: string; onAutoFill: () => 
 }
 
 function DayCard({
-    dow, dom, dayName, isToday, isWeekend, isFuture, isOpen,
+    dow, dom, dayName, isToday, isWeekend, isFuture, leaveDay, isOpen,
     tasks, taskErrors, dayTotal, taskCount,
     activeProjects,
     catalogues,
@@ -1156,11 +1179,18 @@ function DayCard({
     const grid = taskGrid(shown)
     const headers = taskHeaders(shown)
     const hasEntries = dayTotal > 0
-    const isEmptyWeekday = !isWeekend && !isFuture && dayTotal === 0
+    const onLeave = leaveDay?.halfDay === null
+    // Locked: nothing to log, so not worth expanding — a future date or a full day of leave.
+    const locked = isFuture || onLeave
+    const isEmptyWeekday = !isWeekend && !locked && dayTotal === 0
 
     const leftAccent = hasEntries ? GREEN : isEmptyWeekday ? AMBER : null
-    const metaText = isFuture
+    const metaText = onLeave
+        ? `Locked · ${describeLeaveDay(leaveDay!)}`
+        : isFuture
         ? 'Locked · future date'
+        : leaveDay && taskCount === 0
+            ? describeLeaveDay(leaveDay)
         : isWeekend
             ? 'Weekend · optional'
             : taskCount === 0 ? 'Nothing logged yet'
@@ -1171,7 +1201,7 @@ function DayCard({
         <Box
             data-today={isToday || undefined}
             sx={{
-                bgcolor: isFuture || isWeekend ? 'action.hover' : 'background.paper',
+                bgcolor: locked || isWeekend ? 'action.hover' : 'background.paper',
                 border: '1px solid',
                 borderColor: isToday ? 'primary.main' : 'divider',
                 borderLeftWidth: leftAccent ? 3 : 1,
@@ -1181,20 +1211,20 @@ function DayCard({
                 transition: 'border-color 0.15s',
             }}>
             <Box
-                onClick={isFuture ? undefined : onToggle}
+                onClick={locked ? undefined : onToggle}
                 sx={{
                     p: '12px 16px',
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    cursor: isFuture ? 'not-allowed' : 'pointer',
+                    cursor: locked ? 'not-allowed' : 'pointer',
                     userSelect: 'none',
-                    '&:hover': isFuture ? {} : { bgcolor: 'action.hover' },
+                    '&:hover': locked ? {} : { bgcolor: 'action.hover' },
                 }}
             >
                 <Stack direction="row" alignItems="center" spacing={1.75}>
                     <Box sx={{
                         width: 44, height: 44, borderRadius: '8px',
                         bgcolor: isToday ? 'primary.main' : 'action.hover',
-                        opacity: (isWeekend || isFuture) && !isToday ? 0.7 : 1,
+                        opacity: (isWeekend || locked) && !isToday ? 0.7 : 1,
                         display: 'flex', flexDirection: 'column',
                         alignItems: 'center', justifyContent: 'center',
                         flexShrink: 0,
@@ -1219,7 +1249,7 @@ function DayCard({
                         <Stack direction="row" alignItems="center" spacing={0.75}>
                             <Typography sx={{
                                 fontSize: 13, fontWeight: 600,
-                                color: (isWeekend || isFuture) ? 'text.disabled' : 'text.primary',
+                                color: (isWeekend || locked) ? 'text.disabled' : 'text.primary',
                             }}>
                                 {dayName}
                             </Typography>
@@ -1247,7 +1277,7 @@ function DayCard({
                     }}>
                         {formatHours(dayTotal)} hrs
                     </Typography>
-                    {isFuture ? (
+                    {locked ? (
                         <LockRoundedIcon sx={{ fontSize: 16, color: 'text.disabled' }} />
                     ) : (
                         <ExpandMoreRoundedIcon sx={{
