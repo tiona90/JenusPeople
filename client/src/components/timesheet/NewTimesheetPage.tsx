@@ -56,7 +56,7 @@ import type { TimesheetEntry } from '../../lib/types/timesheet-entry'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { describeLeaveDay, leaveDaysFor, weekTarget, type LeaveDay } from '../../lib/timesheet-leave-days'
 import { useWeekTarget } from '../../lib/use-week-target'
-import { validateTimesheetTask, type TimesheetTaskFieldErrors } from '../../lib/validation/timesheet'
+import { NOTES_MAX_LENGTH, validateTimesheetTask, type TimesheetTaskFieldErrors } from '../../lib/validation/timesheet'
 
 const BLUE = 'primary.main'
 const GREEN = 'success.main'
@@ -1577,9 +1577,14 @@ function DayCard({
                                     placeholder="What did you work on? (required)"
                                     disabled={disabled}
                                     error={!!err?.notes}
-                                    inputProps={{ 'aria-label': 'Description / notes' }}
+                                    inputProps={{ 'aria-label': 'Description / notes', maxLength: NOTES_MAX_LENGTH }}
                                     sx={{ ...TASK_TEXTFIELD_SX, mt: 1.25 }}
                                 />
+                                {t.notes.length >= NOTES_MAX_LENGTH - 50 && (
+                                    <Typography sx={{ fontSize: 11.5, color: t.notes.length >= NOTES_MAX_LENGTH ? 'error.main' : 'text.secondary', mt: '4px', textAlign: 'right' }}>
+                                        {t.notes.length}/{NOTES_MAX_LENGTH}
+                                    </Typography>
+                                )}
                                 {err && (err.projectId || err.hours || err.notes) && (
                                     <Typography sx={{ fontSize: 11.5, color: 'error.main', mt: '8px' }}>
                                         {[err.projectId, err.hours, err.notes].filter(Boolean).join(' · ')}

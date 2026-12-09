@@ -15,6 +15,11 @@ public static class TimesheetEntryValidator
 
     public const string TwoDecimalsMessage = "Hours can have at most two decimal places.";
 
+    /// <summary>The column holds 300 (TimesheetEntry.Notes). SQL Server refuses a longer value on save, which surfaced as a 500.</summary>
+    public const int NotesMaxLength = 300;
+
+    public const string NotesTooLongMessage = "Description / notes can be at most 300 characters.";
+
     /// <summary>Any hours with no more than two decimals (0.15, 0.3, 0.75) — what the column stores.</summary>
     public static bool HasAtMostTwoDecimals(decimal hours) => decimal.Round(hours, 2) == hours;
 
@@ -65,6 +70,9 @@ public static class TimesheetEntryValidator
     {
         if (string.IsNullOrWhiteSpace(candidate.Notes))
             return ValidationResult.Fail("Description / notes is required.");
+
+        if (candidate.Notes.Length > NotesMaxLength)
+            return ValidationResult.Fail(NotesTooLongMessage);
 
         if (candidate.HoursWorked <= 0)
             return ValidationResult.Fail("Hours worked must be greater than zero.");

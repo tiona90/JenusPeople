@@ -2,6 +2,10 @@ import { z } from 'zod'
 
 export const HOURS_MESSAGE = 'Hours must be more than 0 and at most 24, with up to two decimals.'
 
+/** TimesheetEntry.Notes is nvarchar(300); mirrors TimesheetEntryValidator.NotesMaxLength. */
+export const NOTES_MAX_LENGTH = 300
+export const NOTES_TOO_LONG_MESSAGE = `Description / notes can be at most ${NOTES_MAX_LENGTH} characters.`
+
 /**
  * Hours an entry may log: above 0, at most 24, and no more than two decimals
  * (0.15, 0.3, 0.75) — mirrors TimesheetEntryValidator, whose column is decimal(4,2).
@@ -39,6 +43,9 @@ export const timesheetTaskSchema = z
         }
         if (hasProject && !t.notes.trim()) {
             ctx.addIssue({ code: 'custom', path: ['notes'], message: 'Description / notes is required.' })
+        }
+        if (t.notes.trim().length > NOTES_MAX_LENGTH) {
+            ctx.addIssue({ code: 'custom', path: ['notes'], message: NOTES_TOO_LONG_MESSAGE })
         }
     })
 
