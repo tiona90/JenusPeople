@@ -1045,7 +1045,7 @@ function HrDashboard({ user }: { user: UserInfo }) {
                     label="Away today"
                     big={`${awayToday}`}
                     bigColor="success.main"
-                    sub={tracked > 0 ? `of ${tracked} employees · ${startingThisWeek} more start this week` : `${startingThisWeek} more start this week`}
+                    sub={tracked > 0 ? `of ${tracked} employees · ${startingThisWeek} more start in the next 7 days` : `${startingThisWeek} more start in the next 7 days`}
                     barColor="success.main"
                     barPct={tracked > 0 ? (awayToday / tracked) * 100 : 0}
                 />
