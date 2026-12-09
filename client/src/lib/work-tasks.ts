@@ -1,4 +1,5 @@
 import type { WorkTaskSettings } from './api/work-task-settings'
+import { csvText } from './csv'
 import { DEFAULT_TASK_SETTINGS, isShown, needsAttachmentBeforeDone } from './task-settings'
 import type { LogTaskTimeResult, WorkTask, WorkTaskPriority, WorkTaskStatus } from './types'
 
@@ -211,17 +212,6 @@ export function describeTaskProgress(targetHours: number | null, loggedHours: nu
     const left = targetHours - logged
     if (left < 0) return { text: `${formatHours(-left)}h over`, over: true }
     return { text: `${formatHours(logged)}h logged · ${formatHours(left)}h left`, over: false }
-}
-
-/**
- * A text cell for a CSV. Quoted when it holds a comma, quote or line break, and
- * prefixed with an apostrophe when it opens with a character a spreadsheet would
- * read as a formula — a task titled "=HYPERLINK(...)" must arrive as text.
- */
-function csvText(value: string | null | undefined): string {
-    let text = value ?? ''
-    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
-    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 /**

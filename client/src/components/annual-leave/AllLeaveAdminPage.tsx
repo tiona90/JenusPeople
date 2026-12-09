@@ -19,6 +19,8 @@ import { getApiErrorMessage } from '../../lib/api/error-utils'
 import {
     allowanceForLeaveType, allowanceForRequest, annualLeaveAllowance, describeAllowance, employeeAnnualEntitlement,
 } from '../../lib/leave-allowance'
+import { downloadCsv } from '../../lib/csv'
+import { leavesToCsv } from '../../lib/leave-csv'
 import { softBg, type SemanticPalette, type SxColor } from '../../lib/theme-tokens'
 import { exactDateTime, leaveTiming, relativeDayLabel } from '../../lib/review-queue'
 import StatusFilter from '../ui/StatusFilter'
@@ -43,7 +45,18 @@ type TypeKey = 'annual' | 'sick' | 'personal' | 'bereavement' | 'unpaid' | 'mate
 
 type StatusTab = 'all' | 'pending' | 'urgent' | 'conflict' | 'approved' | 'rejected'
 
-type DateRange = 'this-month' | 'next-30' | 'next-90' | 'past-month' | 'all-time'
+/** `year:2026` is one leave year, starting in the configured leave-year month. */
+type DateRange = 'this-month' | 'next-30' | 'next-90' | 'past-month' | 'all-time' | `year:${number}`
+
+/** The leave year a date falls in, named by the calendar year it starts in. */
+function leaveYearOf(d: Date, startMonth: number) {
+    return d.getMonth() + 1 >= startMonth ? d.getFullYear() : d.getFullYear() - 1
+}
+
+/** "2026", or "2026/27" when the leave year does not start in January. */
+function leaveYearLabel(year: number, startMonth: number) {
+    return startMonth === 1 ? String(year) : `${year}/${String((year + 1) % 100).padStart(2, '0')}`
+}
 
 const STATUS_TABS: { value: StatusTab; label: string }[] = [
     { value: 'all', label: 'All' },
@@ -157,6 +170,7 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
     // The leave-year start month decides which leave year a first-year joiner's
     // start date falls in, for a type that pro-rates its allowance.
     const { data: settings } = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings })
+    const leaveYearStart = settings?.leaveYearStartMonth ?? 1
     const { data: departmentList = [] } = useQuery({ queryKey: ['departments'], queryFn: getDepartments })
     const { data: histories = [] } = useQuery({ queryKey: ['leaveStatusHistories'], queryFn: getLeaveStatusHistories })
     const { data: holidays = [] } = useQuery({
@@ -243,8 +257,24 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
             const from = new Date(today); from.setDate(from.getDate() - 30)
             return { from, to: today }
         }
+        if (dateRange.startsWith('year:')) {
+            const year = Number(dateRange.slice(5))
+            return { from: new Date(year, leaveYearStart - 1, 1), to: new Date(year + 1, leaveYearStart - 1, 0) }
+        }
         return null
-    }, [dateRange, today])
+    }, [dateRange, today, leaveYearStart])
+
+    /* One option per leave year any visible request touches, newest first, with the
+       current year always offered. A request across the boundary lists both years. */
+    const yearOptions = useMemo(() => {
+        const years = new Set<number>([leaveYearOf(today, leaveYearStart)])
+        for (const l of visibleLeaves) {
+            const first = leaveYearOf(startOfDay(l.startDate), leaveYearStart)
+            const last = leaveYearOf(startOfDay(l.endDate), leaveYearStart)
+            for (let y = first; y <= last; y++) years.add(y)
+        }
+        return Array.from(years).sort((a, b) => b - a)
+    }, [visibleLeaves, today, leaveYearStart])
 
     /* Everything the page reports on: leaves narrowed by type, date range and search,
        but not yet by department or status tab. The department rollup counts against
@@ -676,6 +706,7 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                     { value: 'next-90', label: 'Next 90 days' },
                     { value: 'past-month', label: 'Past month' },
                     { value: 'all-time', label: 'All time' },
+                    ...yearOptions.map((y) => ({ value: `year:${y}`, label: leaveYearLabel(y, leaveYearStart) })),
                 ]} />
                 {filtersActive && (
                     <Box
@@ -691,6 +722,25 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                         Clear filters
                     </Box>
                 )}
+                {/* The rows below, in their on-screen order, so the file matches the filters. */}
+                <Box
+                    component="button"
+                    type="button"
+                    disabled={filtered.length === 0}
+                    onClick={() => downloadCsv(
+                        leavesToCsv([...pending, ...upcomingApproved, ...pastDecided], leaveTypeById, histories),
+                        `leave-requests-${isoDate(today)}.csv`,
+                    )}
+                    sx={{
+                        ml: 'auto', bgcolor: 'transparent', color: 'primary.main',
+                        border: '1px solid', borderColor: 'primary.main', borderRadius: '6px',
+                        px: '12px', py: '6px', fontSize: 12, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
+                        '&:hover:not(:disabled)': { bgcolor: softBg('primary') },
+                        '&:disabled': { opacity: 0.5, cursor: 'default' },
+                    }}
+                >
+                    ⤓ Export CSV
+                </Box>
             </Box>
 
             {/* Pending section */}

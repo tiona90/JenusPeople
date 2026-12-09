@@ -305,6 +305,40 @@ describe('AllLeaveAdminPage — pending counts agree with the visible rows', () 
    (or whatever the employee's own entitlement says). The row used to quote one pooled
    annual figure — the employee's profile entitlement — against every request, so a
    sick day was measured against the annual budget and counted towards it. */
+describe('AllLeaveAdminPage — filtering by year', () => {
+    it('offers each year a request falls in, and narrows the list to it', async () => {
+        const last = new Date().getFullYear() - 1
+        api.getAnnualLeaves.mockResolvedValue([
+            ...PENDING, ...DECIDED,
+            leave({
+                id: 'old', employeeId: 'emp-2a', employeeName: 'Employee Old', status: 'Approved',
+                startDate: `${last}-03-02T00:00:00`, endDate: `${last}-03-04T00:00:00`,
+            }),
+        ])
+        await renderPage()
+
+        const yearOptions = Array.from(document.querySelectorAll('option'))
+            .map((o) => (o as HTMLOptionElement).value).filter((v) => v.startsWith('year:'))
+        expect(yearOptions).toContain(`year:${last}`)
+        expect(yearOptions).toContain(`year:${last + 1}`)
+
+        setDateRange(`year:${last}`)
+
+        await waitFor(() => expect(renderedPendingRows()).toBe(0))
+        expect(screen.getByText('Employee Old')).toBeInTheDocument()
+        expect(screen.queryByText('Employee 2B')).toBeNull()
+    })
+
+    it('labels a leave year that does not start in January by both calendar years', async () => {
+        api.getAppSettings.mockResolvedValue({ leaveYearStartMonth: 4 } as never)
+        await renderPage()
+
+        const now = new Date()
+        const current = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1
+        await screen.findByRole('option', { name: `${current}/${String((current + 1) % 100).padStart(2, '0')}` })
+    })
+})
+
 describe('AllLeaveAdminPage — a request is measured against its own leave type', () => {
     /** "N left after" for the only rendered row. */
     function balanceLine() {
