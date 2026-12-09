@@ -311,9 +311,9 @@ describe('AllLeaveAdminPage — a request is measured against its own leave type
         return screen.getByText(/left after$/).textContent
     }
 
-    /** "N left after" for every rendered row. */
+    /** "N left after" (pending) or "N left" (decided) for every rendered row. */
     function balanceLines() {
-        return screen.getAllByText(/left after$/).map((el) => el.textContent)
+        return screen.getAllByText(/^left( after)?$/).map((el) => el.textContent)
     }
 
     it('measures a sick request against the sick allowance', async () => {
@@ -355,7 +355,7 @@ describe('AllLeaveAdminPage — a request is measured against its own leave type
         // row alongside it counts those 4 days against the 10-day sick allowance.
         expect(screen.getByText('0/20 used')).toBeInTheDocument()
         expect(screen.getByText('4/10 used')).toBeInTheDocument()
-        expect(balanceLines()).toEqual(expect.arrayContaining(['17 left after', '6 left after']))
+        expect(balanceLines()).toEqual(expect.arrayContaining(['17 left after', '6 left']))
         expect(screen.getByText('Annual Leave allowance')).toBeInTheDocument()
         expect(screen.getByText('Sick Leave allowance')).toBeInTheDocument()
     })
@@ -652,7 +652,7 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
         ])
         await renderPage(HR)
 
-        const cancels = screen.getAllByRole('button', { name: 'Cancel' })
+        const cancels = screen.getAllByRole('button', { name: 'Cancel leave' })
         expect(cancels).toHaveLength(1)
         expect(cancels[0].closest('[class]')!.parentElement!.parentElement!.textContent).toContain('Employee 2B')
     })
@@ -666,7 +666,7 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
         ])
         await renderPage(ADMIN)
 
-        expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Cancel leave' })).not.toBeInTheDocument()
     })
 
     it('cancels with a reason the employee will see', async () => {
@@ -679,7 +679,7 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
         ])
         await renderPage(HR)
 
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel leave' }))
         expect(await screen.findByText('Cancel approved leave')).toBeInTheDocument()
 
         const confirm = screen.getByRole('button', { name: 'Confirm Cancel' })
@@ -688,5 +688,59 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
         fireEvent.click(confirm)
 
         await waitFor(() => expect(api.updateLeaveStatus).toHaveBeenCalledWith('a-future', 'Cancelled', 'Project deadline moved'))
+    })
+})
+
+/* Decided rows used to be one list in filing order, so next month's approved leave
+   sat between two that had ended, and a February request read as this February's. */
+describe('AllLeaveAdminPage — decided rows read in date order, with the year when it differs', () => {
+    const nextYear = new Date().getFullYear() + 1
+
+    it('puts approved leave still to come first, soonest first, then the history', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({ id: 'later', employeeId: 'emp-2b', employeeName: 'Later Leave', status: 'Approved',
+                startDate: monthOffset(3, 10), endDate: monthOffset(3, 11), totalDays: 2, createdAt: monthOffset(-1, 1) }),
+            leave({ id: 'ended', employeeId: 'emp-2b', employeeName: 'Ended Leave', status: 'Approved',
+                startDate: monthOffset(-2, 10), endDate: monthOffset(-2, 11), totalDays: 2, createdAt: monthOffset(-1, 3) }),
+            leave({ id: 'sooner', employeeId: 'emp-2b', employeeName: 'Sooner Leave', status: 'Approved',
+                startDate: monthOffset(1, 10), endDate: monthOffset(1, 11), totalDays: 2, createdAt: monthOffset(-1, 2) }),
+        ])
+        await renderPage(HR)
+
+        expect(screen.getByText('Approved · upcoming')).toBeInTheDocument()
+        expect(screen.getByText('Past & closed')).toBeInTheDocument()
+        const names = screen.getAllByText(/^(Later|Ended|Sooner) Leave$/).map((el) => el.textContent)
+        expect(names).toEqual(['Sooner Leave', 'Later Leave', 'Ended Leave'])
+    })
+
+    it('shows the year on a request in another year', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({ id: 'ny', employeeId: 'emp-2b', employeeName: 'Employee 2B', status: 'Approved',
+                startDate: `${nextYear}-02-17T00:00:00`, endDate: `${nextYear}-02-19T00:00:00`, totalDays: 3 }),
+        ])
+        await renderPage(HR)
+
+        expect(screen.getByText(`17 – 19 Feb ${nextYear}`)).toBeInTheDocument()
+        expect(screen.getByText(`Annual Leave allowance, ${nextYear}`)).toBeInTheDocument()
+    })
+
+    it('does not list the filing twice in the timeline', async () => {
+        const filed = leave({ id: 'tl', employeeId: 'emp-2b', employeeName: 'Employee 2B', status: 'Approved',
+            startDate: monthOffset(1, 10), endDate: monthOffset(1, 10), totalDays: 1 })
+        api.getAnnualLeaves.mockResolvedValue([filed])
+        api.getLeaveStatusHistories.mockResolvedValue([
+            { id: 'h1', annualLeaveId: 'tl', employeeId: 'emp-2b', employeeName: 'Employee 2B', changedByUserId: 'emp-2b',
+              changedByUserName: 'Employee 2B', leaveTypeName: 'Annual Leave', oldStatus: 'Pending', newStatus: 'Pending',
+              comment: 'Request submitted.', changedAt: filed.createdAt },
+            { id: 'h2', annualLeaveId: 'tl', employeeId: 'emp-2b', employeeName: 'Employee 2B', changedByUserId: 'mgr',
+              changedByUserName: 'Manager One', leaveTypeName: 'Annual Leave', oldStatus: 'Pending', newStatus: 'Approved',
+              comment: null, changedAt: filed.createdAt },
+        ])
+        await renderPage(HR)
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
+        expect(screen.getAllByText(/^Submitted by /)).toHaveLength(1)
+        expect(screen.getByText('Submitted by Employee 2B')).toBeInTheDocument()
+        expect(screen.queryByText(/Request submitted/)).not.toBeInTheDocument()
     })
 })

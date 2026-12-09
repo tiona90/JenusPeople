@@ -94,6 +94,30 @@ function fmtDateTime(iso: string) {
         ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
+/** A stored leave date as local midnight — leave dates are calendar days, not instants. */
+function startOfDay(iso: string) {
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+    return new Date(y!, m! - 1, d!)
+}
+
+/**
+ * "8 Dec", "13 – 14 Jan 2027", "30 Dec 2026 – 2 Jan 2027": the year appears only when
+ * it is not this one, so next February's leave no longer reads as last February's.
+ */
+function fmtRange(startIso: string, endIso: string) {
+    const start = startOfDay(startIso)
+    const end = startOfDay(endIso)
+    const thisYear = new Date().getFullYear()
+    const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric' })
+    const dayMonth = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    const withYear = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    const showYear = start.getFullYear() !== thisYear || end.getFullYear() !== thisYear
+    if (start.getTime() === end.getTime()) return showYear ? withYear(start) : dayMonth(start)
+    if (start.getFullYear() !== end.getFullYear()) return `${withYear(start)} – ${withYear(end)}`
+    if (start.getMonth() === end.getMonth()) return `${day(start)} – ${showYear ? withYear(end) : dayMonth(end)}`
+    return `${dayMonth(start)} – ${showYear ? withYear(end) : dayMonth(end)}`
+}
+
 function overlaps(a: AnnualLeave, b: AnnualLeave) {
     return a.id !== b.id
         && a.startDate <= b.endDate
@@ -334,10 +358,14 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
             cur.entitled += employeeAnnualEntitlement(p, annualAllowance)
         }
 
-        /* Usage is the panel's own YTD window, so it reads every leave regardless of filters. */
+        /* Usage is the panel's own YTD window, so it reads every leave regardless of filters.
+           Only the balance type counts: the bar is drawn against the annual entitlement,
+           and a sick day used to fill it as if it had come out of annual leave. */
         const year = today.getFullYear()
         for (const l of leaves) {
             if (l.status !== 'Approved' || new Date(l.startDate).getFullYear() !== year) continue
+            const type = l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId) : undefined
+            if (type && !type.affectsBalance) continue
             const cur = bucket(deptOf(l))
             cur.people.add(l.employeeId)
             cur.used += l.totalDays
@@ -357,7 +385,7 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
             .sort((a, b) => (
                 a.name === NO_DEPARTMENT ? 1 : b.name === NO_DEPARTMENT ? -1 : a.name.localeCompare(b.name)
             ))
-    }, [profiles, leaves, inScope, departmentList, today, annualAllowance])
+    }, [profiles, leaves, inScope, departmentList, today, annualAllowance, leaveTypeById])
 
     /* A selected department drops the other rows: a row still claiming pending requests
        you cannot see in the list below is the disagreement being fixed here. Widening
@@ -523,6 +551,16 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
 
     const pending = filtered.filter((l) => isOpenStatus(l.status))
     const decided = filtered.filter((l) => !isOpenStatus(l.status))
+    /* Decided rows read in two groups, each in date order rather than filing order:
+       approved leave still to come (or running now) soonest first — the rows HR may
+       still cancel — then everything over or closed, most recent first. */
+    const byStart = (a: AnnualLeave, b: AnnualLeave) => a.startDate.localeCompare(b.startDate)
+    const upcomingApproved = decided
+        .filter((l) => l.status === 'Approved' && startOfDay(l.endDate) >= today)
+        .sort(byStart)
+    const pastDecided = decided
+        .filter((l) => !(l.status === 'Approved' && startOfDay(l.endDate) >= today))
+        .sort((a, b) => byStart(b, a))
     // What this viewer can act on — a request with the manager, or their own, waits for someone else.
     const toDecide = visibleLeaves.filter((l) => isOpenStatus(l.status) && canDecide(l, viewer, typeOf(l))).length
     const filtersActive = deptFilter !== 'all' || typeFilter !== 'all' || dateRange !== 'all-time' || searchText.trim() !== ''
@@ -686,16 +724,28 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                 />
             ))}
 
-            {/* Decided section */}
-            {decided.length > 0 && (
-                <SectionHeader title="Decided" tone="neutral" subtitle={`${decided.length} request${decided.length === 1 ? '' : 's'}`}
-                               meta={[
-                                   `${decidedCount('Approved')} approved`,
-                                   `${decidedCount('Rejected')} rejected`,
-                                   decidedCount('Cancelled') > 0 ? `${decidedCount('Cancelled')} cancelled` : null,
-                               ].filter(Boolean).join(' · ')} />
-            )}
-            {decided.map((l) => (
+            {/* Decided: approved leave still to come, then the history. */}
+            {([
+                {
+                    key: 'upcoming', rows: upcomingApproved,
+                    title: 'Approved · upcoming', tone: 'success' as const,
+                    meta: isHr ? 'Can be cancelled until the leave starts' : undefined,
+                },
+                {
+                    key: 'past', rows: pastDecided,
+                    title: 'Past & closed', tone: 'neutral' as const,
+                    meta: [
+                        decidedCount('Approved') - upcomingApproved.length > 0 ? `${decidedCount('Approved') - upcomingApproved.length} approved` : null,
+                        decidedCount('Rejected') > 0 ? `${decidedCount('Rejected')} rejected` : null,
+                        decidedCount('Cancelled') > 0 ? `${decidedCount('Cancelled')} cancelled` : null,
+                    ].filter(Boolean).join(' · ') || undefined,
+                },
+            ]).filter((s) => s.rows.length > 0).map((section) => (
+                <Box key={section.key}>
+                <SectionHeader title={section.title} tone={section.tone}
+                               subtitle={`${section.rows.length} request${section.rows.length === 1 ? '' : 's'}`}
+                               meta={section.meta} />
+            {section.rows.map((l) => (
                 <LeaveRow
                     key={l.id}
                     leave={l}
@@ -719,6 +769,8 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                     disabled={isWorking}
                     hideCheckbox
                 />
+            ))}
+                </Box>
             ))}
 
             {filtered.length === 0 && (
@@ -898,7 +950,7 @@ function SelectFilter({ value, onChange, options }: {
 }
 
 function SectionHeader({ title, subtitle, meta, tone }: {
-    title: string; subtitle?: string; meta?: string; tone: 'warning' | 'neutral'
+    title: string; subtitle?: string; meta?: string; tone: 'warning' | 'success' | 'neutral'
 }) {
     return (
         <Box sx={{
@@ -913,7 +965,7 @@ function SectionHeader({ title, subtitle, meta, tone }: {
                 }}>
                     <Box component="span" aria-hidden sx={{
                         width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
-                        bgcolor: tone === 'warning' ? 'warning.main' : 'text.disabled',
+                        bgcolor: tone === 'neutral' ? 'text.disabled' : `${tone}.main`,
                     }} />
                     {title}
                     {subtitle && <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500, ml: '8px' }}>· {subtitle}</Box>}
@@ -1001,24 +1053,31 @@ function LeaveRow({
     /* Balance computation. A request is measured against its *own* leave type's
        allowance — a sick day comes out of the sick allowance, not the annual one — so
        only same-type usage counts towards it. */
-    const usedThisYear = useMemo(() => {
-        const year = new Date().getFullYear()
-        return leaves
-            .filter((l) =>
-                l.employeeId === leave.employeeId
-                && l.leaveTypeId === leave.leaveTypeId
-                && l.status === 'Approved'
-                && new Date(l.startDate).getFullYear() === year)
-            .reduce((sum, l) => sum + l.totalDays, 0)
-    }, [leaves, leave.employeeId, leave.leaveTypeId])
+    /* The year the request falls in. A request for next January used to be quoted
+       against this year's usage, so every row of one person read the same figure
+       whichever year it was in. */
+    const thisYear = new Date().getFullYear()
+    const requestYear = startOfDay(leave.startDate).getFullYear()
+    const otherYear = requestYear !== thisYear
+    const usedThisYear = useMemo(() => leaves
+        .filter((l) =>
+            l.employeeId === leave.employeeId
+            && l.leaveTypeId === leave.leaveTypeId
+            && l.status === 'Approved'
+            && startOfDay(l.startDate).getFullYear() === requestYear)
+        .reduce((sum, l) => sum + l.totalDays, 0),
+    [leaves, leave.employeeId, leave.leaveTypeId, requestYear])
 
     // For a type that pro-rates its allowance, this year's figure for a first-year
     // joiner; the server does not enforce non-balance allowances, so the mirror in
-    // lib/leave-allowance.ts is what scales it here.
-    const entitlement = allowanceForRequest(leaveType, profile, {
-        employmentStartDate: profile?.employmentStartDate,
-        leaveYearStartMonth,
-    })
+    // lib/leave-allowance.ts is what scales it here. Another year is quoted at the
+    // type's full allowance — or, for annual leave next year, the server's own
+    // next-year figure, which carries this year's unused days in.
+    const entitlement = !otherYear
+        ? allowanceForRequest(leaveType, profile, { employmentStartDate: profile?.employmentStartDate, leaveYearStartMonth })
+        : requestYear === thisYear + 1 && leaveType?.affectsBalance && profile?.nextYearEntitlement != null
+            ? profile.nextYearEntitlement
+            : allowanceForLeaveType(leaveType)
     const balAfter = entitlement - usedThisYear - (isOpenStatus(leave.status) ? leave.totalDays : 0)
     const balPct = entitlement > 0 ? Math.min(100, (usedThisYear / entitlement) * 100) : 0
     const fillColor = balPct >= 95 ? 'error.main' : balPct >= 80 ? 'warning.main' : 'success.main'
@@ -1043,13 +1102,13 @@ function LeaveRow({
         : entitlement <= 0
             ? `${typeName ?? 'This leave type'} has no allowance on record`
             : [
-                `${typeName ?? 'Leave'}: ${usedThisYear} of ${entitlement} ${allowanceUnit} used this year`,
+                `${typeName ?? 'Leave'}: ${usedThisYear} of ${entitlement} ${allowanceUnit} used ${otherYear ? `in ${requestYear}` : 'this year'}`,
                 // A figure below the type's own allowance is one of two things: this
                 // year's pro-rating for a first-year joiner, or (for annual leave on a
                 // database that predates "leave is configured once") a per-person
                 // entitlement. Say which, since an admin reconciling the two pages
                 // needs to know whether the difference expires at year end.
-                entitlement !== typeAllowance
+                entitlement !== typeAllowance && !otherYear
                     ? leaveType?.proRateFirstYear
                         ? `Pro-rated for the first year from ${typeAllowance} ${allowanceUnit}`
                         : `Leave Types says ${typeAllowance} ${allowanceUnit} — overridden for this employee`
@@ -1138,9 +1197,7 @@ function LeaveRow({
                 {/* Dates */}
                 <Box sx={{ display: { xs: 'none', md: 'block' }, minWidth: 0 }}>
                     <Box sx={{ fontSize: 12, color: 'text.primary', fontWeight: 600 }}>
-                        {leave.startDate.slice(0, 10) === leave.endDate.slice(0, 10)
-                            ? fmtShort(leave.startDate)
-                            : `${fmtShort(leave.startDate)} – ${fmtShort(leave.endDate)}`}
+                        {fmtRange(leave.startDate, leave.endDate)}
                         <Box component="span" sx={{
                             display: 'inline-block', ml: '6px', bgcolor: 'action.hover',
                             color: 'text.primary', px: '6px', py: '1px', borderRadius: '8px',
@@ -1176,10 +1233,10 @@ function LeaveRow({
                                 <Box component="span" sx={{
                                     fontWeight: 600,
                                     color: balAfter < 0 ? 'error.main' : balAfter <= 3 ? 'warning.main' : 'text.primary',
-                                }}>{balAfter}</Box> left after
+                                }}>{balAfter}</Box> {isPending ? 'left after' : 'left'}
                             </Box>
                             <Box sx={{ fontSize: 10, color: 'text.disabled', mt: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {typeName ?? 'leave'} allowance
+                                {typeName ?? 'leave'} allowance{otherYear ? `, ${requestYear}` : ''}
                             </Box>
                         </>
                     ) : (
@@ -1240,7 +1297,10 @@ function LeaveRow({
                         )
                     ) : (
                         canCancel && onCancel && (
-                            <ActionBtn variant="danger" onClick={onCancel} disabled={disabled}>Cancel</ActionBtn>
+                            /* Quiet until pressed: the dialog asks for a reason before
+                               anything happens, and a red button on every upcoming
+                               row read as an alarm rather than an option. */
+                            <ActionBtn variant="ghost" onClick={onCancel} disabled={disabled}>Cancel leave</ActionBtn>
                         )
                     )}
                     {/* One affordance for every row, pending or decided: the whole row
@@ -1348,12 +1408,18 @@ function LeaveRow({
                     )}
 
                     <ExpandBlock title="Timeline">
-                        <TimelineEntry when={fmtDateTime(leave.createdAt)} what={`${leave.employeeName} submitted request`} />
+                        {/* Filing writes its own Pending → Pending history row, which
+                            read as a second "submitted" line under the synthetic one. */}
+                        {!history.some(isFilingRow) && (
+                            <TimelineEntry when={fmtDateTime(leave.createdAt)} what={`Submitted by ${leave.employeeName}`} />
+                        )}
                         {history.map((h) => (
                             <TimelineEntry
                                 key={h.id}
                                 when={fmtDateTime(h.changedAt)}
-                                what={`${statusChipLabel(h.newStatus)} by ${h.changedByUserName}${h.comment ? ` — "${h.comment}"` : ''}`}
+                                what={isFilingRow(h)
+                                    ? `Submitted by ${h.changedByUserName}${h.comment && !/^request submitted\.?$/i.test(h.comment.trim()) ? ` — "${h.comment}"` : ''}`
+                                    : `${statusChipLabel(h.newStatus)} by ${h.changedByUserName}${h.comment ? ` — "${h.comment}"` : ''}`}
                             />
                         ))}
                     </ExpandBlock>
@@ -1401,6 +1467,11 @@ function ExpandBlock({ title, children }: { title: string; children: React.React
             {children}
         </Box>
     )
+}
+
+/** The history row a request writes when it is filed: no status change, into Pending. */
+function isFilingRow(h: LeaveStatusHistory) {
+    return h.newStatus === 'Pending' && (h.oldStatus == null || h.oldStatus === 'Pending')
 }
 
 function TimelineEntry({ when, what }: { when: string; what: string }) {

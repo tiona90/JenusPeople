@@ -10,7 +10,9 @@ export default function DeptBreakdown({ stats, totalUsed, totalAllowance, onFilt
         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '14px 18px', mb: '14px' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '12px', flexWrap: 'wrap', gap: '4px' }}>
                 <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>Leave by Department</Box>
-                <Box sx={{ fontSize: 11, color: 'text.secondary' }}>YTD · {totalUsed} of {totalAllowance} days used</Box>
+                <Box sx={{ fontSize: 11, color: 'text.secondary' }}>
+                    Annual leave used this year (YTD) · <Box component="span" sx={{ color: 'text.primary', fontWeight: 700 }}>{totalUsed}</Box> of {totalAllowance} days
+                </Box>
             </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {stats.length === 0 ? (
@@ -52,10 +54,13 @@ export default function DeptBreakdown({ stats, totalUsed, totalAllowance, onFilt
                             <Box
                                 component="button"
                                 onClick={() => onFilter(d.name)}
+                                type="button"
+                                title={`Show only ${d.name}`}
                                 sx={{
-                                    fontSize: 11, color: 'primary.main', bgcolor: 'transparent',
-                                    border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                                    '&:hover': { textDecoration: 'underline' },
+                                    fontSize: 11, fontWeight: 600, color: 'primary.main', bgcolor: 'transparent',
+                                    border: '1px solid', borderColor: 'divider', borderRadius: '6px',
+                                    px: '10px', py: '3px', cursor: 'pointer', fontFamily: 'inherit',
+                                    '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
                                 }}
                             >
                                 Filter
