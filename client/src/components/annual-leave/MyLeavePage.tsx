@@ -368,7 +368,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                             ? <Box sx={{ fontSize: 12, color: 'text.secondary' }}>No active leave types.</Box>
                             : balanceByType.map((b) => (
                                 <BalanceRow key={b.id} name={b.name} icon={b.icon} used={b.used} total={b.total}
-                                            remaining={b.remaining} tracked={b.tracked} />
+                                            tracked={b.tracked} />
                             ))}
                     </Box>
                 </Box>
@@ -700,8 +700,8 @@ function EmptyUpcoming({ onApply }: { onApply: () => void }) {
  * decides, because the two are measured differently and only the caller knows
  * which applies. A row that tracks nothing reports days taken and greys its bar.
  */
-function BalanceRow({ name, icon, used, total, remaining, tracked }: {
-    name: string; icon?: string; used: number; total: number; remaining: number; tracked: boolean
+function BalanceRow({ name, icon, used, total, tracked }: {
+    name: string; icon?: string; used: number; total: number; tracked: boolean
 }) {
     const pct = total > 0 ? Math.min(100, (used / total) * 100) : 0
     const fillColor = !tracked ? 'text.disabled' : pct >= 90 ? 'error.main' : pct >= 70 ? 'warning.main' : 'success.main'
