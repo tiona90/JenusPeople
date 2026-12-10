@@ -13,10 +13,15 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
-import { createChild, deleteChild, getChildren } from '../../lib/api'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import { createChild, deleteChild, getChildren, updateChild } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
+import { describeChildBirth, latestChildDateOfBirth } from '../../lib/child-birth'
 import { softBg } from '../../lib/theme-tokens'
-import type { UpsertChildRequest } from '../../lib/types'
+import type { Child, UpsertChildRequest } from '../../lib/types'
+
+/** Shown under every date-of-birth field: the one field takes both cases. */
+const DATE_OF_BIRTH_HINT = 'Their date of birth, or the expected due date for a child not yet born.'
 
 interface ChildrenSectionProps {
     /**
@@ -118,23 +123,60 @@ export default function ChildrenSection({
         onSuccess: invalidate,
     })
 
+    /* Editing a saved child — chiefly to replace an expected child's due date with
+       the real date of birth once they are born. The server refuses a date change
+       on a child with leave recorded against them unless the caller is a System
+       Administrator (UpdateChild); that refusal is shown in the Alert below. */
+    const [editingId, setEditingId] = useState<string | null>(null)
+    const [editName, setEditName] = useState('')
+    const [editDateOfBirth, setEditDateOfBirth] = useState('')
+
+    const editMutation = useMutation({
+        mutationFn: (id: string) => updateChild(id, { name: editName.trim(), dateOfBirth: editDateOfBirth }),
+        onSuccess: () => {
+            invalidate()
+            setEditingId(null)
+        },
+    })
+
+    const resetMutations = () => {
+        addMutation.reset()
+        removeMutation.reset()
+        editMutation.reset()
+    }
+
     // Reopening the form after a failed attempt, or backing out of one, should not
     // leave the previous failure's Alert on screen with no form left to explain it.
     const openAdd = () => {
-        addMutation.reset()
-        removeMutation.reset()
+        resetMutations()
+        setEditingId(null)
         setIsAdding(true)
     }
 
     const cancelAdd = () => {
-        addMutation.reset()
-        removeMutation.reset()
+        resetMutations()
         setIsAdding(false)
     }
 
+    const openEdit = (child: Child) => {
+        resetMutations()
+        setIsAdding(false)
+        setEditingId(child.id)
+        setEditName(child.name)
+        setEditDateOfBirth(child.dateOfBirth.slice(0, 10))
+    }
+
+    const cancelEdit = () => {
+        resetMutations()
+        setEditingId(null)
+    }
+
     const today = new Date().toISOString().slice(0, 10)
-    const error = addMutation.error ?? removeMutation.error ?? (isChildrenError ? childrenError : undefined)
+    const latestDateOfBirth = latestChildDateOfBirth()
+    const error = addMutation.error ?? removeMutation.error ?? editMutation.error
+        ?? (isChildrenError ? childrenError : undefined)
     const canSaveNew = name.trim().length > 0 && dateOfBirth.length > 0
+    const canSaveEdit = editName.trim().length > 0 && editDateOfBirth.length > 0
 
     /** Saves the new row: to the caller's list in create mode, to the API otherwise. */
     const saveNew = () => {
@@ -230,9 +272,9 @@ export default function ChildrenSection({
                                     {child.name}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary">
-                                    {new Date(child.dateOfBirth).toLocaleDateString('en-GB', {
+                                    {`${child.dateOfBirth.slice(0, 10) > today ? 'Due ' : ''}${new Date(child.dateOfBirth).toLocaleDateString('en-GB', {
                                         day: '2-digit', month: 'short', year: 'numeric',
-                                    })}
+                                    })}`}
                                 </Typography>
                             </Box>
 
@@ -247,7 +289,47 @@ export default function ChildrenSection({
                         </Stack>
                     ))}
 
-                    {children?.map((child) => (
+                    {children?.map((child) => child.id === editingId ? (
+                        <Stack key={child.id} spacing={1} sx={{ py: 0.5 }}>
+                            <TextField
+                                label="Child's name"
+                                value={editName}
+                                onChange={(event) => setEditName(event.target.value)}
+                                size="small"
+                                fullWidth
+                            />
+                            <TextField
+                                label="Child's date of birth"
+                                type="date"
+                                value={editDateOfBirth}
+                                onChange={(event) => setEditDateOfBirth(event.target.value)}
+                                slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: latestDateOfBirth } }}
+                                helperText={DATE_OF_BIRTH_HINT}
+                                size="small"
+                                fullWidth
+                            />
+                            <Stack direction="row" spacing={1}>
+                                <Button
+                                    variant="contained"
+                                    size="small"
+                                    onClick={() => editMutation.mutate(child.id)}
+                                    disabled={!canSaveEdit || editMutation.isPending || disabled}
+                                    sx={{ textTransform: 'none' }}
+                                >
+                                    Save changes
+                                </Button>
+                                <Button
+                                    variant="outlined"
+                                    size="small"
+                                    onClick={cancelEdit}
+                                    disabled={editMutation.isPending}
+                                    sx={{ textTransform: 'none' }}
+                                >
+                                    Cancel
+                                </Button>
+                            </Stack>
+                        </Stack>
+                    ) : (
                         <Stack
                             key={child.id}
                             direction="row"
@@ -260,9 +342,7 @@ export default function ChildrenSection({
                                     {child.name}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary">
-                                    {`${new Date(child.dateOfBirth).toLocaleDateString('en-GB', {
-                                        day: '2-digit', month: 'short', year: 'numeric',
-                                    })} · Age ${child.ageYears}`}
+                                    {describeChildBirth(child.dateOfBirth, child.ageYears, today)}
                                 </Typography>
                             </Box>
 
@@ -273,6 +353,15 @@ export default function ChildrenSection({
                                     ? { bgcolor: softBg('success'), color: 'success.dark' }
                                     : { color: 'text.secondary' }}
                             />
+
+                            <IconButton
+                                size="small"
+                                aria-label={`Edit ${child.name}`}
+                                onClick={() => openEdit(child)}
+                                disabled={disabled || editingId !== null}
+                            >
+                                <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
 
                             <IconButton
                                 size="small"
@@ -304,7 +393,8 @@ export default function ChildrenSection({
                                 type="date"
                                 value={dateOfBirth}
                                 onChange={(event) => setDateOfBirth(event.target.value)}
-                                slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
+                                slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: latestDateOfBirth } }}
+                                helperText={DATE_OF_BIRTH_HINT}
                                 size="small"
                                 fullWidth
                             />

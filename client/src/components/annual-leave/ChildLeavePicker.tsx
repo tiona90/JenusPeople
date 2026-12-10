@@ -330,7 +330,9 @@ function ChildCard({
             </Box>
 
             <Box sx={{ fontSize: 11, color: available ? 'text.secondary' : 'text.disabled', mb: '6px' }}>
-                {`Age ${child.ageYears}`}
+                {child.dateOfBirth.slice(0, 10) > new Date().toISOString().slice(0, 10)
+                    ? `Due ${new Date(child.dateOfBirth).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                    : `Age ${child.ageYears}`}
             </Box>
 
             {child.isEligible ? (
