@@ -12,11 +12,12 @@ const children: Child[] = [
 const getChildren = vi.fn()
 const createChild = vi.fn()
 const deleteChild = vi.fn()
+const updateChild = vi.fn()
 
 vi.mock('../../lib/api', () => ({
     getChildren: (...args: unknown[]) => getChildren(...args),
     createChild: (...args: unknown[]) => createChild(...args),
-    updateChild: vi.fn(),
+    updateChild: (...args: unknown[]) => updateChild(...args),
     deleteChild: (...args: unknown[]) => deleteChild(...args),
 }))
 
@@ -82,6 +83,49 @@ describe('ChildrenSection', () => {
         await waitFor(() =>
             expect(createChild).toHaveBeenCalledWith({ name: 'Maria', dateOfBirth: '2022-09-12' }, undefined),
         )
+    })
+
+    it('explains that the date may be a due date', async () => {
+        renderSection()
+        await screen.findByText('Andreas')
+
+        fireEvent.click(screen.getByRole('button', { name: /add child/i }))
+
+        expect(screen.getByText(/expected due date for a child not yet born/i)).toBeInTheDocument()
+    })
+
+    /** Once an expected child is born, the due date is replaced with the real one. */
+    it('edits a child\'s date of birth', async () => {
+        updateChild.mockResolvedValue({ ...children[0], dateOfBirth: '2019-03-06' })
+        renderSection()
+        await screen.findByText('Andreas')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Andreas' }))
+        expect(screen.getByLabelText(/child's date of birth/i)).toHaveValue('2019-03-04')
+
+        fireEvent.change(screen.getByLabelText(/child's date of birth/i), { target: { value: '2019-03-06' } })
+        fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+
+        await waitFor(() =>
+            expect(updateChild).toHaveBeenCalledWith('c1', { name: 'Andreas', dateOfBirth: '2019-03-06' }),
+        )
+        await waitFor(() => expect(screen.queryByRole('button', { name: /save changes/i })).not.toBeInTheDocument())
+    })
+
+    it('shows the server\'s refusal and keeps the edit open', async () => {
+        updateChild.mockRejectedValue({
+            isAxiosError: true,
+            response: { status: 409, data: { message: 'Andreas has leave recorded against their current date of birth.' } },
+        })
+        renderSection()
+        await screen.findByText('Andreas')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Andreas' }))
+        fireEvent.change(screen.getByLabelText(/child's date of birth/i), { target: { value: '2019-03-06' } })
+        fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+
+        expect(await screen.findByRole('alert')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /save changes/i })).toBeInTheDocument()
     })
 
     /**

@@ -2,6 +2,7 @@ using Application.Children.Commands;
 using Application.Children.DTOs;
 using Application.Children.Queries;
 using Application.Children.Support;
+using Application.Children.Validators;
 using Application.Core;
 using Domain;
 using FluentValidation;
@@ -468,8 +469,38 @@ public class ChildCrudTests
         return services.BuildServiceProvider();
     }
 
+    /// <summary>
+    /// An expected child is declared with the due date, so maternity and
+    /// paternity leave can be filed before the birth — and reads as age 0,
+    /// eligible.
+    /// </summary>
     [Fact]
-    public async Task CreateChild_future_date_of_birth_is_rejected_by_the_pipeline()
+    public async Task CreateChild_due_date_within_the_window_is_accepted_and_eligible()
+    {
+        using var provider = BuildChildValidationProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var profile = await SeedProfileAsync(db);
+        await SeedPerChildLeaveTypeAsync(db);
+
+        var mediator = provider.GetRequiredService<IMediator>();
+
+        var result = await mediator.Send(new CreateChild.Command
+        {
+            Child = new UpsertChildRequest
+            {
+                Name = "Expected",
+                DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(3),
+            },
+            CallerUserId = profile.UserId,
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value!.AgeYears);
+        Assert.True(result.Value.IsEligible);
+    }
+
+    [Fact]
+    public async Task CreateChild_date_of_birth_beyond_the_due_date_window_is_rejected_by_the_pipeline()
     {
         using var provider = BuildChildValidationProvider();
         var db = provider.GetRequiredService<AppDbContext>();
@@ -483,16 +514,17 @@ public class ChildCrudTests
                 Child = new UpsertChildRequest
                 {
                     Name = "Future Kid",
-                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1),
+                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow)
+                        .AddMonths(UpsertChildRequestValidator.MaxMonthsAhead).AddDays(1),
                 },
                 CallerUserId = profile.UserId,
             }));
 
-        Assert.NotEmpty(ex.Errors);
+        Assert.Contains(ex.Errors, e => e.ErrorMessage == UpsertChildRequestValidator.TooFarAheadMessage);
     }
 
     [Fact]
-    public async Task UpdateChild_future_date_of_birth_is_rejected_by_the_pipeline()
+    public async Task UpdateChild_date_of_birth_beyond_the_due_date_window_is_rejected_by_the_pipeline()
     {
         using var provider = BuildChildValidationProvider();
         var db = provider.GetRequiredService<AppDbContext>();
@@ -508,7 +540,8 @@ public class ChildCrudTests
                 Child = new UpsertChildRequest
                 {
                     Name = "Andreas",
-                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1),
+                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow)
+                        .AddMonths(UpsertChildRequestValidator.MaxMonthsAhead).AddDays(1),
                 },
                 CallerUserId = profile.UserId,
             }));
