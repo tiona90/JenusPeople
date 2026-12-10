@@ -149,13 +149,13 @@ describe('MyLeavePage balance panel', () => {
     it("measures a per-child type against its own ledger's yearly cap, not the pooled balance", async () => {
         await renderPage()
 
-        await waitFor(() => expect(balanceRow('Maternity Leave').textContent).toContain('10/10'))
+        await waitFor(() => expect(balanceRow('Maternity Leave').textContent).toContain('0 of 10 used'))
     })
 
     it('still measures annual leave against the pooled entitlement', async () => {
         await renderPage()
 
-        expect(balanceRow('Annual Leave').textContent).toContain('23/23')
+        expect(balanceRow('Annual Leave').textContent).toContain('0 of 23 used')
     })
 
     it('offers a type with no gender rule to everybody', async () => {
@@ -244,7 +244,7 @@ describe('MyLeavePage per-child card', () => {
 
         await waitFor(() => expect(within(card()).getByText(/Elena/)).toBeTruthy())
         expect(card().textContent).toContain('age 3')
-        expect(card().textContent).toContain('80/90')
+        expect(card().textContent).toContain('10 of 90 used')
         expect(card().textContent).toContain('20 of 25 days left this year')
     })
 
@@ -317,7 +317,7 @@ describe('MyLeavePage per-child card', () => {
         await waitFor(() => expect(card().textContent).toContain('22 weeks for the 1st and 2nd child · 26 weeks from the 3rd'))
         expect(card().textContent).toContain('Elena · age 3 · 1st child')
         expect(card().textContent).toContain('Petros · age 0 · 3rd child')
-        expect(card().textContent).toContain('130/130')
+        expect(card().textContent).toContain('0 of 130 used')
     })
 
     it('leaves the rows unlabelled when every child gets the same', async () => {

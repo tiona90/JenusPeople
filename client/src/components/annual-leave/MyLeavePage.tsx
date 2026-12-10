@@ -714,14 +714,17 @@ function BalanceRow({ name, icon, used, total, remaining, tracked }: {
                     <Box sx={{ height: '100%', borderRadius: '3px', bgcolor: fillColor, width: `${pct}%` }} />
                 </Box>
             </Box>
-            <Box sx={{ fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', textAlign: 'right', minWidth: 50 }}>
+            <Box sx={{ fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', textAlign: 'right', minWidth: 90 }}>
                 {tracked && total > 0 ? (
                     <>
-                        <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{remaining}</Box>
-                        /{total}
+                        <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{used}</Box>
+                        <Box component="span" sx={{ fontSize: 11 }}>{` of ${total} used`}</Box>
                     </>
                 ) : (
-                    <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{used}</Box>
+                    <>
+                        <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{used}</Box>
+                        <Box component="span" sx={{ fontSize: 11 }}>{' used'}</Box>
+                    </>
                 )}
             </Box>
         </Box>
@@ -853,14 +856,14 @@ function ChildBalanceRow({ child, showBirthOrder }: { child: ChildLeaveEntitleme
             </Box>
             <Box sx={{
                 fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums',
-                textAlign: 'right', minWidth: 50,
+                textAlign: 'right', minWidth: 90,
             }}>
                 {child.isEligible && (
                     <>
                         <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>
-                            {child.remainingDays}
+                            {child.usedDays}
                         </Box>
-                        /{child.totalDays}
+                        <Box component="span" sx={{ fontSize: 11 }}>{` of ${child.totalDays} used`}</Box>
                     </>
                 )}
             </Box>

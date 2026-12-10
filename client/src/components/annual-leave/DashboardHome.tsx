@@ -1839,14 +1839,17 @@ function LeaveBalanceList({ rows }: { rows: LeaveBalanceRow[] }) {
                                 <Box sx={{ height: '100%', borderRadius: '3px', bgcolor: fillColor, width: `${pct}%` }} />
                             </Box>
                         </Box>
-                        <Box sx={{ fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', textAlign: 'right', minWidth: 50 }}>
+                        <Box sx={{ fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', textAlign: 'right', minWidth: 90 }}>
                             {r.tracked && r.total > 0 ? (
                                 <>
-                                    <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{r.remaining}</Box>
-                                    /{r.total}
+                                    <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{r.used}</Box>
+                                    <Box component="span" sx={{ fontSize: 11 }}>{` of ${r.total} used`}</Box>
                                 </>
                             ) : (
-                                <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{r.used}</Box>
+                                <>
+                                    <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{r.used}</Box>
+                                    <Box component="span" sx={{ fontSize: 11 }}>{' used'}</Box>
+                                </>
                             )}
                         </Box>
                     </Box>

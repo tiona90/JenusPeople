@@ -136,12 +136,12 @@ describe('EmployeeDashboard leave balance card', () => {
     it("measures a per-child type against its own ledger's yearly cap, not the pooled balance", async () => {
         await renderDashboard()
 
-        await waitFor(() => expect(balanceRow('Maternity Leave').textContent).toContain('10/10'))
+        await waitFor(() => expect(balanceRow('Maternity Leave').textContent).toContain('0 of 10 used'))
     })
 
     it('still measures annual leave against the pooled entitlement', async () => {
         await renderDashboard()
 
-        expect(balanceRow('Annual Leave').textContent).toContain('23/23')
+        expect(balanceRow('Annual Leave').textContent).toContain('0 of 23 used')
     })
 })
