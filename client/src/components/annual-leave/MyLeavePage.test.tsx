@@ -16,6 +16,7 @@ import MyLeavePage from './MyLeavePage'
  * These tests fail if the panel stops filtering by the parental rule, or if it
  * goes back to describing a per-child entitlement with the pooled balance.
  */
+vi.mock('../../lib/api/holidays', () => ({ getHolidays: vi.fn().mockResolvedValue([]) }))
 vi.mock('../../lib/api', () => ({
     deleteAnnualLeave: vi.fn(),
     getAnnualLeaves: vi.fn(),

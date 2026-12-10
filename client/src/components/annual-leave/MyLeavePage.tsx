@@ -15,6 +15,8 @@ import Typography from '@mui/material/Typography'
 import { isOpenStatus, statusChipLabel } from '../../lib/approval-stage'
 import { carriedOverLabel, currentYearEntitlement, describePerChildTotals, ordinal } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
+import { getHolidays } from '../../lib/api/holidays'
+import { buildYearActivity, daysLabel, type ActivityLeave } from '../../lib/leave-activity'
 import { isAdministrator } from '../../lib/roles'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import { iconForLeaveType } from './leave-icons'
@@ -51,7 +53,19 @@ const TYPE_PALETTE: Record<string, { bg: SxColor; fill: string }> = {
     other:       { bg: 'divider', fill: 'text.disabled' },
 }
 
-const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const MONTH_ABBREVIATIONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** Heatmap colours, one per type key. Annual and Personal used to share a green, so the legend could not tell them apart. */
+const ACTIVITY_TYPES: Record<string, { label: string; fill: string }> = {
+    annual:      { label: 'Annual', fill: 'primary.main' },
+    sick:        { label: 'Sick', fill: 'error.main' },
+    personal:    { label: 'Personal', fill: 'info.main' },
+    bereavement: { label: 'Bereavement', fill: 'text.secondary' },
+    unpaid:      { label: 'Unpaid', fill: 'warning.main' },
+    maternity:   { label: 'Parental', fill: 'secondary.main' },
+    other:       { label: 'Other', fill: 'text.disabled' },
+}
 
 function leaveTypeKey(name?: string | null): keyof typeof TYPE_PALETTE {
     const n = (name ?? '').toLowerCase()
@@ -221,39 +235,38 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
         [offeredLeaveTypes, approvedThisYear, entitlement, ledgerByTypeId, myProfile?.employmentStartDate, settings?.leaveYearStartMonth],
     )
 
-    // Year usage timeline — aggregate working-day count per month (current calendar year)
+    // Leave activity strip — working days per month of the current calendar year, as the
+    // server charges them: weekends and public holidays free, a half day 0.5. Approved
+    // days and still-open requests are counted apart (see lib/leave-activity.ts).
+    const { data: yearHolidays = [] } = useQuery({
+        queryKey: ['holidays', currentYear],
+        queryFn: () => getHolidays(currentYear),
+        staleTime: 60 * 60 * 1000,
+    })
+    const holidaySet = useMemo(() => new Set(yearHolidays.map((h) => h.date.slice(0, 10))), [yearHolidays])
+
     const yearUsage = useMemo(() => {
-        const buckets: { total: number; dominant: keyof typeof TYPE_PALETTE | null; perType: Map<string, number> }[] =
-            Array.from({ length: 12 }, () => ({ total: 0, dominant: null, perType: new Map() }))
-
+        const activityLeaves: ActivityLeave[] = []
         for (const l of myLeaves) {
-            if (l.status !== 'Approved' && !isOpenStatus(l.status)) continue
-            const s = new Date(l.startDate)
-            const e = new Date(l.endDate)
+            const approved = l.status === 'Approved'
+            if (!approved && !isOpenStatus(l.status)) continue
             const lt = l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId) : undefined
-            const key = leaveTypeKey(lt?.name)
-            for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
-                if (d.getFullYear() !== currentYear) continue
-                const dow = d.getDay()
-                if (dow === 0 || dow === 6) continue
-                const m = d.getMonth()
-                buckets[m].total++
-                buckets[m].perType.set(key, (buckets[m].perType.get(key) ?? 0) + 1)
-            }
+            activityLeaves.push({
+                startDate: l.startDate, endDate: l.endDate, duration: l.duration,
+                approved, typeKey: leaveTypeKey(lt?.name),
+            })
         }
+        return buildYearActivity(activityLeaves, currentYear, holidaySet)
+    }, [myLeaves, leaveTypeById, currentYear, holidaySet])
 
-        for (const b of buckets) {
-            if (b.total === 0) continue
-            let max = -1
-            for (const [k, v] of b.perType) {
-                if (v > max) { max = v; b.dominant = k as keyof typeof TYPE_PALETTE }
-            }
-        }
-        return buckets
-    }, [myLeaves, leaveTypeById, currentYear])
-
-    const totalYearDays = yearUsage.reduce((a, b) => a + b.total, 0)
-    const activeYearMonths = yearUsage.filter((b) => b.total > 0).length
+    const approvedYearDays = yearUsage.reduce((a, b) => a + b.approved, 0)
+    const pendingYearDays = yearUsage.reduce((a, b) => a + b.pending, 0)
+    const hasYearActivity = approvedYearDays + pendingYearDays > 0
+    const typeKeysInYear = useMemo(() => {
+        const keys = new Set<string>()
+        for (const m of yearUsage) for (const k of m.perType.keys()) keys.add(k)
+        return [...keys]
+    }, [yearUsage])
 
     // Group requests for sections
     const pendingLeaves = myLeaves.filter((l) => isOpenStatus(l.status))
@@ -375,21 +388,26 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '14px', flexWrap: 'wrap', gap: '8px' }}>
                     <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
                         {currentYear} leave activity ·{' '}
-                        <Box component="strong" sx={{ color: 'primary.main', fontSize: 15 }}>{totalYearDays} days</Box>
-                        {' '}used so far
+                        <Box component="strong" sx={{ color: 'primary.main', fontSize: 15 }}>{daysLabel(approvedYearDays)}</Box>
+                        {' '}approved
+                        {pendingYearDays > 0 && (
+                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                                {' '}· {daysLabel(pendingYearDays)} awaiting a decision
+                            </Box>
+                        )}
                     </Box>
-                    {activeYearMonths >= 2 && (
-                        <Box sx={{ display: 'flex', gap: '12px', fontSize: 11, color: 'text.secondary' }}>
-                            <LegendSwatch color={TYPE_PALETTE.annual.fill} label="Annual" />
-                            <LegendSwatch color={TYPE_PALETTE.sick.fill} label="Sick" />
-                            <LegendSwatch color={TYPE_PALETTE.personal.fill} label="Personal" />
-                            <LegendSwatch color="#F4F5F7" label="None" bordered />
+                    {hasYearActivity && (
+                        <Box sx={{ display: 'flex', gap: '12px', fontSize: 11, color: 'text.secondary', flexWrap: 'wrap' }}>
+                            {typeKeysInYear.map((k) => (
+                                <LegendSwatch key={k} color={ACTIVITY_TYPES[k]?.fill ?? ACTIVITY_TYPES.other.fill} label={ACTIVITY_TYPES[k]?.label ?? 'Other'} />
+                            ))}
+                            {pendingYearDays > 0 && <LegendSwatch color="transparent" label="Awaiting decision" dashed />}
                         </Box>
                     )}
                 </Box>
-                {activeYearMonths < 2 ? (
+                {!hasYearActivity ? (
                     <Box sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: '18px' }}>
-                        No activity yet this year.
+                        No leave booked this year.
                     </Box>
                 ) : (
                     <>
@@ -398,15 +416,24 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                             {yearUsage.map((b, i) => {
                                 const isCurrent = i === today.getMonth()
                                 const isFuture = i > today.getMonth()
-                                const palette = b.dominant ? TYPE_PALETTE[b.dominant] : null
+                                const color = b.dominant ? (ACTIVITY_TYPES[b.dominant] ?? ACTIVITY_TYPES.other) : null
+                                // Only requests awaiting a decision: an outline, not a fill, so it
+                                // does not read as leave already granted.
+                                const onlyPending = b.total > 0 && b.approved === 0
+                                const breakdown = [
+                                    b.approved > 0 ? `${b.approved} approved` : '',
+                                    b.pending > 0 ? `${b.pending} awaiting decision` : '',
+                                ].filter(Boolean).join(', ')
                                 return (
                                     <Box
                                         key={i}
-                                        title={`${MONTH_INITIALS[i]}: ${b.total > 0 ? `${b.total} day${b.total === 1 ? '' : 's'}` : 'no leave'}`}
+                                        title={`${MONTH_NAMES[i]}: ${b.total > 0 ? `${daysLabel(b.total)} (${breakdown})` : 'no leave'}${isCurrent ? ' · this month' : ''}`}
                                         sx={{
                                             height: 28,
-                                            bgcolor: palette ? palette.fill : 'action.hover',
-                                            color: palette ? '#fff' : 'transparent',
+                                            bgcolor: color && !onlyPending ? color.fill : 'action.hover',
+                                            color: color ? (onlyPending ? color.fill : '#fff') : 'transparent',
+                                            border: onlyPending ? '1.5px dashed' : 'none',
+                                            borderColor: color?.fill,
                                             borderRadius: '4px',
                                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                                             fontSize: 10, fontWeight: 600,
@@ -421,7 +448,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                         </Box>
                         <Box sx={{ display: 'grid', gridTemplateColumns: '30px repeat(12, 1fr)', gap: '4px', mt: '6px' }}>
                             <Box />
-                            {MONTH_INITIALS.map((m, i) => (
+                            {MONTH_ABBREVIATIONS.map((m, i) => (
                                 <Box key={i} sx={{
                                     fontSize: 10, color: i === today.getMonth() ? 'text.primary' : 'text.disabled',
                                     textAlign: 'center', fontWeight: i === today.getMonth() ? 700 : 500,
@@ -841,12 +868,13 @@ function ChildBalanceRow({ child, showBirthOrder }: { child: ChildLeaveEntitleme
     )
 }
 
-function LegendSwatch({ color, label, bordered }: { color: string; label: string; bordered?: boolean }) {
+function LegendSwatch({ color, label, bordered, dashed }: { color: string; label: string; bordered?: boolean; dashed?: boolean }) {
     return (
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <Box sx={{
                 width: 10, height: 10, borderRadius: '2px', bgcolor: color,
-                border: bordered ? `1px solid ${'divider'}` : 'none',
+                border: dashed ? '1.5px dashed' : bordered ? `1px solid ${'divider'}` : 'none',
+                borderColor: dashed ? 'text.secondary' : undefined,
                 display: 'inline-block',
             }} />
             {label}
