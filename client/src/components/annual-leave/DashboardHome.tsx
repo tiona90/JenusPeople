@@ -1218,7 +1218,7 @@ function WhosAwayCard({ rows, today, leaveTypeById, onViewAll }: {
                                         )}
                                     </Box>
                                     <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '2px' }}>
-                                        {iconForLeaveType(lt?.name)} {lt?.name ?? 'Leave'} · {formatRange(leave.startDate, leave.endDate)} · {leave.totalDays} day{leave.totalDays === 1 ? '' : 's'}
+                                        {iconForLeaveType(lt?.name, lt?.icon)} {lt?.name ?? 'Leave'} · {formatRange(leave.startDate, leave.endDate)} · {leave.totalDays} day{leave.totalDays === 1 ? '' : 's'}
                                     </Box>
                                 </Box>
                                 <Box sx={{
@@ -1357,7 +1357,7 @@ function buildConflictMap(pendingLeaves: AnnualLeave[], leaves: AnnualLeave[]) {
 function buildApprovalQueue(
     pendingLeaves: AnnualLeave[],
     pendingTs: Timesheet[],
-    leaveTypeById: Map<number, { name: string; attachmentPolicy: LeaveType['attachmentPolicy']; requiresManagerApproval: boolean; requiresHrApproval?: boolean }>,
+    leaveTypeById: Map<number, { name: string; icon?: string; attachmentPolicy: LeaveType['attachmentPolicy']; requiresManagerApproval: boolean; requiresHrApproval?: boolean }>,
     conflictMap: Map<string, string[]>,
     now: number,
     viewer: ApprovalViewer,
@@ -1382,7 +1382,7 @@ function buildApprovalQueue(
             id: l.id,
             name: l.employeeName,
             title: `${l.employeeName} · ${lt?.name ?? 'Leave'}`,
-            meta: <>{iconForLeaveType(lt?.name)} {l.totalDays} day{l.totalDays === 1 ? '' : 's'} · {formatRange(l.startDate, l.endDate)}</>,
+            meta: <>{iconForLeaveType(lt?.name, lt?.icon)} {l.totalDays} day{l.totalDays === 1 ? '' : 's'} · {formatRange(l.startDate, l.endDate)}</>,
             tags,
             createdAt: l.createdAt,
             urgent: daysNotice >= 0 && daysNotice < 1,
@@ -1832,7 +1832,7 @@ function LeaveBalanceList({ rows }: { rows: LeaveBalanceRow[] }) {
                 const fillColor = !r.tracked ? 'text.disabled' : pct >= 90 ? 'error.main' : pct >= 70 ? 'warning.main' : 'success.main'
                 return (
                     <Box key={r.id} sx={{ display: 'grid', gridTemplateColumns: '28px 1fr auto', gap: '10px', alignItems: 'center' }}>
-                        <Box sx={{ fontSize: 18 }}>{iconForLeaveType(r.name)}</Box>
+                        <Box sx={{ fontSize: 18 }}>{iconForLeaveType(r.name, r.icon)}</Box>
                         <Box>
                             <Box sx={{ fontSize: 12, fontWeight: 500, color: 'text.primary' }}>{r.name}</Box>
                             <Box sx={{ height: 5, bgcolor: 'action.hover', borderRadius: '3px', mt: '5px', overflow: 'hidden' }}>

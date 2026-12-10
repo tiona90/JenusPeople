@@ -1566,7 +1566,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                         color: '#fff',
                     })}>
                         <Box sx={{ fontSize: 11, opacity: 0.9, mb: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                            {selectedType ? <>{iconForLeaveType(selectedType.name)} {selectedType.name}</> : '—'}
+                            {selectedType ? <>{iconForLeaveType(selectedType.name, selectedType.icon)} {selectedType.name}</> : '—'}
                         </Box>
                         <Box sx={{ fontSize: 32, fontWeight: 700, lineHeight: 1 }}>{summaryBig}</Box>
                         <Box sx={{ fontSize: 12, opacity: 0.9, mt: '6px' }}>
@@ -1906,7 +1906,7 @@ function LeaveTypeCard({
                 '&:hover': { borderColor: 'primary.main', transform: 'translateY(-1px)' },
             }}
         >
-            <Box sx={{ fontSize: 22, lineHeight: 1, mb: '8px' }}>{iconForLeaveType(type.name)}</Box>
+            <Box sx={{ fontSize: 22, lineHeight: 1, mb: '8px' }}>{iconForLeaveType(type.name, type.icon)}</Box>
             <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary', mb: '4px' }}>{type.name}</Box>
             <Box sx={{ fontSize: 11, color: 'text.secondary', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
                 <Box component="span">{descForLeaveType(type.name)}</Box>

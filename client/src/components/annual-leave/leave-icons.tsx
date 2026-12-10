@@ -31,8 +31,14 @@ export const LEAVE_ICONS: Record<string, ReactNode> = {
     compassionate: '💙',
 }
 
-/** Icon for a leave-type name, for anywhere that can render a node. */
-export function iconForLeaveType(name?: string | null): ReactNode {
+/**
+ * Icon for a leave type, for anywhere that can render a node. The icon an admin
+ * chose on Leave Types (`LeaveType.icon`) wins; the name-keyed map below is only
+ * the fallback for a caller with no type to hand (or one whose icon is blank).
+ */
+export function iconForLeaveType(name?: string | null, icon?: string | null): ReactNode {
+    const chosen = icon?.trim()
+    if (chosen) return chosen
     const n = (name ?? '').toLowerCase()
     for (const k in LEAVE_ICONS) {
         if (n.includes(k)) return LEAVE_ICONS[k]

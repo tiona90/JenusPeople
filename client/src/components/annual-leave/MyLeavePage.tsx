@@ -354,7 +354,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                         {balanceByType.length === 0
                             ? <Box sx={{ fontSize: 12, color: 'text.secondary' }}>No active leave types.</Box>
                             : balanceByType.map((b) => (
-                                <BalanceRow key={b.id} name={b.name} used={b.used} total={b.total}
+                                <BalanceRow key={b.id} name={b.name} icon={b.icon} used={b.used} total={b.total}
                                             remaining={b.remaining} tracked={b.tracked} />
                             ))}
                     </Box>
@@ -499,7 +499,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                                 <LeaveCard
                                     key={l.id}
                                     leave={l}
-                                    leaveTypeName={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.name : undefined}
+                                    leaveTypeName={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.name : undefined} leaveTypeIcon={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.icon : undefined}
                                     today={today}
                                     feedback={latestStatusComment.get(l.id)}
                                     awaitingDocument={isAwaitingDocument(
@@ -520,7 +520,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                                 <LeaveCard
                                     key={l.id}
                                     leave={l}
-                                    leaveTypeName={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.name : undefined}
+                                    leaveTypeName={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.name : undefined} leaveTypeIcon={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.icon : undefined}
                                     today={today}
                                     feedback={latestStatusComment.get(l.id)}
                                     onView={() => setViewLeave(l)}
@@ -535,7 +535,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                                 <LeaveCard
                                     key={l.id}
                                     leave={l}
-                                    leaveTypeName={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.name : undefined}
+                                    leaveTypeName={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.name : undefined} leaveTypeIcon={l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId)?.icon : undefined}
                                     today={today}
                                     feedback={latestStatusComment.get(l.id)}
                                     onView={() => setViewLeave(l)}
@@ -673,14 +673,14 @@ function EmptyUpcoming({ onApply }: { onApply: () => void }) {
  * decides, because the two are measured differently and only the caller knows
  * which applies. A row that tracks nothing reports days taken and greys its bar.
  */
-function BalanceRow({ name, used, total, remaining, tracked }: {
-    name: string; used: number; total: number; remaining: number; tracked: boolean
+function BalanceRow({ name, icon, used, total, remaining, tracked }: {
+    name: string; icon?: string; used: number; total: number; remaining: number; tracked: boolean
 }) {
     const pct = total > 0 ? Math.min(100, (used / total) * 100) : 0
     const fillColor = !tracked ? 'text.disabled' : pct >= 90 ? 'error.main' : pct >= 70 ? 'warning.main' : 'success.main'
     return (
         <Box sx={{ display: 'grid', gridTemplateColumns: '28px 1fr auto', gap: '10px', alignItems: 'center' }}>
-            <Box sx={{ fontSize: 18 }}>{iconForLeaveType(name)}</Box>
+            <Box sx={{ fontSize: 18 }}>{iconForLeaveType(name, icon)}</Box>
             <Box>
                 <Box sx={{ fontSize: 12, fontWeight: 500, color: 'text.primary' }}>{name}</Box>
                 <Box sx={{ height: 5, bgcolor: 'action.hover', borderRadius: '3px', mt: '5px', overflow: 'hidden' }}>
@@ -752,7 +752,7 @@ function PerChildLeaveCard({ type, ledger }: PerChildLedger) {
             }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
                     <Box component="span" sx={{ fontSize: 18, display: 'inline-flex', alignItems: 'center' }}>
-                        {iconForLeaveType(type.name)}
+                        {iconForLeaveType(type.name, type.icon)}
                     </Box>
                     {type.name}
                 </Box>
@@ -868,10 +868,11 @@ function SectionHeader({ title }: { title: string }) {
 }
 
 function LeaveCard({
-    leave, leaveTypeName, today, feedback, awaitingDocument, onEdit, onCancel, onView,
+    leave, leaveTypeName, leaveTypeIcon, today, feedback, awaitingDocument, onEdit, onCancel, onView,
 }: {
     leave: AnnualLeave
     leaveTypeName?: string
+    leaveTypeIcon?: string
     today: Date
     feedback?: LeaveStatusHistory
     /** Short a document the type insists on — see isAwaitingDocument. */
@@ -917,7 +918,7 @@ function LeaveCard({
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 20, flexShrink: 0,
                 }}>
-                    {iconForLeaveType(leaveTypeName)}
+                    {iconForLeaveType(leaveTypeName, leaveTypeIcon)}
                 </Box>
 
                 <Box sx={{ minWidth: 0 }}>

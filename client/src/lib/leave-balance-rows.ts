@@ -17,6 +17,8 @@ import type { AnnualLeave, ChildLeaveEntitlementSummary, LeaveType } from './typ
 export interface LeaveBalanceRow {
     id: number
     name: string
+    /** The icon an admin chose for the type on Leave Types. */
+    icon?: string
     used: number
     total: number
     remaining: number
@@ -84,6 +86,7 @@ export function buildLeaveBalanceRows({
             return {
                 id: leaveType.id,
                 name: leaveType.name,
+                icon: leaveType.icon,
                 used: eligible.reduce((sum, child) => sum + child.thisYearUsedDays, 0),
                 total: eligible.reduce((sum, child) => sum + child.thisYearCapDays, 0),
                 // Repeated from the server, never recomputed as cap minus used: it
@@ -110,6 +113,7 @@ export function buildLeaveBalanceRows({
         return {
             id: leaveType.id,
             name: leaveType.name,
+            icon: leaveType.icon,
             used,
             total,
             remaining: Math.max(0, total - used),

@@ -1240,7 +1240,7 @@ function LeaveRow({
                         fontSize: 11, fontWeight: 500, px: '8px', py: '3px',
                         borderRadius: '12px', whiteSpace: 'nowrap',
                     }}>
-                        {iconForLeaveType(typeName)} {typeName ?? '—'}
+                        {iconForLeaveType(typeName, leaveType?.icon)}{typeName ?? '—'}
                     </Box>
                 </Box>
 
