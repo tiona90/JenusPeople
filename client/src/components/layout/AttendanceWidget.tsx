@@ -8,6 +8,9 @@ import Typography from '@mui/material/Typography'
 import { softBg } from '../../lib/theme-tokens'
 import { getAppSettings } from '../../lib/api'
 import { breakAllowanceMinutes, breakClock, formatClock, type BreakClock } from '../../lib/break-policy'
+import {
+    alarmAlreadyFired, isBreakEnding, markAlarmFired, notifyBreakEnding, playBreakAlarm, requestAlarmPermission,
+} from '../../lib/break-alarm'
 import { queryKeys } from '../../lib/hooks/queryKeys'
 import {
     AppDialog,
@@ -155,6 +158,12 @@ function BreakOverlay({ open, clock, allowanceMinutes, idle, since, workedLabel,
                     </Box>
                 </Box>
 
+                {isBreakEnding(clock) && (
+                    <Typography role="alert" sx={{ fontSize: 16, fontWeight: 600, color: '#FDE68A' }}>
+                        Your break ends in {Math.max(1, Math.ceil(clock!.seconds / 60))} min — time to resume work.
+                    </Typography>
+                )}
+
                 <Typography sx={{ fontSize: 14, color: 'rgba(255,255,255,0.8)' }}>
                     {since && <>Since {formatTime12(since)} · </>}{workedLabel} worked today
                 </Typography>
@@ -216,6 +225,22 @@ export default function AttendanceWidget({ enabled }: { enabled: boolean }) {
         setWasOnBreak(onBreak)
         if (!onBreak) setShowBreakOverlay(false)
     }
+
+    // Three minutes before the allowance runs out: beep, bring the full-screen break
+    // back up and notify (once per break, an idle auto-break excepted — nobody chose it).
+    const breakSince = today?.onBreakSince ?? null
+    const ending = isBreakEnding(clock) && !today?.isAutoBreak
+    useEffect(() => {
+        if (!ending || !breakSince || alarmAlreadyFired(breakSince)) return
+        markAlarmFired(breakSince)
+        playBreakAlarm()
+        notifyBreakEnding()
+        setShowBreakOverlay(true)
+    }, [ending, breakSince])
+    // Ask for notification permission when a break starts (a click put us here).
+    useEffect(() => {
+        if (onBreak) requestAlarmPermission()
+    }, [onBreak])
 
     if (!enabled) return null
 
