@@ -198,12 +198,13 @@ describe('the daily breakdown files each entry under its own date', () => {
         expect(dayCard('2026-09-25').getByText('13.0h')).toBeInTheDocument()
     })
 
-    it('names the project by its code rather than its id', async () => {
+    it('names the project by its name, without its code or id', async () => {
         await expandBreakdown()
 
         const monday = dayCard('2026-09-21')
-        expect(monday.getByText('ELLS-001')).toBeInTheDocument()
-        expect(monday.getByText('CJS-001')).toBeInTheDocument()
+        expect(monday.getByText('Eurobank Lasernet')).toBeInTheDocument()
+        expect(monday.getByText('CDB jDocs')).toBeInTheDocument()
+        expect(screen.queryByText('ELLS-001')).not.toBeInTheDocument()
         expect(screen.queryByText(/Project #/)).not.toBeInTheDocument()
     })
 })

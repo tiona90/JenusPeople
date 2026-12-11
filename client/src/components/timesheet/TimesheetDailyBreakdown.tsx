@@ -26,8 +26,7 @@ import type { TimesheetEntry } from '../../lib/types/timesheet-entry'
 
 type Entry = {
     hours: number
-    projectCode: string
-    projectName: string | null
+    project: string
     task: string | null
     tags: string[]
     activities: string | null
@@ -113,11 +112,10 @@ export default function TimesheetDailyBreakdown({
                     .map((id) => activityById.get(id)?.name)
                     .filter((n): n is string => !!n)
                 const workTask = e.workTaskId != null ? taskById.get(e.workTaskId) : undefined
-                const code = project?.code || project?.name || `Project #${e.projectId}`
                 return {
                     hours: Number(e.hoursWorked),
-                    projectCode: code,
-                    projectName: project?.name && project.name !== code ? project.name : null,
+                    // The name alone: the code is the catalogue's handle, not the reviewer's.
+                    project: project?.name || project?.code || `Project #${e.projectId}`,
                     task: workTask ? `Task: ${workTask.title}` : null,
                     // Blank parts are left out, so an untyped entry reads as project alone.
                     tags: [type, component].filter((t): t is string => !!t),
@@ -166,7 +164,7 @@ function WeekSummary({ days }: { days: Day[] }) {
     const flagged = days.filter((d) => d.mismatch).length
     const byProject = new Map<string, number>()
     for (const d of days) for (const e of d.entries) {
-        byProject.set(e.projectCode, (byProject.get(e.projectCode) ?? 0) + e.hours)
+        byProject.set(e.project, (byProject.get(e.project) ?? 0) + e.hours)
     }
     const projects = [...byProject.entries()].sort((a, b) => b[1] - a[1])
 
@@ -317,10 +315,7 @@ function EntryDetail({ entry: e }: { entry: Entry }) {
     return (
         <Box sx={{ minWidth: 0 }}>
             <Stack direction="row" flexWrap="wrap" useFlexGap columnGap={1} rowGap={0.25} alignItems="baseline">
-                <Box component="span" sx={{ color: 'primary.main', fontWeight: 700, fontSize: 13 }}>{e.projectCode}</Box>
-                {e.projectName && (
-                    <Box component="span" sx={{ color: 'text.secondary', fontSize: 12 }}>{e.projectName}</Box>
-                )}
+                <Box component="span" sx={{ color: 'primary.main', fontWeight: 700, fontSize: 13 }}>{e.project}</Box>
                 {e.task && (
                     <Box component="span" sx={{ color: 'text.primary', fontSize: 12, fontWeight: 500 }}>{e.task}</Box>
                 )}
@@ -409,7 +404,7 @@ function DayCards({ days }: { days: Day[] }) {
                                                     {e.hours.toFixed(1)}h
                                                 </Box>
                                                 <Box component="span" sx={{ color: 'primary.main', fontWeight: 600, fontSize: 11 }}>
-                                                    {e.projectCode}
+                                                    {e.project}
                                                 </Box>
                                             </Stack>
                                             {detail && (

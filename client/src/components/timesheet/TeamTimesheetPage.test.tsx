@@ -158,8 +158,9 @@ describe('the View dialog files each entry under its own day', () => {
         await waitFor(() => expect(dialog.querySelector('[data-day="2026-09-21"]')).not.toBeNull())
         const monday = dialog.querySelector('[data-day="2026-09-21"]') as HTMLElement | null
         // The project catalogue lands a tick after the entries; until it does the
-        // card names the project by id, so wait for the code rather than assert it.
-        expect(await within(monday!).findByText('ELLS-001')).toBeInTheDocument()
+        // card names the project by id, so wait for the name rather than assert it.
+        expect(await within(monday!).findByText('Eurobank Lasernet')).toBeInTheDocument()
+        expect(within(monday!).queryByText('ELLS-001')).not.toBeInTheDocument()
         expect(within(monday!).getByText('8.0h')).toBeInTheDocument()
         expect(within(monday!).getByText('ZX')).toBeInTheDocument()
 
@@ -189,7 +190,7 @@ describe('the View dialog sums up the week before the days', () => {
         await waitFor(() => expect(dialog.querySelector('[data-day="2026-09-21"]')).not.toBeNull())
 
         const summary = within(within(dialog).getByTestId('week-summary'))
-        expect(await summary.findByText('ELLS-001')).toBeInTheDocument()
+        expect(await summary.findByText('Eurobank Lasernet')).toBeInTheDocument()
         expect(summary.getByText('9.0h')).toBeInTheDocument()
         expect(summary.getByText('2 of 5')).toBeInTheDocument()
         expect(summary.getByText('6.0h')).toBeInTheDocument()
