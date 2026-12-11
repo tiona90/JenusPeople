@@ -163,7 +163,7 @@ const Topbar = observer(function Topbar() {
 
     const employeeMerged = [...employeeLeaveItems, ...employeeTsItems]
         .sort((a, b) => b.ts - a.ts)
-        .slice(0, 8)
+        .slice(0, 50)
 
     const employeeNotifications = employeeLeaveItems.map(e => e.item)
     const employeeTsNotifications = employeeTsItems.map(e => e.item)
@@ -216,7 +216,7 @@ const Topbar = observer(function Topbar() {
     const unreadEmployeeNotifs = employeeNotifications.filter((item) => !readEmployeeSet.has(item.id))
     const unreadEmployeeTsNotifs = employeeTsNotifications.filter((item) => !readEmployeeTsSet.has(item.id))
     const recentThreshold = Date.now() - recentWindowDays * 24 * 60 * 60 * 1000
-    const systemNotifications = (systemErrors ?? []).slice(0, 8)
+    const systemNotifications = (systemErrors ?? []).slice(0, 50)
     const isSystemErrorUnread = (id: number, lastOccurredAtUtc: string) => !readSystemSet.has(systemErrorReadKey(id, lastOccurredAtUtc))
     const unreadSystemErrors = systemNotifications.filter((e) => isSystemErrorUnread(e.id, e.lastOccurredAtUtc))
     const unreadCount = shouldUseManagerNotifications
@@ -227,10 +227,10 @@ const Topbar = observer(function Topbar() {
               + unreadEmployeeTsNotifs.filter((item) => new Date(item.changedAt).getTime() >= recentThreshold).length
               + unreadMyTasks.length
 
-    const managerNotifications = unreadManagerRequests.slice(0, 6)
-    const managerTsNotifications = unreadManagerTimesheets.slice(0, 6)
-    const managerTaskNotifications = unreadManagerTasks.slice(0, 6)
-    const myTaskNotifications = shouldFetchTasks ? unreadMyTasks.slice(0, 6) : []
+    const managerNotifications = unreadManagerRequests.slice(0, 50)
+    const managerTsNotifications = unreadManagerTimesheets.slice(0, 50)
+    const managerTaskNotifications = unreadManagerTasks.slice(0, 50)
+    const myTaskNotifications = shouldFetchTasks ? unreadMyTasks.slice(0, 50) : []
     const isLoading = shouldUseManagerNotifications
         ? (isLoadingLeaves || isLoadingTimesheets || isLoadingTasks)
         : shouldUseSystemNotifications
@@ -486,7 +486,7 @@ const Topbar = observer(function Topbar() {
                 onClose={() => setAnchorEl(null)}
                 transformOrigin={{ horizontal: 'right', vertical: 'top' }}
                 anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
-                slotProps={{ paper: { sx: { minWidth: 280, maxWidth: 360 } } }}
+                slotProps={{ paper: { sx: { minWidth: 280, maxWidth: 360, maxHeight: 'min(420px, calc(100vh - 96px))', overflowY: 'auto' } } }}
             >
                 <MenuItem disabled>
                     <Typography variant="subtitle2" fontWeight={700}>Notifications</Typography>
