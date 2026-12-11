@@ -37,9 +37,11 @@ import {
     getProjectTypes,
     getTimesheet,
     getTimesheetTaskOptions,
+    recallTimesheet,
     submitTimesheet,
     updateTimesheetEntry,
 } from '../../lib/api'
+import { canRecallTimesheet, weekendLockedNote } from '../../lib/timesheet-week'
 import { useStore } from '../../lib/mobx'
 import { formatElapsed, formatTime12, useAttendanceToday, useLiveElapsedMinutes } from '../../lib/hooks/useAttendance'
 import { retainedActivityIds } from '../../lib/project-activities'
@@ -326,7 +328,7 @@ export default function NewTimesheetPage({ user }: { user: UserInfo }) {
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
     const [error, setError] = useState('')
     const [taskErrors, setTaskErrors] = useState<Record<string, TimesheetTaskFieldErrors>>({})
-    const [pendingMode, setPendingMode] = useState<'draft' | 'submit' | null>(null)
+    const [pendingMode, setPendingMode] = useState<'draft' | 'submit' | 'recall' | null>(null)
     const [snack, setSnack] = useState<string>('')
 
     // Approved leave locks the days it covers in full; a half day only says so.
@@ -714,6 +716,29 @@ export default function NewTimesheetPage({ user }: { user: UserInfo }) {
         }
     }
 
+    // Take an undecided submission back so hours can be added — weekend work done
+    // after a Friday submit is the usual reason. Resubmitting sends it through review.
+    const canRecall = canRecallTimesheet(currentTs)
+    const handleRecall = async () => {
+        if (!currentTs) return
+        setError('')
+        setPendingMode('recall')
+        try {
+            await recallTimesheet(currentTs.id)
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['timesheets'] }),
+                queryClient.invalidateQueries({ queryKey: ['timesheet', currentTs.id] }),
+            ])
+            lastLoadedKeyRef.current = ''
+            setSnack('Timesheet recalled — add your hours and submit again')
+        } catch (err) {
+            const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+            setError(message || 'Failed to recall the timesheet. Please try again.')
+        } finally {
+            setPendingMode(null)
+        }
+    }
+
     const isBusy = pendingMode !== null
     const showLoading = !!currentTs?.id && isLoadingDetail && !tsDetail
 
@@ -856,6 +881,7 @@ export default function NewTimesheetPage({ user }: { user: UserInfo }) {
                                 isToday={isToday}
                                 isWeekend={isWeekend}
                                 isFuture={isFuture}
+                                futureNote={isWeekend && isFuture ? weekendLockedNote(currentTs?.status) : undefined}
                                 leaveDay={leaveDay}
                                 isOpen={bucket.open && !locked}
                                 tasks={bucket.tasks}
@@ -956,9 +982,21 @@ export default function NewTimesheetPage({ user }: { user: UserInfo }) {
                         </Button>
                     </Stack>
                 )}
+                {!isEditable && canRecall && (
+                    <Button
+                        variant="outlined"
+                        onClick={() => void handleRecall()}
+                        disabled={isBusy}
+                        startIcon={pendingMode === 'recall' ? <CircularProgress size={14} color="inherit" /> : null}
+                        title="Take the timesheet back from review to add hours, e.g. weekend work, then submit it again"
+                        sx={{ textTransform: 'none', fontSize: 13 }}
+                    >
+                        {pendingMode === 'recall' ? 'Recalling…' : 'Recall to add hours'}
+                    </Button>
+                )}
             </Box>
 
-            {error && <Alert severity="error" sx={{ mt: 1.5, fontSize: 13 }}>{error}</Alert>}
+            {error &&<Alert severity="error" sx={{ mt: 1.5, fontSize: 13 }}>{error}</Alert>}
 
             <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mt: 1.25, px: 0.5 }}>
                 <Typography sx={{ fontSize: 14, lineHeight: 1 }}>💡</Typography>
@@ -1094,6 +1132,8 @@ type DayCardProps = {
     isToday: boolean
     isWeekend: boolean
     isFuture: boolean
+    /** Replaces "Locked · future date" — a weekend day says how weekend work gets logged. */
+    futureNote?: string
     /** Approved leave on this day; a full day locks the card like a future date. */
     leaveDay?: LeaveDay
     isOpen: boolean
@@ -1166,7 +1206,7 @@ function AutoFillBanner({ text, onAutoFill }: { text: string; onAutoFill: () => 
 }
 
 function DayCard({
-    dow, dom, dayName, isToday, isWeekend, isFuture, leaveDay, isOpen,
+    dow, dom, dayName, isToday, isWeekend, isFuture, futureNote, leaveDay, isOpen,
     tasks, taskErrors, dayTotal, taskCount,
     activeProjects,
     catalogues,
@@ -1188,7 +1228,7 @@ function DayCard({
     const metaText = onLeave
         ? `Locked · ${describeLeaveDay(leaveDay!)}`
         : isFuture
-        ? 'Locked · future date'
+        ? (futureNote ?? 'Locked · future date')
         : leaveDay && taskCount === 0
             ? describeLeaveDay(leaveDay)
         : isWeekend

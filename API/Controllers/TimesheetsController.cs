@@ -216,6 +216,26 @@ namespace API.Controllers
             return HandleResult(result);
         }
 
+        // PATCH: api/timesheets/{id}/recall — the owner takes their own submission back
+        // before anyone has decided it (weekend work logged after a Friday submit).
+        [HttpPatch("{id}/recall")]
+        [Authorize]
+        public async Task<IActionResult> RecallTimesheet(string id, CancellationToken cancellationToken)
+        {
+            var result = await Mediator.Send(new Application.Timesheets.Commands.RecallTimesheet.Command
+            {
+                Id = id,
+                RequestingUserId = ResolveUserId(),
+            }, cancellationToken);
+
+            if (result.IsSuccess)
+            {
+                await NotifyForTimesheetAsync(id, cancellationToken);
+            }
+
+            return HandleResult(result);
+        }
+
         // PATCH: api/timesheets/{id}/approve
         [HttpPatch("{id}/approve")]
         [Authorize(Roles = AppRoles.LeaveAndTimeDecisionRoles)]

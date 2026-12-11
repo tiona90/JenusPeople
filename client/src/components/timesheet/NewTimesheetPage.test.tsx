@@ -80,6 +80,8 @@ interface Setup {
     taskOptions?: TimesheetTaskOption[]
     sheet?: Timesheet
     leaves?: AnnualLeave[]
+    /** A sheet that is not editable renders no pickers to wait for. */
+    readOnly?: boolean
 }
 
 async function renderPage(s: Setup = {}) {
@@ -104,7 +106,7 @@ async function renderPage(s: Setup = {}) {
     )
     // Today's card opens by itself; its one row is the row under test. The columns
     // follow the catalogues, so wait for every query to land before asserting.
-    if (!s.leaves?.length) await screen.findByRole('combobox', { name: 'Project' })
+    if (!s.leaves?.length && !s.readOnly) await screen.findByRole('combobox', { name: 'Project' })
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
 }
 
@@ -401,5 +403,29 @@ describe('NewTimesheetPage — a day of approved leave', () => {
         await renderPage({ leaves: [leaveToday({ status: 'Pending' })] })
         expect(await screen.findByRole('combobox', { name: 'Project' })).toBeInTheDocument()
         expect(screen.queryByText(/On leave/)).not.toBeInTheDocument()
+    })
+})
+
+describe('NewTimesheetPage — recalling a submitted week', () => {
+    it('offers Recall on a submitted week and calls the API', async () => {
+        api.recallTimesheet.mockResolvedValue()
+        await renderPage({ sheet: { ...sheetWith({}), status: 'Submitted' }, readOnly: true })
+
+        expect(screen.queryByRole('button', { name: /Submit for approval/ })).toBeNull()
+        fireEvent.click(await screen.findByRole('button', { name: 'Recall to add hours' }))
+
+        await waitFor(() => expect(api.recallTimesheet).toHaveBeenCalledWith('ts-1'))
+    })
+
+    it('offers no Recall on an approval somebody else gave', async () => {
+        await renderPage({ sheet: { ...sheetWith({}), status: 'Approved', selfCertified: false }, readOnly: true })
+
+        expect(screen.queryByRole('button', { name: 'Recall to add hours' })).toBeNull()
+    })
+
+    it('offers no Recall on a draft — it is already editable', async () => {
+        await renderPage({ sheet: sheetWith({}) })
+
+        expect(screen.queryByRole('button', { name: 'Recall to add hours' })).toBeNull()
     })
 })

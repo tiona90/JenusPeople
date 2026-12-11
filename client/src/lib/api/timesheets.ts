@@ -64,6 +64,11 @@ export async function submitTimesheet(id: string): Promise<void> {
     await apiClient.patch(`/timesheets/${id}/submit`);
 }
 
+/** The owner takes their own undecided submission back to Draft (or Rejected) to add hours. */
+export async function recallTimesheet(id: string): Promise<void> {
+    await apiClient.patch(`/timesheets/${id}/recall`);
+}
+
 export async function approveTimesheet(id: string): Promise<void> {
     await apiClient.patch(`/timesheets/${id}/approve`);
 }
@@ -72,7 +77,7 @@ export async function rejectTimesheet(id: string, comment: string): Promise<void
     await apiClient.patch(`/timesheets/${id}/reject`, { comment });
 }
 
-/** The HR Administrator takes an approval back: the sheet returns to Submitted for the manager to review again. */
+/** The HR Administrator takes an approval back: the sheet returns to Rejected for the employee to correct and resubmit. */
 export async function reopenTimesheet(id: string, comment: string): Promise<void> {
     await apiClient.patch(`/timesheets/${id}/reopen`, { comment });
 }
