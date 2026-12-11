@@ -25,6 +25,8 @@ import {
     approveButtonLabel, approveOutcome, canApproveInDialog, canDecide, canRejectInDialog, isOpenStatus, statusChipLabel,
 } from '../../lib/approval-stage'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
+import { downloadCsv } from '../../lib/csv'
+import { leavesToCsv } from '../../lib/leave-csv'
 import { isAdministrator, isHrAdministrator } from '../../lib/roles'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import type { AnnualLeave, AnnualLeaveStatus, LeaveStatusHistory, UserInfo } from '../../lib/types'
@@ -188,6 +190,18 @@ function inLeaveTab(status: AnnualLeaveStatus, tab: StatusTab) {
     return true
 }
 
+const FILTER_SX = {
+    fontSize: 12,
+    '& .MuiSelect-select': { py: '5px', px: '10px' },
+    '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
+}
+
+const DATE_SX = {
+    width: 150,
+    '& .MuiInputBase-input': { fontSize: 12, py: '6px' },
+    '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
+}
+
 const TH = {
     py: '10px',
     px: '14px',
@@ -217,6 +231,11 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
     const defaultTab: StatusTab = isManager && !isAdmin ? 'pending' : 'all'
     const [statusTab, setStatusTab] = useState<StatusTab>(defaultTab)
     const [deptFilter, setDeptFilter] = useState('all')
+    const [search, setSearch] = useState('')
+    const [typeFilter, setTypeFilter] = useState('all')
+    // YYYY-MM-DD from the date inputs; a request is shown when it overlaps the range.
+    const [fromDate, setFromDate] = useState('')
+    const [toDate, setToDate] = useState('')
     const [actionTarget, setActionTarget] = useState<string | null>(null)
     const [viewLeave, setViewLeave] = useState<AnnualLeave | null>(null)
     const [rejectTarget, setRejectTarget] = useState<AnnualLeave | null>(null)
@@ -328,11 +347,28 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
         )
     }
 
-    // The department filter first, so the status counts agree with what each tab shows.
-    const inDept = useMemo(
-        () => deptFilter === 'all' ? allLeaves : allLeaves.filter((l) => l.departmentName === deptFilter),
-        [allLeaves, deptFilter],
-    )
+    // The leave types this manager's requests use, so the picker offers nothing empty.
+    const typeOptions = useMemo(() => {
+        const ids = new Set(allLeaves.map((l) => l.leaveTypeId).filter((id): id is number => id != null))
+        return leaveTypes.filter((lt) => ids.has(lt.id)).sort((a, b) => a.name.localeCompare(b.name))
+    }, [allLeaves, leaveTypes])
+
+    const hasFilters = search.trim() !== '' || typeFilter !== 'all' || fromDate !== '' || toDate !== '' || deptFilter !== 'all'
+    const clearFilters = () => { setSearch(''); setTypeFilter('all'); setFromDate(''); setToDate(''); setDeptFilter('all') }
+
+    // Every filter but the status first, so the tab counts agree with what each tab shows.
+    const inDept = useMemo(() => {
+        let list = allLeaves
+        if (deptFilter !== 'all') list = list.filter((l) => l.departmentName === deptFilter)
+        if (typeFilter !== 'all') list = list.filter((l) => l.leaveTypeId === Number(typeFilter))
+        /* Leave dates are calendar dates: compared as YYYY-MM-DD strings, never through
+           Date, so no time zone can move a day. */
+        if (fromDate) list = list.filter((l) => l.endDate.slice(0, 10) >= fromDate)
+        if (toDate) list = list.filter((l) => l.startDate.slice(0, 10) <= toDate)
+        const q = search.trim().toLowerCase()
+        if (q) list = list.filter((l) => l.employeeName.toLowerCase().includes(q))
+        return list
+    }, [allLeaves, deptFilter, typeFilter, fromDate, toDate, search])
 
     const filtered = useMemo(
         () => inDept
@@ -388,22 +424,99 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                 >
                     <StatusFilter options={tabs} value={statusTab} onChange={setStatusTab} />
 
+                    {/* The same CSV as HR's Leave Management, of the rows on screen — the
+                        list is already scoped to the manager's departments. */}
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={filtered.length === 0}
+                        onClick={() => downloadCsv(
+                            leavesToCsv(filtered, leaveTypeById, histories),
+                            `leave-requests-${new Date().toISOString().slice(0, 10)}.csv`,
+                        )}
+                        sx={{ fontSize: 12, textTransform: 'none', px: 1.5, py: '4px' }}
+                    >
+                        ⤓ Export CSV
+                    </Button>
+                </Box>
+
+                {/* Search and filters */}
+                <Box
+                    sx={{
+                        px: '14px',
+                        py: '10px',
+                        borderBottom: '1px solid', borderColor: 'divider',
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 1,
+                    }}
+                >
+                    <TextField
+                        size="small"
+                        placeholder="Search by name…"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        slotProps={{ htmlInput: { 'aria-label': 'Search by name' } }}
+                        sx={{
+                            minWidth: 220,
+                            '& .MuiInputBase-input': { fontSize: 12, py: '6px' },
+                            '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
+                        }}
+                    />
+                    {typeOptions.length > 0 && (
+                        <Select
+                            size="small"
+                            value={typeFilter}
+                            onChange={(e) => setTypeFilter(e.target.value)}
+                            sx={FILTER_SX}
+                        >
+                            <MenuItem value="all">All leave types</MenuItem>
+                            {typeOptions.map((lt) => (
+                                <MenuItem key={lt.id} value={String(lt.id)}>{lt.name}</MenuItem>
+                            ))}
+                        </Select>
+                    )}
+                    <Stack direction="row" spacing={0.75} alignItems="center">
+                        <TextField
+                            size="small"
+                            type="date"
+                            value={fromDate}
+                            onChange={(e) => setFromDate(e.target.value)}
+                            slotProps={{ htmlInput: { 'aria-label': 'From date', max: toDate || undefined } }}
+                            sx={DATE_SX}
+                        />
+                        <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>to</Typography>
+                        <TextField
+                            size="small"
+                            type="date"
+                            value={toDate}
+                            onChange={(e) => setToDate(e.target.value)}
+                            slotProps={{ htmlInput: { 'aria-label': 'To date', min: fromDate || undefined } }}
+                            sx={DATE_SX}
+                        />
+                    </Stack>
                     {isAdmin && departments.length > 0 && (
                         <Select
                             size="small"
                             value={deptFilter}
                             onChange={(e) => setDeptFilter(e.target.value)}
-                            sx={{
-                                fontSize: 12, mr: 1,
-                                '& .MuiSelect-select': { py: '5px', px: '10px' },
-                                '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
-                            }}
+                            sx={FILTER_SX}
                         >
                             <MenuItem value="all">All Departments</MenuItem>
                             {departments.map((d) => (
                                 <MenuItem key={d} value={d}>{d}</MenuItem>
                             ))}
                         </Select>
+                    )}
+                    {hasFilters && (
+                        <Button
+                            size="small"
+                            onClick={clearFilters}
+                            sx={{ fontSize: 12, textTransform: 'none', fontWeight: 600 }}
+                        >
+                            Clear filters
+                        </Button>
                     )}
                 </Box>
 
@@ -413,7 +526,9 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                         <CircularProgress size={24} />
                     </Box>
                 ) : filtered.length === 0 ? (
-                    <EmptyQueue {...EMPTY[statusTab]} success={statusTab === 'pending'} />
+                    hasFilters
+                        ? <EmptyQueue title="No matching requests" body="Nothing on this tab matches the search and filters." />
+                        : <EmptyQueue {...EMPTY[statusTab]} success={statusTab === 'pending'} />
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Table sx={{ width: '100%', borderCollapse: 'collapse' }}>

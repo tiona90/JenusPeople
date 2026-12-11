@@ -31,6 +31,7 @@ import { EmptyQueue, Initials } from '../ui/ReviewQueue'
 import { exactDateTime, relativeDayLabel, ROW_BTN } from '../../lib/review-queue'
 import MismatchChip from './MismatchChip'
 import TimesheetDailyBreakdown from './TimesheetDailyBreakdown'
+import { useTimesheetCsvExport } from './use-timesheet-csv-export'
 
 
 const STATUS_COLORS: Record<string, { bg: SxColor; color: string }> = {
@@ -159,6 +160,23 @@ function WeekBars({ hours }: { hours?: number[] }) {
     )
 }
 
+/* "Week of 30 Nov – 4 Dec 2026", from the sheet's Monday. Timesheet dates are calendar
+   dates with no zone, so the key is the first ten characters and the Date is built at
+   local midnight — never read back through toISOString. */
+function weekLabel(mondayIso: string): string {
+    const [y, m, d] = mondayIso.split('-').map(Number)
+    const start = new Date(y, m - 1, d)
+    const end = new Date(y, m - 1, d + 4)
+    const fmt = (x: Date) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    return `Week of ${fmt(start)} – ${fmt(end)} ${end.getFullYear()}`
+}
+
+const FILTER_SX = {
+    fontSize: 12,
+    '& .MuiSelect-select': { py: '5px', px: '10px' },
+    '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
+}
+
 const TH = {
     py: '10px',
     px: '14px',
@@ -186,6 +204,9 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
 
     const [statusTab, setStatusTab] = useState<StatusTab>('pending')
     const [deptFilter, setDeptFilter] = useState('all')
+    const [search, setSearch] = useState('')
+    const [weekFilter, setWeekFilter] = useState('all')
+    const [projectFilter, setProjectFilter] = useState('all')
     const [actionTarget, setActionTarget] = useState<string | null>(null)
     const [viewTs, setViewTs] = useState<Timesheet | null>(null)
     const [rejectTarget, setRejectTarget] = useState<Timesheet | null>(null)
@@ -289,12 +310,36 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
 
     const needsAction = (status: TimesheetStatus) => status === 'Submitted' || status === 'Resubmitted'
 
-    // The department filter first, so the status counts agree with what each tab shows.
+    // The week and project pickers offer only what the manager's sheets contain.
+    const weekOptions = useMemo(
+        () => Array.from(new Set(timesheets.map((t) => t.periodStart.slice(0, 10)))).sort((a, b) => b.localeCompare(a)),
+        [timesheets],
+    )
+    const projectOptions = useMemo(() => {
+        const byId = new Map<number, string>()
+        for (const t of timesheets) for (const p of t.projectSummaries ?? []) byId.set(p.projectId, p.name)
+        return Array.from(byId, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+    }, [timesheets])
+
+    const hasFilters = search.trim() !== '' || weekFilter !== 'all' || projectFilter !== 'all' || deptFilter !== 'all'
+    const clearFilters = () => { setSearch(''); setWeekFilter('all'); setProjectFilter('all'); setDeptFilter('all') }
+
+    // Every filter but the status first, so the tab counts agree with what each tab shows.
     const inDept = useMemo(() => {
-        if (!isAdmin || deptFilter === 'all') return timesheets
-        const deptId = departments.find((d) => d.name === deptFilter)?.id
-        return deptId != null ? timesheets.filter((t) => t.departmentId === deptId) : timesheets
-    }, [timesheets, deptFilter, departments, isAdmin])
+        let list = timesheets
+        if (isAdmin && deptFilter !== 'all') {
+            const deptId = departments.find((d) => d.name === deptFilter)?.id
+            if (deptId != null) list = list.filter((t) => t.departmentId === deptId)
+        }
+        if (weekFilter !== 'all') list = list.filter((t) => t.periodStart.slice(0, 10) === weekFilter)
+        if (projectFilter !== 'all') {
+            const pid = Number(projectFilter)
+            list = list.filter((t) => (t.projectSummaries ?? []).some((p) => p.projectId === pid))
+        }
+        const q = search.trim().toLowerCase()
+        if (q) list = list.filter((t) => t.employeeName.toLowerCase().includes(q))
+        return list
+    }, [timesheets, deptFilter, departments, isAdmin, weekFilter, projectFilter, search])
 
     const filtered = useMemo(() => {
         return inDept.filter((t) => inTab(t, statusTab)).sort((a, b) => {
@@ -321,6 +366,8 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
         () => Array.from(new Set(departments.map((d) => d.name))).sort(),
         [departments]
     )
+
+    const { exporting, exportCsv } = useTimesheetCsvExport()
 
     const isPendingView = viewTs ? needsAction(viewTs.status) && !isOwn(viewTs) : false
     const isActioning = viewTs ? actionTarget === viewTs.id : false
@@ -356,22 +403,90 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                 >
                     <StatusFilter options={tabs} value={statusTab} onChange={setStatusTab} />
 
+                    {/* The same CSV as HR's All Timesheets, of the rows on screen — the
+                        list is already scoped to the manager's departments. */}
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => void exportCsv(filtered)}
+                        disabled={filtered.length === 0 || exporting}
+                        sx={{ fontSize: 12, textTransform: 'none', px: 1.5, py: '4px' }}
+                    >
+                        {exporting ? 'Preparing CSV…' : '⤓ Export CSV'}
+                    </Button>
+                </Box>
+
+                {/* Search and filters */}
+                <Box
+                    sx={{
+                        px: '14px',
+                        py: '10px',
+                        borderBottom: '1px solid', borderColor: 'divider',
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 1,
+                    }}
+                >
+                    <TextField
+                        size="small"
+                        placeholder="Search by name…"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        slotProps={{ htmlInput: { 'aria-label': 'Search by name' } }}
+                        sx={{
+                            minWidth: 220,
+                            '& .MuiInputBase-input': { fontSize: 12, py: '6px' },
+                            '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
+                        }}
+                    />
+                    <Select
+                        size="small"
+                        value={weekFilter}
+                        onChange={(e) => setWeekFilter(e.target.value)}
+                        inputProps={{ 'aria-label': 'Week' }}
+                        sx={FILTER_SX}
+                    >
+                        <MenuItem value="all">All weeks</MenuItem>
+                        {weekOptions.map((w) => (
+                            <MenuItem key={w} value={w}>{weekLabel(w)}</MenuItem>
+                        ))}
+                    </Select>
+                    {projectOptions.length > 0 && (
+                        <Select
+                            size="small"
+                            value={projectFilter}
+                            onChange={(e) => setProjectFilter(e.target.value)}
+                            inputProps={{ 'aria-label': 'Project' }}
+                            sx={FILTER_SX}
+                        >
+                            <MenuItem value="all">All projects</MenuItem>
+                            {projectOptions.map((p) => (
+                                <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>
+                            ))}
+                        </Select>
+                    )}
                     {isAdmin && deptNames.length > 0 && (
                         <Select
                             size="small"
                             value={deptFilter}
                             onChange={(e) => setDeptFilter(e.target.value)}
-                            sx={{
-                                fontSize: 12, mr: 1,
-                                '& .MuiSelect-select': { py: '5px', px: '10px' },
-                                '& fieldset': { borderColor: '#D1D5DB', borderRadius: '6px' },
-                            }}
+                            sx={FILTER_SX}
                         >
                             <MenuItem value="all">All Departments</MenuItem>
                             {deptNames.map((d) => (
                                 <MenuItem key={d} value={d}>{d}</MenuItem>
                             ))}
                         </Select>
+                    )}
+                    {hasFilters && (
+                        <Button
+                            size="small"
+                            onClick={clearFilters}
+                            sx={{ fontSize: 12, textTransform: 'none', fontWeight: 600 }}
+                        >
+                            Clear filters
+                        </Button>
                     )}
                 </Box>
 
@@ -381,7 +496,9 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
                         <CircularProgress size={24} />
                     </Box>
                 ) : filtered.length === 0 ? (
-                    <EmptyQueue {...EMPTY[statusTab]} success={statusTab === 'pending'} />
+                    hasFilters
+                        ? <EmptyQueue title="No matching timesheets" body="Nothing on this tab matches the search and filters." />
+                        : <EmptyQueue {...EMPTY[statusTab]} success={statusTab === 'pending'} />
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Table sx={{ width: '100%', borderCollapse: 'collapse' }}>

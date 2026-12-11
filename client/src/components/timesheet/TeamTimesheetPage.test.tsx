@@ -216,6 +216,46 @@ describe('the View dialog sums up the week before the days', () => {
     })
 })
 
+/*
+ * A Manager exports the same CSV as HR's All Timesheets, of the rows the current tab
+ * shows — the list is already scoped to their departments by the server.
+ */
+describe('Team Timesheets exports a CSV', () => {
+    it('downloads one row per entry of the sheets in the current tab', async () => {
+        const blobs: Blob[] = []
+        const createObjectURL = vi.fn((b: Blob) => { blobs.push(b); return 'blob:csv' })
+        const revokeObjectURL = vi.fn()
+        Object.assign(URL, { createObjectURL, revokeObjectURL })
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+        await renderPage(
+            [
+                sheet({ entries: [entry('2026-08-03', 6, 8, 'Payroll run')] }),
+                sheet({ id: 'ts-2', employeeName: 'Bella Approved', status: 'Approved', entries: [entry('2026-08-04', 4, 5)] }),
+            ],
+            [],
+        )
+        api.getDepartments.mockResolvedValue([{ id: 1, name: 'Delivery' }] as never)
+        api.getWorkTasks.mockResolvedValue([])
+
+        fireEvent.click(screen.getByRole('button', { name: /Export CSV/ }))
+
+        await waitFor(() => expect(click).toHaveBeenCalled())
+        // jsdom's Blob has no text(); FileReader reads it.
+        const csv = await new Promise<string>((resolve) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(reader.result as string)
+            reader.readAsText(blobs[0])
+        })
+        expect(csv).toContain('Athos Lamprou,Delivery,2026-08-03 to 2026-08-07,2026-08-03')
+        expect(csv).toContain('Eurobank Lasernet')
+        expect(csv).toContain('Payroll run')
+        // The Pending tab is showing, so the approved sheet is not in the file.
+        expect(csv).not.toContain('Bella Approved')
+        click.mockRestore()
+    })
+})
+
 describe('the View dialog names the task a row was logged against', () => {
     it('shows the task title beside the entry', async () => {
         await renderPage(
@@ -234,5 +274,59 @@ describe('the View dialog names the task a row was logged against', () => {
         const dialog = await screen.findByRole('dialog')
 
         expect(await within(dialog).findByText(/Task: Payroll export/)).toBeInTheDocument()
+    })
+})
+
+/*
+ * A Manager narrows the queue the way HR narrows All Timesheets: by name, week and
+ * project. The filters apply before the status tabs, so the counts follow them.
+ */
+describe('Team Timesheets search and filters', () => {
+    const athos = sheet({
+        periodStart: '2026-11-30T00:00:00',
+        periodEnd: '2026-12-06T00:00:00',
+        projectSummaries: [{ projectId: 6, code: 'ELLS-001', name: 'Eurobank Lasernet', hours: 8 }],
+    })
+    const bella = sheet({
+        id: 'ts-2',
+        employeeId: 'p-bella',
+        employeeName: 'Bella Georgiou',
+        periodStart: '2026-11-23T00:00:00',
+        periodEnd: '2026-11-29T00:00:00',
+        projectSummaries: [{ projectId: 4, code: 'CJS-001', name: 'CDB jDocs', hours: 8 }],
+    })
+
+    it('finds a sheet by the employee name', async () => {
+        await renderPage([athos, bella], [])
+
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search by name' }), { target: { value: 'bella' } })
+
+        expect(screen.getByText('Bella Georgiou')).toBeInTheDocument()
+        expect(screen.queryByText('Athos Lamprou')).not.toBeInTheDocument()
+    })
+
+    it('narrows to one week, and says so when nothing matches', async () => {
+        await renderPage([athos, bella], [])
+
+        fireEvent.mouseDown(screen.getAllByRole('combobox')[0])
+        fireEvent.click(await screen.findByRole('option', { name: 'Week of 30 Nov – 4 Dec 2026' }))
+        await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+
+        expect(screen.getByText('Athos Lamprou')).toBeInTheDocument()
+        expect(screen.queryByText('Bella Georgiou')).not.toBeInTheDocument()
+
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search by name' }), { target: { value: 'bella' } })
+        expect(screen.getByText('No matching timesheets')).toBeInTheDocument()
+    })
+
+    it('narrows to the sheets that logged a project', async () => {
+        await renderPage([athos, bella], [])
+
+        fireEvent.mouseDown(screen.getAllByRole('combobox')[1])
+        fireEvent.click(await screen.findByRole('option', { name: 'CDB jDocs' }))
+        await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+
+        expect(screen.getByText('Bella Georgiou')).toBeInTheDocument()
+        expect(screen.queryByText('Athos Lamprou')).not.toBeInTheDocument()
     })
 })
