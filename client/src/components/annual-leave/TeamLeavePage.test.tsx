@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnnualLeave, UserInfo } from '../../lib/types'
@@ -15,7 +15,14 @@ vi.mock('../../lib/api', () => ({
     updateLeaveStatus: vi.fn(),
 }))
 
+// The download itself is the browser's; the test reads what would be saved.
+vi.mock('../../lib/csv', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../lib/csv')>()),
+    downloadCsv: vi.fn(),
+}))
+
 const api = vi.mocked(await import('../../lib/api'))
+const csv = vi.mocked(await import('../../lib/csv'))
 
 const MANAGER: UserInfo = {
     id: 'u-manager',
@@ -175,5 +182,101 @@ describe('TeamLeavePage approval stages', () => {
 
         const row = await screen.findByRole('row', { name: /Maria Ioannou/ })
         expect(within(row).getByRole('button', { name: 'Approve' })).toBeEnabled()
+    })
+})
+
+/*
+ * A Manager exports the same CSV as HR's Leave Management, of the rows the current
+ * tab shows — the list is already scoped to their departments by the server.
+ */
+describe('TeamLeavePage CSV export', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        api.getLeaveStatusHistories.mockResolvedValue([])
+        api.getLeaveTypes.mockResolvedValue([{ id: 1, name: 'Annual Leave' }] as never)
+    })
+
+    it('downloads the requests in the current tab, without the private reason', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            { ...BASE_LEAVE, createdAt: '2026-02-20T09:00:00Z', duration: 'Full', delegateName: 'Andreas Georgiou' },
+            { ...BASE_LEAVE, id: 'L-2', employeeName: 'Petros Approved', status: 'Approved', createdAt: '2026-02-10T09:00:00Z', duration: 'Full' },
+        ] as never)
+
+        renderPage()
+        await screen.findByRole('row', { name: /Maria Ioannou/ })
+
+        fireEvent.click(screen.getByRole('button', { name: /Export CSV/ }))
+
+        expect(csv.downloadCsv).toHaveBeenCalledTimes(1)
+        const [file, name] = csv.downloadCsv.mock.calls[0]
+        expect(name).toMatch(/^leave-requests-\d{4}-\d{2}-\d{2}\.csv$/)
+        expect(file).toContain('Maria Ioannou,Engineering,Annual Leave,2026-03-04,2026-03-06')
+        expect(file).toContain('Andreas Georgiou')
+        // The Pending tab is showing, so the approved request is not in the file.
+        expect(file).not.toContain('Petros Approved')
+        expect(file).not.toContain('Family trip')
+    })
+})
+
+/*
+ * A Manager narrows the queue by name, leave type and dates. The filters apply
+ * before the status tabs, so the counts follow them. A date range shows every
+ * request that overlaps it — one day in both boxes is "who is off that day".
+ */
+describe('TeamLeavePage search and filters', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        api.getLeaveStatusHistories.mockResolvedValue([])
+        api.getLeaveTypes.mockResolvedValue([
+            { id: 1, name: 'Annual Leave' },
+            { id: 2, name: 'Sick Leave' },
+        ] as never)
+        api.getAnnualLeaves.mockResolvedValue([
+            { ...BASE_LEAVE, createdAt: '2026-02-20T09:00:00Z' },
+            {
+                ...BASE_LEAVE, id: 'L-2', employeeName: 'Petros Kyriakou', leaveTypeId: 2,
+                startDate: '2026-04-10', endDate: '2026-04-10', createdAt: '2026-02-21T09:00:00Z',
+            },
+        ] as never)
+    })
+
+    it('finds a request by the employee name', async () => {
+        renderPage()
+        await screen.findByRole('row', { name: /Maria Ioannou/ })
+
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search by name' }), { target: { value: 'petros' } })
+
+        expect(screen.getByRole('row', { name: /Petros Kyriakou/ })).toBeInTheDocument()
+        expect(screen.queryByRole('row', { name: /Maria Ioannou/ })).not.toBeInTheDocument()
+    })
+
+    it('shows the requests overlapping a date, and says so when none do', async () => {
+        renderPage()
+        await screen.findByRole('row', { name: /Maria Ioannou/ })
+
+        fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-03-05' } })
+        fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-03-05' } })
+
+        expect(screen.getByRole('row', { name: /Maria Ioannou/ })).toBeInTheDocument()
+        expect(screen.queryByRole('row', { name: /Petros Kyriakou/ })).not.toBeInTheDocument()
+
+        fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-03-07' } })
+        fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-03-09' } })
+        expect(screen.getByText('No matching requests')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+        expect(screen.getByRole('row', { name: /Petros Kyriakou/ })).toBeInTheDocument()
+    })
+
+    it('narrows to one leave type', async () => {
+        renderPage()
+        await screen.findByRole('row', { name: /Maria Ioannou/ })
+
+        fireEvent.mouseDown(screen.getByRole('combobox'))
+        fireEvent.click(await screen.findByRole('option', { name: 'Sick Leave' }))
+        await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+
+        expect(screen.getByRole('row', { name: /Petros Kyriakou/ })).toBeInTheDocument()
+        expect(screen.queryByRole('row', { name: /Maria Ioannou/ })).not.toBeInTheDocument()
     })
 })

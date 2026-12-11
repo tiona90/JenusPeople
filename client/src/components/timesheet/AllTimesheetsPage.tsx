@@ -16,25 +16,19 @@ import {
     getDepartments,
     getEmployeeProfiles,
     getProjects,
-    getProjectActivityTypes,
-    getProjectComponents,
-    getProjectTypes,
-    getTimesheet,
     getTimesheets,
-    getWorkTasks,
     rejectTimesheet,
     reopenTimesheet,
 } from '../../lib/api'
 import { useWeekTarget } from '../../lib/use-week-target'
 import type { Timesheet, TimesheetProjectSummary } from '../../lib/types/timesheet'
-import type { TimesheetEntry } from '../../lib/types/timesheet-entry'
 import { isTimesheetWithManager } from '../../lib/approval-stage'
 import { useAppSettings } from '../../lib/hooks/useAppSettings'
 import { useStore } from '../../lib/mobx'
 import { isHrAdministrator } from '../../lib/roles'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { ActionBtn, RejectReasonDialog } from '../ui'
-import { buildTimesheetsCsv } from './timesheet-csv'
+import { useTimesheetCsvExport } from './use-timesheet-csv-export'
 import MismatchChip from './MismatchChip'
 import TimesheetDailyBreakdown from './TimesheetDailyBreakdown'
 
@@ -451,22 +445,6 @@ export default function AllTimesheetsPage() {
         queryFn: getProjects,
     })
 
-    // Only used to name the entry types, components and activities in the CSV export.
-    const { data: projectTypes = [] } = useQuery({
-        queryKey: ['projectTypes'],
-        queryFn: getProjectTypes,
-    })
-
-    const { data: components = [] } = useQuery({
-        queryKey: ['projectComponents'],
-        queryFn: getProjectComponents,
-    })
-
-    const { data: activityTypes = [] } = useQuery({
-        queryKey: ['projectActivityTypes'],
-        queryFn: getProjectActivityTypes,
-    })
-
     const deptById = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments])
     /* A sheet filed by someone with no department — a System Administrator — carries none, so the
        id can be absent as well as unknown. The caller says how that should read. */
@@ -710,56 +688,7 @@ export default function AllTimesheetsPage() {
         await queryClient.invalidateQueries({ queryKey: ['timesheets'] })
     }
 
-    const [exporting, setExporting] = useState(false)
-
-    const exportCsv = async () => {
-        if (filtered.length === 0) return
-        setExporting(true)
-        try {
-            const projectById = new Map(projects.map((p) => [p.id, p]))
-            const typeById = new Map(projectTypes.map((t) => [t.id, t]))
-            const componentById = new Map(components.map((c) => [c.id, c]))
-            const activityById = new Map(activityTypes.map((a) => [a.id, a]))
-
-            /* The approved-project columns. HR reads every task in their departments; a System
-               Administrator is refused the task list, so their export leaves them blank
-               rather than failing. */
-            const tasks = await queryClient
-                .fetchQuery({ queryKey: ['work-tasks'], queryFn: getWorkTasks })
-                .catch(() => [])
-            const taskById = new Map(tasks.map((task) => [task.id, task]))
-
-            const details = await Promise.all(
-                filtered.map((t) =>
-                    queryClient.fetchQuery({
-                        queryKey: ['timesheet', t.id],
-                        queryFn: () => getTimesheet(t.id),
-                    })
-                )
-            )
-
-            const sources = filtered.map((t, i) => ({
-                timesheet: t,
-                entries: (details[i]?.entries as TimesheetEntry[] | undefined) ?? [],
-                departmentName: deptNameOf(t.departmentId, ''),
-            }))
-
-            const csv = buildTimesheetsCsv(sources, projectById, typeById, componentById, activityById, taskById)
-
-            const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8;' })
-            const url = URL.createObjectURL(blob)
-            const a = document.createElement('a')
-            const today = new Date().toISOString().split('T')[0]
-            a.href = url
-            a.download = `timesheets-${today}.csv`
-            document.body.appendChild(a)
-            a.click()
-            document.body.removeChild(a)
-            URL.revokeObjectURL(url)
-        } finally {
-            setExporting(false)
-        }
-    }
+    const { exporting, exportCsv } = useTimesheetCsvExport()
 
     const tabs: { value: FilterTab; label: string; count: number }[] = [
         { value: 'all', label: 'All', count: counts.all },
@@ -993,7 +922,7 @@ export default function AllTimesheetsPage() {
                 <Button
                     size="small"
                     variant="outlined"
-                    onClick={() => void exportCsv()}
+                    onClick={() => void exportCsv(filtered)}
                     disabled={filtered.length === 0 || exporting}
                     sx={{
                         fontSize: 12, textTransform: 'none',
