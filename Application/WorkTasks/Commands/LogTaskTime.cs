@@ -25,9 +25,9 @@ public class LogTaskTime
     public const string HoursMessage = "Hours must be more than 0 and at most 24, with up to two decimals.";
     public const string FutureDateMessage = "Time can't be logged for a future date.";
     public const string NoProfileMessage = "No employee profile found for the current user.";
-    /// <summary>The column holds 300 (TimesheetEntry.Notes); appended notes count together.</summary>
-    public const int NotesMaxLength = 300;
-    public const string NotesTooLongMessage = "That note would make this day's note longer than 300 characters. Shorten it, or edit the entry in the timesheet.";
+    /// <summary>TimesheetEntry.NotesMaxLength; appended notes count together.</summary>
+    public const int NotesMaxLength = TimesheetEntry.NotesMaxLength;
+    public const string NotesTooLongMessage = "That note would make this day's note longer than 10,000 characters. Shorten it, or edit the entry in the timesheet.";
 
     public class Command : IRequest<Result<LogTaskTimeResult>>
     {
@@ -129,7 +129,7 @@ public class LogTaskTime
                 };
             }
 
-            // TimesheetEntry.Notes holds 300. SQLite would not enforce it, SQL Server would
+            // TimesheetEntry.Notes is bounded by NotesMaxLength. SQLite would not enforce it, SQL Server would
             // throw on save, so the combined note is checked here, before anything is added.
             if (candidate.Notes is { Length: > NotesMaxLength })
                 return Result<LogTaskTimeResult>.Invalid(NotesTooLongMessage);

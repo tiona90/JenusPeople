@@ -1095,8 +1095,8 @@ namespace Persistence.Migrations
                         .HasColumnType("decimal(4,2)");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(300)
-                        .HasColumnType("nvarchar(300)");
+                        .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("ProjectComponentId")
                         .HasColumnType("int");

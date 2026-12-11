@@ -675,7 +675,7 @@ describe('TasksPage log time', () => {
     it('caps the note at what the server keeps', async () => {
         renderPage(['Employee'])
         fireEvent.click(within(await cardFor('Mine to do')).getByRole('button', { name: /Log time/ }))
-        expect(screen.getByLabelText('Description / Notes')).toHaveAttribute('maxLength', '300')
+        expect(screen.getByLabelText('Description / Notes')).toHaveAttribute('maxLength', '10000')
     })
 
     it('does not open the details for a click on Log time', async () => {

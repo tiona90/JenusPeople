@@ -403,7 +403,7 @@ public class LogTaskTimeTests
         await SeedAsync(db);
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
 
-        var result = await Log(db, id, Employee, Monday, 1m, new string('x', 301), assignedOnly: true);
+        var result = await Log(db, id, Employee, Monday, 1m, new string('x', LogTaskTime.NotesMaxLength + 1), assignedOnly: true);
 
         Assert.Equal(ResultErrorKind.Invalid, result.ErrorKind);
         Assert.Equal(LogTaskTime.NotesTooLongMessage, result.Error);
@@ -416,7 +416,7 @@ public class LogTaskTimeTests
         await using var db = await TransactionalTestDb.CreateAsync();
         await SeedAsync(db);
         var id = await Seeded(db, NewTask(Sales, Hr, Employee, status: WorkTaskStatus.InProgress));
-        await Log(db, id, Employee, Monday, 1m, new string('a', 200), assignedOnly: true);
+        await Log(db, id, Employee, Monday, 1m, new string('a', LogTaskTime.NotesMaxLength - 100), assignedOnly: true);
 
         var result = await Log(db, id, Employee, Monday, 1m, new string('b', 120), assignedOnly: true);
 

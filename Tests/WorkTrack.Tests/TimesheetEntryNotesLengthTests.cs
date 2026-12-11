@@ -5,7 +5,7 @@ using Xunit;
 namespace WorkTrack.Tests;
 
 /// <summary>
-/// <c>TimesheetEntry.Notes</c> is nvarchar(300). A longer note used to reach SQL Server
+/// <c>TimesheetEntry.Notes</c> is bounded by <c>TimesheetEntry.NotesMaxLength</c> (10,000). A longer note used to reach SQL Server
 /// ("String or binary data would be truncated"), which EF surfaced as a DbUpdateException
 /// and the caller saw as a 500. The validator refuses it with a message instead.
 /// </summary>
@@ -38,6 +38,7 @@ public class TimesheetEntryNotesLengthTests
     public void The_limit_matches_the_column()
     {
         // Pinned so widening the column and the rule cannot drift apart silently.
-        Assert.Equal(300, TimesheetEntryValidator.NotesMaxLength);
+        Assert.Equal(TimesheetEntry.NotesMaxLength, TimesheetEntryValidator.NotesMaxLength);
+        Assert.Equal(10_000, TimesheetEntryValidator.NotesMaxLength);
     }
 }
