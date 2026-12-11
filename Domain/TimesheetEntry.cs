@@ -8,6 +8,14 @@ namespace Domain;
 
 public class TimesheetEntry
 {
+    /// <summary>
+    /// Longest description an entry may carry: room for well over 1,000 words.
+    /// Above SQL Server's 4,000-character nvarchar(n) limit, so the column is nvarchar(max)
+    /// (migration <c>WidenTimesheetEntryNotes</c>); this rule is what bounds it.
+    /// </summary>
+    public const int NotesMaxLength = 10_000;
+
+
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string TimesheetId { get; set; } = string.Empty;
     public Timesheet? Timesheet { get; set; }

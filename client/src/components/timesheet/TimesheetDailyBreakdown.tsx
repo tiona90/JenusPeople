@@ -413,7 +413,7 @@ function DayCards({ days }: { days: Day[] }) {
                                                 </Box>
                                             )}
                                             {e.notes && (
-                                                <Box sx={{ color: 'text.secondary', fontSize: 10, fontStyle: 'italic', pl: '40px' }}>
+                                                <Box sx={{ color: 'text.secondary', fontSize: 10, fontStyle: 'italic', pl: '40px', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
                                                     {e.notes}
                                                 </Box>
                                             )}

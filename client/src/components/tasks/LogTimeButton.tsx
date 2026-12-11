@@ -8,7 +8,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import { logTaskTime } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
-import { isValidEntryHours } from '../../lib/validation/timesheet'
+import { isValidEntryHours, NOTES_MAX_LENGTH } from '../../lib/validation/timesheet'
 import type { LogTaskTimeResult, WorkTask } from '../../lib/types'
 
 /**
@@ -85,10 +85,11 @@ export default function LogTimeButton({ task, today, onLogged, dense = false }: 
                             sx={{ width: 90 }}
                         />
                     </Stack>
-                    {/* The entry's note holds 300; a second log on the same day appends, which the server checks. */}
+                    {/* The entry's note holds NOTES_MAX_LENGTH; a second log on the same day appends, which the server checks. */}
                     <TextField
                         label="Description / Notes" size="small" value={notes} onChange={(e) => setNotes(e.target.value)}
-                        slotProps={{ htmlInput: { maxLength: 300 } }}
+                        multiline minRows={2} maxRows={8}
+                        slotProps={{ htmlInput: { maxLength: NOTES_MAX_LENGTH } }}
                     />
                     <Stack direction="row" spacing={1} justifyContent="flex-end">
                         <Button size="small" onClick={() => setAnchor(null)} disabled={log.isPending}>Cancel</Button>
