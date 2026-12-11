@@ -118,6 +118,26 @@ public class AttendanceActionsTests
         Assert.Equal("done", Ok(await CheckOutFor(db)).Status);
     }
 
+    /// <summary>
+    /// Finishing for the day is not final: somebody called back, or back after a
+    /// long break, checks in again and the day is open once more.
+    /// </summary>
+    [Fact]
+    public async Task Someone_who_has_checked_out_can_check_in_again()
+    {
+        using var db = SeedWorld();
+        Ok(await CheckInFor(db));
+        Assert.Equal("done", Ok(await CheckOutFor(db)).Status);
+
+        var again = Ok(await CheckInFor(db));
+
+        Assert.Equal("in", again.Status);
+        Assert.NotNull(again.CheckInAt);
+        Assert.Null(again.CheckOutAt);
+        Assert.Equal(3, again.Events.Count);
+        Assert.Equal("done", Ok(await CheckOutFor(db)).Status);
+    }
+
     [Fact]
     public async Task Checking_in_records_the_event_and_reports_it()
     {

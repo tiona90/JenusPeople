@@ -19,7 +19,8 @@ public record TodayStateDto(
     int WorkedMinutes,
     List<AttendanceEventDto> Events,
     bool IsAutoBreak,
-    int? BreakVarianceMinutes = null);
+    int? BreakVarianceMinutes = null,
+    int GapMinutes = 0);
 
 // ShortByMinutes, wherever it appears below, is DailyHoursRule's verdict: minutes
 // under the day's target (the working hours net of the break, halved for a half

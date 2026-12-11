@@ -139,7 +139,8 @@ public static class AttendanceDay
             state.WorkedMinutes,
             [.. events.Select(e => new AttendanceEventDto(e.Id, AsUtc(e.At), EventTypeName(e.Type)))],
             state.IsAutoBreak,
-            schedule.BreakVariance(state, nowUtc));
+            schedule.BreakVariance(state, nowUtc),
+            state.GapMinutes);
     }
 
     /// <summary>

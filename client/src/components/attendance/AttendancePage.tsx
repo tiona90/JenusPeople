@@ -214,7 +214,7 @@ export default function AttendancePage() {
                     </Typography>
                     <Typography sx={{ fontSize: 11, opacity: 0.85, mt: 0.5 }}>
                         {isOut
-                            ? (status === 'done' ? 'Day complete' : 'Click below to start your day')
+                            ? (status === 'done' ? 'Day complete — back later? Check in again' : 'Click below to start your day')
                             : isBreak
                                 ? 'On break — resume when ready'
                                 : 'Hours worked today (breaks excluded)'}
@@ -231,7 +231,19 @@ export default function AttendancePage() {
                             </ClockButton>
                         )}
                         {status === 'done' && (
-                            <Typography sx={{ fontSize: 12, opacity: 0.85 }}>You've checked out for today.</Typography>
+                            <>
+                                <Typography sx={{ fontSize: 12, opacity: 0.85, alignSelf: 'center' }}>
+                                    You've checked out for now.
+                                </Typography>
+                                <ClockButton
+                                    variant="primary"
+                                    onClick={() => checkIn.mutate()}
+                                    disabled={anyPending}
+                                    pending={checkIn.isPending}
+                                >
+                                    ▶ Check In Again
+                                </ClockButton>
+                            </>
                         )}
                         {status === 'in' && (
                             <>

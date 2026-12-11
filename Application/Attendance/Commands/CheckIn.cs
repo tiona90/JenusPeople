@@ -11,6 +11,8 @@ namespace Application.Attendance.Commands;
 /// <summary>
 /// Records a check-in for the calling employee and returns the resulting day.
 /// Refused if the day is already open, whether they are working or on a break.
+/// After a check-out it starts a new session: someone who finished for the day and
+/// is called back, or comes back later, checks in again.
 /// </summary>
 public class CheckIn
 {

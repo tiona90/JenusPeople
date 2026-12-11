@@ -360,7 +360,7 @@ export default function AttendanceWidget({ enabled }: { enabled: boolean }) {
                 </>
             )}
 
-            {status === 'out' && (
+            {(status === 'out' || status === 'done') && (
                 <Button
                     disableElevation
                     disabled={anyPending}
@@ -368,7 +368,7 @@ export default function AttendanceWidget({ enabled }: { enabled: boolean }) {
                     startIcon={checkIn.isPending ? <CircularProgress size={11} color="inherit" /> : null}
                     sx={solidBtnSx(GREEN, GREEN_HOVER)}
                 >
-                    {checkIn.isPending ? 'Checking in…' : 'Check In'}
+                    {checkIn.isPending ? 'Checking in…' : status === 'done' ? 'Check in again' : 'Check In'}
                 </Button>
             )}
 

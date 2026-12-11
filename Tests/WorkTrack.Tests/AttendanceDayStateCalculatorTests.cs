@@ -230,13 +230,11 @@ public class AttendanceDayStateCalculatorTests
     }
 
     /// <summary>
-    /// A full out-and-back-in day still reports one span. Re-checking in after
-    /// checking out does not reopen the day, because the first check-in already
-    /// won and the last check-out governs — the gap in the middle is counted as
-    /// worked. Pinned as the current rule rather than endorsed as the ideal one.
+    /// Checking out and coming back later is two sessions. Worked time is the sum
+    /// of them; the gap in the middle is neither work nor a break.
     /// </summary>
     [Fact]
-    public void Checking_back_in_after_checking_out_does_not_reopen_the_day()
+    public void Checking_back_in_after_checking_out_starts_a_second_session()
     {
         var state = Calculate(
             CheckIn(At(9)), CheckOut(At(12)),
@@ -246,7 +244,52 @@ public class AttendanceDayStateCalculatorTests
         Assert.Equal(At(9), state.CheckInAt);
         Assert.Equal(At(17), state.CheckOutAt);
         Assert.Equal(0, state.TotalBreakMinutes);
-        Assert.Equal(480, state.WorkedMinutes); // the 12:00–13:00 gap is not a break
+        Assert.Equal(60, state.GapMinutes);
+        Assert.Equal(420, state.WorkedMinutes); // 3h + 4h, the hour between is not counted
+    }
+
+    [Fact]
+    public void Checked_in_again_after_a_check_out_is_working_again()
+    {
+        var state = Calculate(CheckIn(At(8)), CheckOut(At(9)), CheckIn(At(10)));
+
+        Assert.Equal(AttendanceDayStatus.In, state.Status);
+        Assert.Equal(At(8), state.CheckInAt);   // lateness is judged on the first one
+        Assert.Null(state.CheckOutAt);          // the earlier check-out no longer describes the day
+        Assert.Equal(60, state.GapMinutes);
+        Assert.Equal(60 + 30, state.WorkedMinutes); // 08:00-09:00 plus 10:00 to now (10:30)
+    }
+
+    [Fact]
+    public void A_break_in_the_second_session_comes_off_that_session_only()
+    {
+        var state = Calculate(
+            CheckIn(At(8)), CheckOut(At(9)),
+            CheckIn(At(10)), BreakStart(At(10, 10)), BreakEnd(At(10, 20)));
+
+        Assert.Equal(AttendanceDayStatus.In, state.Status);
+        Assert.Equal(10, state.TotalBreakMinutes);
+        Assert.Equal(60 + 20, state.WorkedMinutes); // 1h, then 30m less a 10m break
+    }
+
+    [Fact]
+    public void A_break_running_in_the_second_session_is_deducted_and_not_totalled()
+    {
+        var state = Calculate(CheckIn(At(8)), CheckOut(At(9)), CheckIn(At(10)), BreakStart(At(10, 10)));
+
+        Assert.Equal(AttendanceDayStatus.Break, state.Status);
+        Assert.Equal(At(10, 10), state.OnBreakSince);
+        Assert.Equal(0, state.TotalBreakMinutes);
+        Assert.Equal(60 + 10, state.WorkedMinutes);
+    }
+
+    [Fact]
+    public void A_double_tapped_check_in_in_the_second_session_does_not_move_its_start()
+    {
+        var state = Calculate(CheckIn(At(8)), CheckOut(At(9)), CheckIn(At(10)), CheckIn(At(10, 5)));
+
+        Assert.Equal(90, state.WorkedMinutes);
+        Assert.Equal(60, state.GapMinutes);
     }
 
     /* ── overnight ───────────────────────────────────────────────────────── */
@@ -286,18 +329,18 @@ public class AttendanceDayStateCalculatorTests
 
     /// <summary>
     /// Someone who finishes an overnight shift and starts a normal day is credited
-    /// only from the new check-in, because the stray check-out is timestamped
-    /// before it and the negative span is clamped away rather than subtracted.
+    /// only from the new check-in: the stray check-out has no session to close.
     /// </summary>
     [Fact]
     public void A_check_out_before_the_check_in_never_reports_negative_work()
     {
         var state = Calculate(CheckOut(At(2)), CheckIn(At(9)));
 
-        Assert.Equal(AttendanceDayStatus.Done, state.Status);
+        Assert.Equal(AttendanceDayStatus.In, state.Status);
         Assert.Equal(At(9), state.CheckInAt);
-        Assert.Equal(At(2), state.CheckOutAt);
-        Assert.Equal(0, state.WorkedMinutes);
+        Assert.Null(state.CheckOutAt);
+        Assert.Equal(0, state.GapMinutes);
+        Assert.Equal(90, state.WorkedMinutes); // 09:00 to now (10:30)
     }
 
     [Fact]

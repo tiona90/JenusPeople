@@ -32,6 +32,11 @@ export interface AttendanceToday {
      * over yet. Optional so an API predating the field reads as nothing to say.
      */
     breakVarianceMinutes?: number | null
+    /**
+     * Minutes between a check-out and the next check-in earlier today: neither
+     * work nor break. Optional so an API predating the field reads as 0.
+     */
+    gapMinutes?: number
 }
 
 export type AttendanceHistoryStatus = 'complete' | 'in-progress' | 'late' | 'absent' | 'short' | 'leave' | 'off'

@@ -70,7 +70,19 @@ function applyOptimisticAction(
 
     if (action === 'check-in') {
         return prev
-            ? { ...prev, status: 'in', checkInAt: prev.checkInAt ?? nowIso, onBreakSince: null, isAutoBreak: false }
+            ? {
+                ...prev,
+                status: 'in',
+                checkInAt: prev.checkInAt ?? nowIso,
+                // Back after a check-out: the earlier one no longer describes the day,
+                // and the time since it is a gap, not work.
+                checkOutAt: null,
+                gapMinutes: (prev.gapMinutes ?? 0) + (prev.checkOutAt
+                    ? Math.max(0, Math.floor((nowMs - new Date(prev.checkOutAt).getTime()) / 60_000))
+                    : 0),
+                onBreakSince: null,
+                isAutoBreak: false,
+            }
             : {
                 date: todayIso,
                 status: 'in',
@@ -169,7 +181,8 @@ export function useLiveElapsedMinutes(today: AttendanceToday | undefined): numbe
     const totalMs = endMs - checkInMs
     const closedBreakMs = today.totalBreakMinutes * 60_000
     const openBreakMs = today.onBreakSince ? Math.max(0, now - new Date(today.onBreakSince).getTime()) : 0
-    return Math.max(0, Math.floor((totalMs - closedBreakMs - openBreakMs) / 60_000))
+    const gapMs = (today.gapMinutes ?? 0) * 60_000
+    return Math.max(0, Math.floor((totalMs - closedBreakMs - openBreakMs - gapMs) / 60_000))
 }
 
 export function formatElapsed(minutes: number) {
