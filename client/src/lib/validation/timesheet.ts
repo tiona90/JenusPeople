@@ -2,9 +2,9 @@ import { z } from 'zod'
 
 export const HOURS_MESSAGE = 'Hours must be more than 0 and at most 24, with up to two decimals.'
 
-/** TimesheetEntry.Notes is nvarchar(300); mirrors TimesheetEntryValidator.NotesMaxLength. */
-export const NOTES_MAX_LENGTH = 300
-export const NOTES_TOO_LONG_MESSAGE = `Description / notes can be at most ${NOTES_MAX_LENGTH} characters.`
+/** Mirrors TimesheetEntry.NotesMaxLength / TimesheetEntryValidator.NotesMaxLength (room for 1,000+ words). */
+export const NOTES_MAX_LENGTH = 10000
+export const NOTES_TOO_LONG_MESSAGE = 'Description / notes can be at most 10,000 characters.'
 
 /**
  * Hours an entry may log: above 0, at most 24, and no more than two decimals

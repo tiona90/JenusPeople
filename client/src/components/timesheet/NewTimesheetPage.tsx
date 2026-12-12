@@ -150,6 +150,19 @@ const TASK_FIELD_SX = {
     '& input::placeholder': { opacity: 1, color: 'text.disabled' },
 }
 const TASK_TEXTFIELD_SX = { '& .MuiOutlinedInput-root': TASK_FIELD_SX }
+// The description holds up to NOTES_MAX_LENGTH (1,000+ words), so it grows with its text
+// instead of keeping the selects' fixed height.
+const NOTES_TEXTFIELD_SX = {
+    '& .MuiOutlinedInput-root': {
+        ...TASK_FIELD_SX,
+        height: 'auto',
+        minHeight: 42,
+        py: '10px',
+        alignItems: 'flex-start',
+        '& .MuiInputBase-input': { py: 0, px: '12px', lineHeight: 1.6 },
+        '& textarea::placeholder': { opacity: 1, color: 'text.disabled' },
+    },
+}
 
 type Task = {
     _id: string
@@ -1617,10 +1630,13 @@ function DayCard({
                                     placeholder="What did you work on? (required)"
                                     disabled={disabled}
                                     error={!!err?.notes}
+                                    multiline
+                                    minRows={1}
+                                    maxRows={12}
                                     inputProps={{ 'aria-label': 'Description / notes', maxLength: NOTES_MAX_LENGTH }}
-                                    sx={{ ...TASK_TEXTFIELD_SX, mt: 1.25 }}
+                                    sx={{ ...NOTES_TEXTFIELD_SX, mt: 1.25 }}
                                 />
-                                {t.notes.length >= NOTES_MAX_LENGTH - 50 && (
+                                {t.notes.length >= NOTES_MAX_LENGTH - 500 && (
                                     <Typography sx={{ fontSize: 11.5, color: t.notes.length >= NOTES_MAX_LENGTH ? 'error.main' : 'text.secondary', mt: '4px', textAlign: 'right' }}>
                                         {t.notes.length}/{NOTES_MAX_LENGTH}
                                     </Typography>

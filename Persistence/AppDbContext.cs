@@ -162,7 +162,7 @@ public class AppDbContext : IdentityDbContext<
                 .IsRequired();
 
             entity.Property(e => e.Notes)
-                .HasMaxLength(300);
+                .HasMaxLength(TimesheetEntry.NotesMaxLength);
 
             entity.HasOne(e => e.Timesheet)
                 .WithMany(t => t.Entries)
