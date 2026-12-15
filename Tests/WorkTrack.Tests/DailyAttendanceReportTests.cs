@@ -372,4 +372,167 @@ public class DailyAttendanceReportTests
 
         Assert.DoesNotContain("Hal Half", Section(mail.HtmlBody, "Short day"));
     }
+
+    // ── Managers ─────────────────────────────────────────────────────────────
+
+    private const string ManagerEmail = "mia@example.com";
+    private const string FinanceManagerEmail = "finn@example.com";
+
+    /// <summary>
+    /// Mia manages Engineering and checked in late herself yesterday; Finn
+    /// manages Finance, where Gus never checked in.
+    /// </summary>
+    private static AppDbContext SeedWorldWithManagers()
+    {
+        var db = SeedWorld();
+        var managerRole = new Role { Id = "r-mgr", Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() };
+        db.Roles.Add(managerRole);
+
+        SeedPerson(db, "mia", "Mia Manager", ManagerEmail, DepartmentId);
+        db.UserRoles.Add(new UserRole { UserId = "mia-u", RoleId = managerRole.Id });
+        db.AttendanceEvents.Add(AttendanceDay.NewEvent("mia-p", Yesterday.AddHours(10), AttendanceEventType.CheckIn));
+        db.AttendanceEvents.Add(AttendanceDay.NewEvent("mia-p", Yesterday.AddHours(18), AttendanceEventType.CheckOut));
+
+        SeedPerson(db, "finn", "Finn Manager", FinanceManagerEmail, OtherDepartmentId);
+        db.UserRoles.Add(new UserRole { UserId = "finn-u", RoleId = managerRole.Id });
+
+        // A deactivated manager is nobody's recipient.
+        SeedPerson(db, "old", "Old Manager", "old@example.com", DepartmentId, isActive: false);
+        db.UserRoles.Add(new UserRole { UserId = "old-u", RoleId = managerRole.Id });
+
+        db.SaveChanges();
+        return db;
+    }
+
+    private static async Task<List<SentEmail>> RunAllAsync(AppDbContext db, AppSettings settings)
+    {
+        var email = new FakeEmailService();
+        await DispatcherFor(db, email).DispatchAsync(ReminderDispatcher.DailyAttendanceReport, settings, CancellationToken.None);
+        return email.Sent.ToList();
+    }
+
+    [Fact]
+    public async Task Each_manager_gets_the_report_for_their_own_department()
+    {
+        using var db = SeedWorldWithManagers();
+
+        var sent = await RunAllAsync(db, Settings());
+
+        Assert.Equal(
+            new[] { FinanceManagerEmail, HrEmail, ManagerEmail }.OrderBy(e => e),
+            sent.Select(m => m.Recipient).OrderBy(e => e));
+
+        var mia = sent.Single(m => m.Recipient == ManagerEmail);
+        Assert.Contains("covering Engineering", mia.HtmlBody);
+        Assert.Contains("Cara Employee", Section(mia.HtmlBody, "Did not check in"));
+        Assert.DoesNotContain("Gus Outsider", mia.HtmlBody);
+
+        var finn = sent.Single(m => m.Recipient == FinanceManagerEmail);
+        Assert.Contains("covering Finance", finn.HtmlBody);
+        Assert.Contains("Gus Outsider", Section(finn.HtmlBody, "Did not check in"));
+        Assert.DoesNotContain("Eve Employee", finn.HtmlBody);
+    }
+
+    [Fact]
+    public async Task A_managers_report_includes_their_own_attendance()
+    {
+        using var db = SeedWorldWithManagers();
+
+        var mia = (await RunAllAsync(db, Settings())).Single(m => m.Recipient == ManagerEmail);
+
+        Assert.Contains("Mia Manager", Section(mia.HtmlBody, "Late check-ins"));
+        Assert.Contains("Mia Manager", Section(mia.HtmlBody, "Timesheet not submitted"));
+    }
+
+    [Fact]
+    public async Task Managers_get_the_report_even_when_no_HR_Administrator_has_a_department()
+    {
+        using var db = SeedWorldWithManagers();
+        db.UserDepartments.RemoveRange(db.UserDepartments);
+        db.SaveChanges();
+
+        var sent = await RunAllAsync(db, Settings());
+
+        Assert.Equal(
+            new[] { FinanceManagerEmail, ManagerEmail }.OrderBy(e => e),
+            sent.Select(m => m.Recipient).OrderBy(e => e));
+    }
+
+    // ── Employees ────────────────────────────────────────────────────────────
+
+    /// <summary>Eve, Bob and Gus hold the Employee role; Mia is a Manager and an Employee.</summary>
+    private static AppDbContext SeedWorldWithEmployees()
+    {
+        var db = SeedWorldWithManagers();
+        var employeeRole = new Role { Id = "r-emp", Name = AppRoles.Employee, NormalizedName = AppRoles.Employee.ToUpperInvariant() };
+        db.Roles.Add(employeeRole);
+        foreach (var key in new[] { "eve", "bob", "gus", "mia", "zed", "dan" })
+            db.UserRoles.Add(new UserRole { UserId = $"{key}-u", RoleId = employeeRole.Id });
+        db.SaveChanges();
+        return db;
+    }
+
+    [Fact]
+    public async Task Each_employee_gets_a_report_of_their_own_attendance_alone()
+    {
+        using var db = SeedWorldWithEmployees();
+
+        var sent = await RunAllAsync(db, Settings());
+
+        var eve = sent.Single(m => m.Recipient == "eve@example.com");
+        Assert.Contains("covering your own attendance", eve.HtmlBody);
+        Assert.Contains("Eve Employee", Section(eve.HtmlBody, "Late check-ins"));
+        Assert.Contains("Eve Employee", Section(eve.HtmlBody, "Timesheet not submitted"));
+        // Nobody else's attendance reaches an employee.
+        var body = eve.HtmlBody[eve.HtmlBody.IndexOf("<h3>", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("Bob Employee", body);
+        Assert.DoesNotContain("Cara Employee", body);
+
+        var gus = sent.Single(m => m.Recipient == "gus@example.com");
+        Assert.Contains("Gus Outsider", Section(gus.HtmlBody, "Did not check in"));
+        Assert.DoesNotContain("Eve Employee", gus.HtmlBody);
+    }
+
+    [Fact]
+    public async Task An_employee_with_nothing_to_report_is_sent_nothing()
+    {
+        using var db = SeedWorldWithEmployees();
+        // Cleo: a clean day — on time, out on time, timesheet in.
+        SeedPerson(db, "cleo", "Cleo Clean", "cleo@example.com", DepartmentId);
+        db.UserRoles.Add(new UserRole { UserId = "cleo-u", RoleId = "r-emp" });
+        db.AttendanceEvents.Add(AttendanceDay.NewEvent("cleo-p", Yesterday.AddHours(9), AttendanceEventType.CheckIn));
+        db.AttendanceEvents.Add(AttendanceDay.NewEvent("cleo-p", Yesterday.AddHours(18), AttendanceEventType.CheckOut));
+        db.Timesheets.Add(WeekTimesheet("cleo-p", TimesheetStatus.Submitted));
+        db.SaveChanges();
+
+        var sent = await RunAllAsync(db, Settings());
+
+        Assert.DoesNotContain(sent, m => m.Recipient == "cleo@example.com");
+        // Dan was on leave with his timesheet approved: being on leave is not
+        // something to tell him about.
+        Assert.DoesNotContain(sent, m => m.Recipient == "dan@example.com");
+        Assert.Contains(sent, m => m.Recipient == "eve@example.com");
+    }
+
+    [Fact]
+    public async Task A_manager_who_is_also_an_employee_gets_only_the_department_report()
+    {
+        using var db = SeedWorldWithEmployees();
+
+        var sent = await RunAllAsync(db, Settings());
+
+        var mia = Assert.Single(sent, m => m.Recipient == ManagerEmail);
+        Assert.Contains("covering Engineering", mia.HtmlBody);
+        Assert.DoesNotContain(sent, m => m.Recipient == "zed@example.com"); // deactivated
+    }
+
+    [Fact]
+    public async Task Managers_get_nothing_when_email_notifications_are_off()
+    {
+        using var db = SeedWorldWithManagers();
+        var settings = Settings();
+        settings.EmailNotificationsEnabled = false;
+
+        Assert.Empty(await RunAllAsync(db, settings));
+    }
 }
