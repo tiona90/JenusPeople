@@ -1,3 +1,4 @@
+using Application.Attendance.Support;
 using Application.Core;
 using Application.Settings.DTOs;
 using Application.Settings.Support;
@@ -24,6 +25,7 @@ public class UpdateAppSettings
         public string WorkingHoursStart { get; set; } = "09:00";
         public string WorkingHoursEnd { get; set; } = "18:00";
         public string TimeZoneId { get; set; } = "UTC";
+        public int LateGraceMinutes { get; set; }
         public int FinancialYearStartMonth { get; set; } = 1;
         public string WorkingDays { get; set; } = "mon-fri";
         public string WorkingDaysCustom { get; set; } = "mon,tue,wed,thu,fri";
@@ -66,6 +68,8 @@ public class UpdateAppSettings
                 return Invalid(nameof(request.WorkingHoursStart), "Working hours start must be a valid time (HH:mm).");
             if (!WorkingTimeFormat.TryNormalizeTime(request.WorkingHoursEnd, out var workEnd))
                 return Invalid(nameof(request.WorkingHoursEnd), "Working hours end must be a valid time (HH:mm).");
+            if (request.LateGraceMinutes < 0 || request.LateGraceMinutes > WorkingDaySchedule.MaxLateGraceMinutes)
+                return Invalid(nameof(request.LateGraceMinutes), WorkingDaySchedule.LateGraceMessage);
             if (request.NextYearBookingOpensDaysBeforeYearEnd < 0 || request.NextYearBookingOpensDaysBeforeYearEnd > 366)
                 return Invalid(nameof(request.NextYearBookingOpensDaysBeforeYearEnd), "Next-year booking window must be between 0 and 366 days.");
             if (request.WeeklyHoursTarget < 1 || request.WeeklyHoursTarget > 168)
@@ -117,6 +121,7 @@ public class UpdateAppSettings
             settings.WorkingHoursStart = workStart;
             settings.WorkingHoursEnd = workEnd;
             settings.TimeZoneId = string.IsNullOrWhiteSpace(request.TimeZoneId) ? "UTC" : request.TimeZoneId.Trim();
+            settings.LateGraceMinutes = request.LateGraceMinutes;
             settings.FinancialYearStartMonth = request.FinancialYearStartMonth;
             settings.WorkingDays = string.IsNullOrWhiteSpace(request.WorkingDays) ? "mon-fri" : request.WorkingDays.Trim();
             settings.WorkingDaysCustom = WorkingTimeFormat.NormalizeWorkingDaysCustom(request.WorkingDaysCustom);

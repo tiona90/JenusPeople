@@ -16,6 +16,7 @@ public class AppSettingsDto
     public string WorkingHoursStart { get; set; } = "09:00";
     public string WorkingHoursEnd { get; set; } = "18:00";
     public string TimeZoneId { get; set; } = "UTC";
+    public int LateGraceMinutes { get; set; }
     public int FinancialYearStartMonth { get; set; } = 1;
     public string WorkingDays { get; set; } = "mon-fri";
     public string WorkingDaysCustom { get; set; } = "mon,tue,wed,thu,fri";
