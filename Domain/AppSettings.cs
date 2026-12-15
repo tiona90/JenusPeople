@@ -29,6 +29,10 @@ public class AppSettings
     public string WorkingHoursStart { get; set; } = "09:00";
     public string WorkingHoursEnd { get; set; } = "18:00";
     public string TimeZoneId { get; set; } = "UTC";
+    // Whole minutes past WorkingHoursStart a check-in may land before it counts as
+    // late (WorkingDaySchedule.IsLate). 0 keeps the original reading: late from the
+    // first whole minute. Does not move the "not checked in" wait, which has its own.
+    public int LateGraceMinutes { get; set; }
     public int FinancialYearStartMonth { get; set; } = 1;
     // "mon-fri" | "mon-sat" | "sun-fri" | "custom"
     public string WorkingDays { get; set; } = "mon-fri";

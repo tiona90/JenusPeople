@@ -22,6 +22,8 @@ export interface AppSettings {
     workingHoursStart: string // "HH:mm"
     workingHoursEnd: string // "HH:mm"
     timeZoneId: string
+    /** Minutes past working hours start a check-in may land before it counts as late (0-120; 0 = late from the first minute). */
+    lateGraceMinutes: number
     financialYearStartMonth: number
     workingDays: string // "mon-fri" | "mon-sat" | "sun-fri" | "custom"
     workingDaysCustom: string // CSV of day tokens, e.g. "mon,wed,fri" (used when workingDays === "custom")

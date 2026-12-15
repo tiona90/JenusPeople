@@ -167,6 +167,9 @@ namespace Persistence.Migrations
                     b.Property<string>("HolidayCountryName")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("LateGraceMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int>("LeaveYearStartMonth")
                         .HasColumnType("int");
 

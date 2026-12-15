@@ -154,6 +154,15 @@ function SectionLabel({ children, mb = 1 }: { children: React.ReactNode; mb?: nu
     )
 }
 
+/** The last "HH:mm" that still counts as on time: the start plus the grace. */
+function lateGraceCutoff(start: string | undefined, graceMinutes: number): string {
+    const match = /^(\d{1,2}):(\d{2})/.exec(start ?? '')
+    if (!match) return `start + ${graceMinutes} min`
+    const total = Number(match[1]) * 60 + Number(match[2]) + graceMinutes
+    const h = Math.floor(total / 60) % 24
+    return `${String(h).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
 /** The bordered well a group of switches sits in. */
 const TOGGLE_GROUP = { border: '1px solid', borderColor: 'divider', borderRadius: '8px', px: 2, py: 0.5 } as const
 
@@ -167,6 +176,7 @@ const ORG_DEFAULTS = {
     workingHoursStart: '09:00',
     workingHoursEnd: '18:00',
     timeZoneId: 'UTC',
+    lateGraceMinutes: 0,
     workingDays: 'mon-fri',
     breakMode: 'none',
     breakStart: '13:00',
@@ -313,7 +323,7 @@ const GROUP_FIELDS: Record<SaveGroup, readonly (keyof AppSettings)[]> = {
         'nextYearBookingOpensDaysBeforeYearEnd',
     ],
     organization: [
-        'workingHoursStart', 'workingHoursEnd', 'timeZoneId', 'workingDays', 'workingDaysCustom',
+        'workingHoursStart', 'workingHoursEnd', 'timeZoneId', 'lateGraceMinutes', 'workingDays', 'workingDaysCustom',
         'breakMode', 'breakStart', 'breakEnd', 'breakMinutes',
         'weeklyHoursTarget', 'timesheetSubmissionDeadlineDay', 'timesheetSubmissionDeadlineTime',
         'holidayCountryCode', 'holidayCountryName',
@@ -339,6 +349,7 @@ const DEFAULT: AppSettings = {
     workingHoursStart: '09:00',
     workingHoursEnd: '18:00',
     timeZoneId: 'UTC',
+    lateGraceMinutes: 0,
     financialYearStartMonth: 1,
     workingDays: 'mon-fri',
     workingDaysCustom: 'mon,tue,wed,thu,fri',
@@ -452,6 +463,12 @@ export default function AppSettingsPanel() {
        reads it from the payload, so a window that fitted yesterday's hours and not
        the ones being typed is caught before the save. */
     const breakError = breakSettingsError(form)
+    // Mirrors the server's 0-120 bound (WorkingDaySchedule.MaxLateGraceMinutes); an
+    // API predating the column hands back nothing, which reads as no grace.
+    const lateGrace = form.lateGraceMinutes ?? 0
+    const lateGraceError = !Number.isInteger(lateGrace) || lateGrace < 0 || lateGrace > 120
+        ? 'Late check-in grace must be a whole number between 0 and 120 minutes.'
+        : null
     // An API predating the columns hands back no mode; the select must still open
     // on something, and "none" is what the server reads a blank as.
     const breakMode = form.breakMode ?? 'none'
@@ -757,6 +774,17 @@ export default function AppSettingsPanel() {
                                 onChange={(e) => set('workingHoursStart', e.target.value)}
                                 inputProps={{ 'aria-label': 'Working hours start' }} sx={{ '& .MuiInputBase-input': { fontSize: 13 } }} />
                         </Field>
+                        <Field label="Late check-in grace"
+                            hint={lateGraceError ?? (lateGrace === 0
+                                ? 'Minutes after the start before a check-in counts as late — 0 means late from the first minute'
+                                : `A check-in after ${lateGraceCutoff(form.workingHoursStart, lateGrace)} counts as late`)}>
+                            <TextField type="number" size="small" fullWidth value={form.lateGraceMinutes ?? 0}
+                                onChange={(e) => set('lateGraceMinutes', e.target.value === '' ? 0 : Number(e.target.value))}
+                                error={lateGraceError !== null}
+                                inputProps={{ min: 0, max: 120, step: 1, 'aria-label': 'Late check-in grace' }}
+                                InputProps={{ endAdornment: <Typography sx={{ fontSize: 12, color: 'text.secondary', ml: 0.5 }}>min</Typography> }}
+                                sx={{ '& .MuiInputBase-input': { fontSize: 13 } }} />
+                        </Field>
                         <Field label="Working hours end" hint="Ends the default work day">
                             <TextField type="time" size="small" fullWidth value={form.workingHoursEnd}
                                 onChange={(e) => set('workingHoursEnd', e.target.value)}
@@ -942,7 +970,7 @@ export default function AppSettingsPanel() {
                             sx={{ textTransform: 'none', borderColor: 'divider', color: 'text.secondary' }}>
                             Reset working week & policy
                         </Button>
-                        <Button variant="contained" size="small" onClick={() => mutation.mutate('organization')} disabled={!isGroupDirty('organization') || mutation.isPending || customDaysInvalid || breakError !== null}
+                        <Button variant="contained" size="small" onClick={() => mutation.mutate('organization')} disabled={!isGroupDirty('organization') || mutation.isPending || customDaysInvalid || breakError !== null || lateGraceError !== null}
                             startIcon={pendingGroup === 'organization' ? <CircularProgress size={13} color="inherit" /> : null}
                             sx={{ textTransform: 'none', boxShadow: 'none' }}>
                             {pendingGroup === 'organization' ? 'Saving…' : 'Save Changes'}

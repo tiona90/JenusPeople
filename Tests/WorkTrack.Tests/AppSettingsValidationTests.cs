@@ -85,6 +85,28 @@ public class AppSettingsValidationTests
     }
 
     [Theory]
+    [InlineData(-1)]
+    [InlineData(121)]
+    public void The_late_grace_must_be_between_zero_and_two_hours(int minutes)
+    {
+        var command = Valid();
+        command.LateGraceMinutes = minutes;
+
+        AssertRejects(command, nameof(command.LateGraceMinutes));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(120)]
+    public void The_late_grace_accepts_its_bounds(int minutes)
+    {
+        var command = Valid();
+        command.LateGraceMinutes = minutes;
+
+        Assert.True(Validate(command).IsValid);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(169)]
     public void The_weekly_hours_target_must_fit_in_a_week(int hours)

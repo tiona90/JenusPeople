@@ -33,6 +33,7 @@ const SETTINGS: AppSettings = {
     workingHoursStart: '08:00',
     workingHoursEnd: '17:00',
     timeZoneId: 'UTC',
+    lateGraceMinutes: 0,
     financialYearStartMonth: 1,
     workingDays: 'mon-fri',
     workingDaysCustom: 'mon,tue,wed,thu,fri',

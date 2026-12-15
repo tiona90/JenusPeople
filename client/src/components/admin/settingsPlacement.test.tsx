@@ -40,6 +40,7 @@ const SETTINGS: AppSettings = {
     workingHoursStart: '09:00',
     workingHoursEnd: '18:00',
     timeZoneId: 'UTC',
+    lateGraceMinutes: 0,
     // Deliberately out of step with leaveYearStartMonth: this is the drift the
     // duplicate control allowed.
     financialYearStartMonth: 7,

@@ -38,6 +38,7 @@ const SETTINGS: AppSettings = {
     workingHoursStart: '08:30',
     workingHoursEnd: '17:15',
     timeZoneId: 'Asia/Nicosia',
+    lateGraceMinutes: 0,
     financialYearStartMonth: 4,
     workingDays: 'mon-sat',
     workingDaysCustom: 'mon,tue,wed,thu,fri',
