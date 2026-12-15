@@ -25,8 +25,10 @@ namespace Application.Reminders;
 //   • birthday-reminder — admins/managers told of upcoming employee birthdays
 //   • check-in          — employees who have not yet checked in today (never System Administrators)
 //   • check-out         — employees still checked in (no check-out) today (never System Administrators)
-//   • daily-attendance-report — HR Administrators told, each working morning and
-//                         over their departments alone, who was late, absent,
+//   • daily-attendance-report — HR Administrators and Managers told, each working
+//                         morning and over their departments alone (a Manager's
+//                         is their own department, themselves included), and
+//                         each Employee about themselves alone, who was late, absent,
 //                         still checked in, over hours, behind on a timesheet or
 //                         on leave the previous working day (never System
 //                         Administrators: they run the system, not attendance,
@@ -703,8 +705,10 @@ public class ReminderDispatcher(
     }
 
     // ── daily-attendance-report ──────────────────────────────────────────────
-    // Every HR Administrator, each working morning, about the previous working
-    // day in their departments: who checked in late, who never checked in, who
+    // Every HR Administrator and every Manager, each working morning, about the
+    // previous working day in their departments (a Manager's own department,
+    // their own attendance included), and every Employee about their own
+    // attendance alone: who checked in late, who never checked in, who
     // never checked out, who worked overtime, whose timesheet for the latest
     // week past its deadline is still unsubmitted, and who was on leave. Nothing
     // goes out on a non-working morning, and Monday's report covers Friday.
@@ -741,9 +745,22 @@ public class ReminderDispatcher(
         }
 
         var hrAdmins = await GetHrAdministratorsAsync(ct);
-        if (hrAdmins.Count == 0)
+        var hrUserIds = hrAdmins.Select(h => h.UserId).ToHashSet();
+        // Each manager over their own department — the team they run, themselves
+        // included. Somebody holding both roles is sent the HR copy alone.
+        var managers = (await GetManagersWithDepartmentAsync(ct))
+            .Where(m => !hrUserIds.Contains(m.UserId))
+            .Select(m => new ScopedContact(m.UserId, m.Email, m.DisplayName, [m.DepartmentId]));
+        var recipients = hrAdmins.Concat(managers).ToList();
+        // Each employee over their own attendance alone — never a colleague's.
+        // Somebody already receiving a department copy above is not sent this one.
+        var departmentRecipientIds = recipients.Select(r => r.UserId).ToHashSet();
+        var employees = (await GetUsersInRolesAsync([AppRoles.Employee], ct))
+            .Where(e => !departmentRecipientIds.Contains(e.UserId))
+            .ToList();
+        if (recipients.Count == 0 && employees.Count == 0)
         {
-            logger.LogInformation("daily-attendance-report: no HR Administrator with an email address and assigned departments; nothing sent.");
+            logger.LogInformation("daily-attendance-report: no HR Administrator with assigned departments, Manager with a department or Employee; nothing sent.");
             return;
         }
 
@@ -752,13 +769,24 @@ public class ReminderDispatcher(
         {
             var subject = $"Jenus People: attendance report for {reportDay.Value:ddd dd MMM yyyy}";
 
-            // One report per HR Administrator, over their departments alone.
-            foreach (var hr in hrAdmins)
+            // One report per recipient, over their departments alone.
+            foreach (var recipient in recipients)
             {
-                var scoped = await BuildDailyAttendanceReportAsync(settings, reportDay.Value, hr.DepartmentIds, ct);
-                var html = RenderDailyReportHtml(hr.DisplayName ?? hr.Email, scoped);
-                var text = RenderDailyReportText(hr.DisplayName ?? hr.Email, scoped);
-                if (await SendEmailAsync(hr.Email, subject, html, text, ct)) sent++;
+                var scoped = await BuildDailyAttendanceReportAsync(settings, reportDay.Value, recipient.DepartmentIds, ct);
+                var html = RenderDailyReportHtml(recipient.DisplayName ?? recipient.Email, scoped);
+                var text = RenderDailyReportText(recipient.DisplayName ?? recipient.Email, scoped);
+                if (await SendEmailAsync(recipient.Email, subject, html, text, ct)) sent++;
+            }
+
+            foreach (var employee in employees)
+            {
+                var own = await BuildDailyAttendanceReportAsync(settings, reportDay.Value, [], ct, onlyUserId: employee.UserId);
+                // A clean day is not worth an email. Leave alone is not news to
+                // the person who took it, so it does not count.
+                if (!HasSomethingToReport(own)) continue;
+                var html = RenderDailyReportHtml(employee.DisplayName ?? employee.Email, own);
+                var text = RenderDailyReportText(employee.DisplayName ?? employee.Email, own);
+                if (await SendEmailAsync(employee.Email, subject, html, text, ct)) sent++;
             }
         }
         else
@@ -782,21 +810,34 @@ public class ReminderDispatcher(
         List<string> TimesheetNotSubmitted,
         List<string> OnLeave);
 
-    private async Task<DailyReport> BuildDailyAttendanceReportAsync(AppSettings settings, DateOnly day, IReadOnlyCollection<int> departmentIds, CancellationToken ct)
+    // With onlyUserId the report covers that one person — an employee's own copy —
+    // and departmentIds is ignored.
+    private async Task<DailyReport> BuildDailyAttendanceReportAsync(AppSettings settings, DateOnly day, IReadOnlyCollection<int> departmentIds, CancellationToken ct, string? onlyUserId = null)
     {
         var ids = departmentIds.ToList();
         // Named in the email's opening line, so the reader knows whose absences
         // they are looking at — and, as importantly, whose they are not.
-        var departmentNames = await context.Departments
-            .Where(d => ids.Contains(d.Id))
-            .OrderBy(d => d.Name)
-            .Select(d => d.Name)
-            .ToListAsync(ct);
-        var coverage = departmentNames.Count == 0 ? "covering no departments" : "covering " + JoinNames(departmentNames);
+        string coverage;
+        if (onlyUserId is not null)
+        {
+            coverage = "covering your own attendance";
+        }
+        else
+        {
+            var departmentNames = await context.Departments
+                .Where(d => ids.Contains(d.Id))
+                .OrderBy(d => d.Name)
+                .Select(d => d.Name)
+                .ToListAsync(ct);
+            coverage = departmentNames.Count == 0 ? "covering no departments" : "covering " + JoinNames(departmentNames);
+        }
 
-        var people = await AttendanceDay.ExcludeAdmins(context.EmployeeProfiles)
-            .Where(p => p.User != null && p.User.IsActive)
-            .Where(p => p.DepartmentId != null && ids.Contains(p.DepartmentId.Value))
+        var scope = AttendanceDay.ExcludeAdmins(context.EmployeeProfiles)
+            .Where(p => p.User != null && p.User.IsActive);
+        scope = onlyUserId is not null
+            ? scope.Where(p => p.UserId == onlyUserId)
+            : scope.Where(p => p.DepartmentId != null && ids.Contains(p.DepartmentId.Value));
+        var people = await scope
             .OrderBy(p => p.User!.DisplayName)
             .Select(p => new
             {
@@ -921,6 +962,10 @@ public class ReminderDispatcher(
 
         return new DailyReport(day, coverage, weekStart, late, notIn, notOut, overtime, shortDay, breakAllowance, noTimesheet, leave);
     }
+
+    private static bool HasSomethingToReport(DailyReport r) =>
+        r.Late.Count > 0 || r.NotCheckedIn.Count > 0 || r.NotCheckedOut.Count > 0 || r.Overtime.Count > 0
+        || r.ShortDay is { Count: > 0 } || r.BreakAllowance is { Count: > 0 } || r.TimesheetNotSubmitted.Count > 0;
 
     /// <summary>"Engineering", "Engineering and Finance", "Engineering, Finance and Sales".</summary>
     private static string JoinNames(IReadOnlyList<string> names) => names.Count switch
