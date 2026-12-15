@@ -32,6 +32,15 @@ public sealed class WorkingDaySchedule
     public TimeOnly Start { get; }
     public TimeOnly End { get; }
 
+    public const int MaxLateGraceMinutes = 120;
+    public const string LateGraceMessage = "Late check-in grace must be between 0 and 120 minutes.";
+
+    /// <summary>
+    /// Whole minutes past <see cref="Start"/> a check-in may land before it is late.
+    /// 0 is the original reading: late from the first whole minute.
+    /// </summary>
+    public int LateGraceMinutes { get; }
+
     /// <summary>
     /// Length of the scheduled working day in minutes, <b>net of the break</b>. An
     /// end before the start is a typo, not a policy, and reads as the default nine
@@ -54,8 +63,9 @@ public sealed class WorkingDaySchedule
     public TimeOnly? BreakEnd { get; }
 
     private WorkingDaySchedule(TimeZoneInfo timeZone, TimeOnly start, TimeOnly end, string breakMode,
-        TimeOnly? breakStart, TimeOnly? breakEnd, int breakMinutes)
+        TimeOnly? breakStart, TimeOnly? breakEnd, int breakMinutes, int lateGraceMinutes)
     {
+        LateGraceMinutes = Math.Clamp(lateGraceMinutes, 0, MaxLateGraceMinutes);
         TimeZone = timeZone;
         Start = start;
         End = end;
@@ -106,7 +116,7 @@ public sealed class WorkingDaySchedule
         TimeOnly? breakStart = TimeOnly.TryParse(settings?.BreakStart, out var bs) ? bs : null;
         TimeOnly? breakEnd = TimeOnly.TryParse(settings?.BreakEnd, out var be) ? be : null;
         return new WorkingDaySchedule(ResolveTimeZone(settings?.TimeZoneId), start, end,
-            breakMode, breakStart, breakEnd, settings?.BreakMinutes ?? 0);
+            breakMode, breakStart, breakEnd, settings?.BreakMinutes ?? 0, settings?.LateGraceMinutes ?? 0);
     }
 
     /// <summary>The schedule from the single settings row, untracked.</summary>
@@ -153,7 +163,13 @@ public sealed class WorkingDaySchedule
         return Math.Max(0, minutes);
     }
 
-    public bool IsLate(DateTime checkInUtc) => MinutesLate(checkInUtc) >= 1;
+    /// <summary>
+    /// Late once the check-in is more than <see cref="LateGraceMinutes"/> whole
+    /// minutes past the start (so with a 10-minute grace, 09:10:59 is on time and
+    /// 09:11 is late). <see cref="MinutesLate"/> still reports the full distance
+    /// from the start, grace included.
+    /// </summary>
+    public bool IsLate(DateTime checkInUtc) => MinutesLate(checkInUtc) > LateGraceMinutes;
 
     /// <summary>
     /// Whether the local clock has reached the start plus <paramref name="graceMinutes"/>.

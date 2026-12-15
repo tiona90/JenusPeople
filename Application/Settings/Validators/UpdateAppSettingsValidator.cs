@@ -44,6 +44,10 @@ public class UpdateAppSettingsValidator : AbstractValidator<UpdateAppSettings.Co
             .Must(WorkingDaySchedule.IsKnownTimeZone)
             .WithMessage("Time zone must be a known IANA time zone id, such as Europe/London.");
 
+        RuleFor(x => x.LateGraceMinutes)
+            .InclusiveBetween(0, WorkingDaySchedule.MaxLateGraceMinutes)
+            .WithMessage(WorkingDaySchedule.LateGraceMessage);
+
         RuleFor(x => x.NextYearBookingOpensDaysBeforeYearEnd)
             .InclusiveBetween(0, 366)
             .WithMessage("Next-year booking window must be between 0 and 366 days.");

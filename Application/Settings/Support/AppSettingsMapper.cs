@@ -17,6 +17,7 @@ public static class AppSettingsMapper
         WorkingHoursStart = s.WorkingHoursStart,
         WorkingHoursEnd = s.WorkingHoursEnd,
         TimeZoneId = s.TimeZoneId,
+        LateGraceMinutes = s.LateGraceMinutes,
         FinancialYearStartMonth = s.FinancialYearStartMonth,
         WorkingDays = s.WorkingDays,
         WorkingDaysCustom = s.WorkingDaysCustom,

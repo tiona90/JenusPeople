@@ -1045,7 +1045,14 @@ Two more traps worth knowing, both found the hard way:
   `Application/Attendance/Support/WorkingDaySchedule.cs` reads
   `AppSettings.WorkingHoursStart`/`WorkingHoursEnd` and converts every stored
   UTC instant into `AppSettings.TimeZoneId` before comparing. A check-in is late
-  when its local time is a whole minute or more past the start; the company
+  when its local time is more than `AppSettings.LateGraceMinutes` whole minutes
+  past the start (`IsLate`: `MinutesLate > LateGraceMinutes`; 0, the default and
+  the original reading, is late from the first whole minute; 0–120, set under
+  Working Week & Policy as "Late check-in grace", migration `AddLateGraceMinutes`,
+  validated by `UpdateAppSettingsValidator`, clamped on read). `MinutesLate`
+  still measures from the start, grace included, so the "N min late" figure is
+  the real distance. The grace is separate from `NotCheckedInGraceMinutes`;
+  `WorkingDayScheduleTests` pins it. The company
   dashboard's "not checked in" issue and synthetic feed rows wait a further
   `NotCheckedInGraceMinutes` (60). Consumers: `GetCompanyAttendance` (issues and
   activity feed), `GetTeamAttendance` (the "Late check-in" note),

@@ -48,6 +48,40 @@ public class WorkingDayScheduleTests
     }
 
     [Fact]
+    public void Late_grace_defaults_to_zero_and_keeps_the_first_minute_rule()
+    {
+        var schedule = WorkingDaySchedule.From(Settings("UTC"));
+
+        Assert.Equal(0, schedule.LateGraceMinutes);
+        Assert.True(schedule.IsLate(Today.AddHours(9).AddMinutes(1)));
+    }
+
+    [Fact]
+    public void Late_grace_lets_a_check_in_land_that_many_minutes_past_the_start()
+    {
+        var settings = Settings("UTC");
+        settings.LateGraceMinutes = 10;
+        var schedule = WorkingDaySchedule.From(settings);
+
+        Assert.False(schedule.IsLate(Today.AddHours(9).AddMinutes(10)));
+        Assert.False(schedule.IsLate(Today.AddHours(9).AddMinutes(10).AddSeconds(59)));
+        Assert.True(schedule.IsLate(Today.AddHours(9).AddMinutes(11)));
+        // The figure shown beside a late flag is still measured from the start.
+        Assert.Equal(15, schedule.MinutesLate(Today.AddHours(9).AddMinutes(15)));
+    }
+
+    [Theory]
+    [InlineData(-5, 0)]
+    [InlineData(500, 120)]
+    public void Late_grace_read_from_a_bad_row_is_clamped(int stored, int expected)
+    {
+        var settings = Settings("UTC");
+        settings.LateGraceMinutes = stored;
+
+        Assert.Equal(expected, WorkingDaySchedule.From(settings).LateGraceMinutes);
+    }
+
+    [Fact]
     public void Start_time_comes_from_the_settings_not_a_constant()
     {
         var schedule = WorkingDaySchedule.From(Settings("UTC", start: "08:00"));
