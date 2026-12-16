@@ -173,8 +173,11 @@ describe('The HR Administrator dashboard', () => {
         renderAs(HR)
         await screen.findAllByText('Balances to watch')
 
-        expect(screen.getByText('Running low')).toBeInTheDocument()
-        expect(screen.getByText('Maria Ioannou')).toBeInTheDocument()
+        const low = screen.getByText('Running low')
+        // Maria is also in the approval queue and the idle-people panel, so look in her
+        // balance row rather than anywhere on the page.
+        const row = low.closest('[class]')!.parentElement!.parentElement as HTMLElement
+        expect(within(row).getAllByText('Maria Ioannou').length).toBeGreaterThan(0)
         expect(screen.queryByText('Helen HR')).not.toBeInTheDocument()
     })
 

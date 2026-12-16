@@ -37,6 +37,7 @@ import type { AnnualLeave, AnnualLeaveStatus, ChildLeaveEntitlement, LeaveStatus
 import AnnualLeaveForm from './AnnualLeaveForm'
 import { SweetAlert } from '../ui'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
+import { useBackAtWork } from '../../lib/use-back-at-work'
 
 type StatusFilter = 'All' | 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
 
@@ -101,14 +102,6 @@ function plural(count: number, one: string, many: string) {
 
 function daysBetween(a: Date, b: Date) {
     return Math.round((b.getTime() - a.getTime()) / 86_400_000)
-}
-
-function nextWorkingDay(iso: string) {
-    if (!iso) return '—'
-    const d = new Date(iso)
-    d.setDate(d.getDate() + 1)
-    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
-    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) {
@@ -619,6 +612,7 @@ function MiniStat({ label, value, sub, valueColor }: {
 function UpcomingCard({ leave, leaveTypeName, today }: {
     leave: AnnualLeave; leaveTypeName?: string; today: Date
 }) {
+    const backAtWork = useBackAtWork([leave.endDate])
     const start = new Date(leave.startDate)
     start.setHours(0, 0, 0, 0)
     const until = daysBetween(today, start)
@@ -654,7 +648,7 @@ function UpcomingCard({ leave, leaveTypeName, today }: {
             </Box>
             <Box sx={{ display: 'flex', gap: '18px', fontSize: 12, flexWrap: 'wrap' }}>
                 <MetaItem label="Status" value={isPending ? (leave.status === 'AwaitingHrApproval' ? 'Awaiting HR approval' : 'Awaiting approval') : 'Confirmed'} />
-                <MetaItem label="Back at work" value={nextWorkingDay(leave.endDate)} />
+                <MetaItem label="Back at work" value={backAtWork(leave.endDate).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} />
                 {leave.evidenceUrl && <MetaItem label="Documents" value="📎 1" />}
             </Box>
         </Box>
