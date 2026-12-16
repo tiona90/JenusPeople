@@ -37,6 +37,7 @@ import { buildLeaveBalanceRows, type LeaveBalanceRow } from '../../lib/leave-bal
 import { useStore } from '../../lib/mobx'
 import { describeWorkingDays } from '../../lib/working-week'
 import { iconForLeaveType } from './leave-icons'
+import { useBackAtWork } from '../../lib/use-back-at-work'
 import { ActivityTypesPanel, AdminUsersPanel, AppSettingsPanel, ComponentsPanel, DepartmentsPanel, LeaveTypesPanel, OrgSettingsPanel, ProjectsPanel, ProjectTypesPanel, SystemLogPanel, TaskSettingsPanel } from '..'
 import type {
     AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceIssue, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
@@ -86,9 +87,7 @@ function daysBetween(a: Date, b: Date) {
     return Math.round((b.getTime() - a.getTime()) / 86_400_000)
 }
 
-function nextWorkingDay(iso: string) {
-    const d = new Date(iso); d.setDate(d.getDate() + 1)
-    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
+function formatBackAtWork(d: Date) {
     return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
@@ -1182,6 +1181,7 @@ function WhosAwayCard({ rows, today, leaveTypeById, onViewAll }: {
 }) {
     const visible = rows.slice(0, 8)
     const remaining = rows.length - visible.length
+    const backAtWork = useBackAtWork(visible.map((r) => r.leave.endDate))
     return (
         <ActionCard
             title="Who's away"
@@ -1198,7 +1198,7 @@ function WhosAwayCard({ rows, today, leaveTypeById, onViewAll }: {
                     {visible.map(({ leave, start, end }, i) => {
                         const lt = leave.leaveTypeId != null ? leaveTypeById.get(leave.leaveTypeId) : undefined
                         const isNow = start <= today && end >= today
-                        const label = isNow ? (end.getTime() === today.getTime() ? 'Back tomorrow' : `Back ${formatDateShort(nextWorkingDay(leave.endDate))}`) : dayLabel(start, today)
+                        const label = isNow ? (end.getTime() === today.getTime() ? 'Back tomorrow' : `Back ${formatDateShort(backAtWork(leave.endDate).toISOString())}`) : dayLabel(start, today)
                         return (
                             <Box key={leave.id} sx={{
                                 display: 'grid', gridTemplateColumns: '32px 1fr auto', gap: '10px', alignItems: 'center',
@@ -1747,6 +1747,7 @@ function NoCurrentWeek({ onOpen }: { onOpen: () => void }) {
 function NextLeaveCard({ leave, typeName, today }: {
     leave: AnnualLeave; typeName?: string; today: Date
 }) {
+    const backAtWork = useBackAtWork([leave.endDate])
     const start = new Date(leave.startDate); start.setHours(0, 0, 0, 0)
     const until = daysBetween(today, start)
     const isPending = isOpenStatus(leave.status)
@@ -1789,7 +1790,7 @@ function NextLeaveCard({ leave, typeName, today }: {
                 </Box>
                 <Box>
                     <Box sx={{ opacity: 0.8, fontSize: 11 }}>Back at work</Box>
-                    <Box sx={{ fontWeight: 600, mt: '2px' }}>{nextWorkingDay(leave.endDate)}</Box>
+                    <Box sx={{ fontWeight: 600, mt: '2px' }}>{formatBackAtWork(backAtWork(leave.endDate))}</Box>
                 </Box>
             </Box>
         </Box>
