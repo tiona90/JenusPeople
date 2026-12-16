@@ -10,6 +10,7 @@ import { currentYearEntitlement, proRateFirstYearAllowance } from '../../lib/lea
 import { leaveYearBoundsOf, leaveYearKeyOf, pooledBalancesByLeaveYear, tightestLeaveYear } from '../../lib/leave-year-balance'
 import { buildLeaveBalanceRows, type LeaveBalanceRow } from '../../lib/leave-balance-rows'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
+import { nextWorkingDate, type WorkingWeekInput } from '../../lib/next-working-day'
 import { createAnnualLeave, getAnnualLeaves, getAppSettings, getChildLeaveEntitlements, getEmployeeProfiles, getHolidays, getLeaveTypes, getTeammates, uploadCoverageHandover, uploadLeaveEvidence } from '../../lib/api'
 import { COVERAGE_NOTE_MAX_LENGTH, COVERAGE_REQUIRED_MESSAGE, isCoverageRequired } from '../../lib/coverage'
 import { autoApproves, isOpenStatus } from '../../lib/approval-stage'
@@ -167,14 +168,10 @@ function formatDate(iso: string): string {
     return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-function nextWorkingDay(iso: string, holidays?: Set<string>): string {
+function nextWorkingDay(iso: string, holidays?: Set<string>, week?: WorkingWeekInput): string {
     if (!iso) return '—'
-    const d = new Date(iso)
-    d.setDate(d.getDate() + 1)
-    while (d.getDay() === 0 || d.getDay() === 6 || holidays?.has(isoDate(d))) {
-        d.setDate(d.getDate() + 1)
-    }
-    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+    return nextWorkingDate(iso, week, holidays)
+        .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 function descForLeaveType(name: string): string {
@@ -1586,7 +1583,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
                         <SummaryRow l="Start date" r={formatDate(startDate)} />
                         <SummaryRow l="End date" r={formatDate(endDate)} />
                         <SummaryRow l="Working days" r={String(workingDays)} />
-                        <SummaryRow l="Back at work" r={endDate ? nextWorkingDay(endDate, holidaySet) : '—'} />
+                        <SummaryRow l="Back at work" r={endDate ? nextWorkingDay(endDate, holidaySet, settings) : '—'} />
                         <SummaryRow l="Days deducted" r={selectedAffectsBalance || ownAllowance ? String(daysDeducted) : '0 (not deducted)'} />
                         <SummaryRow
                             l="Coverage"
