@@ -1,7 +1,7 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import { softBg } from '../../lib/theme-tokens'
-import { canDecide, isOpenStatus, statusChipLabel } from '../../lib/approval-stage'
+import { canDecide, isOpenStatus, isReturned, statusChipLabel } from '../../lib/approval-stage'
 import { isAdministrator, isHrAdministrator } from '../../lib/roles'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -84,7 +84,10 @@ function AnnualLeaveCard({ leave, user }: AnnualLeaveCardProps) {
 
     // Edit dates/type/reason: Approved/Rejected requests are admin-only; otherwise System Administrator any, Manager any, Employee own only
     const isLockedStatus = leave.status === 'Rejected' || leave.status === 'Approved' || leave.status === 'AwaitingHrApproval'
-    const canEdit = isLockedStatus ? isAdmin : (isAdmin || isManager || isOwnLeave)
+    // A request HR returned is the employee's alone to resubmit or withdraw;
+    // EditAnnualLeave and DeleteAnnualLeave refuse everyone else.
+    const returnedToEmployee = isReturned(leave.status)
+    const canEdit = returnedToEmployee ? isOwnLeave : isLockedStatus ? isAdmin : (isAdmin || isManager || isOwnLeave)
     const showLockedStatusNote = isLockedStatus && !isAdmin
     const lockedStatusMessage = leave.status === 'Rejected'
         ? 'This request was rejected and is now read-only. If needed, submit a new request.'
@@ -95,10 +98,11 @@ function AnnualLeaveCard({ leave, user }: AnnualLeaveCardProps) {
                 : 'This request can no longer be edited.'
 
     // Cancel: System Administrator any, Manager own, Employee own-pending-or-awaiting-HR
-    const canCancel =
-        isAdmin ||
-        (isManager && isOwnLeave) ||
-        (isOwnLeave && isOpenStatus(leave.status))
+    const canCancel = returnedToEmployee
+        ? isOwnLeave
+        : isAdmin ||
+            (isManager && isOwnLeave) ||
+            (isOwnLeave && isOpenStatus(leave.status))
     const hasOverflowActions = canEdit || canCancel
     const isActionsMenuOpen = Boolean(actionsAnchorEl)
 
