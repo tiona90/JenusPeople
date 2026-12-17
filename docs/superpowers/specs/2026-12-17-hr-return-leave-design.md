@@ -44,9 +44,11 @@ dates, which is what a resubmission is compared against.
 with `{ startDate, endDate, comment }`. Allowed only to an HR Administrator who
 could Approve the row right now (in scope, the stage is HR's — `AwaitingHrApproval`,
 or a Pending row on a type without the manager stage), never on their own leave.
-Comment required (≤ 500). Runs the date rules an edit runs (half day, max
-consecutive, overlap, year boundary — not notice, which is about the employee
-bringing leave forward), recomputes `TotalDays`, sets `Returned`, writes a history
+Comment required (≤ 500). HR's dates must lie **inside** the request's current
+dates — that is what keeps "inside HR's range → back to HR" from putting dates in
+front of HR the manager never saw, and a narrower range cannot newly break the half
+day, maximum, overlap or year-boundary rules, so none is re-run. `TotalDays` is
+computed by the entity. Sets `Returned`, writes a history
 row (old status → Returned) whose comment names the old and new dates plus the
 justification, emails the employee, fans out a `leave` notification.
 
