@@ -654,7 +654,7 @@ is offered: Return · Approve · Reject; otherwise Reject · Approve). **Each st
 only its own**: a Manager a Pending request waiting on the manager in their department
 (`ReturnAnnualLeave.NotWithManagerMessage`, `ApprovalStageRule.AwaitingHrMessage` on one
 with HR), an HR Administrator as below; neither role is `DecidersOnlyMessage`. HR is told
-nothing of a manager's return, and its managers are emailed only for HR's (`ManagerReversalNotification.Applies` starts from Approved or AwaitingHrApproval). **A resubmission goes back to whoever returned it**, read from the status the
+nothing of a manager's return; the department's other managers are (`ManagerReversalNotification.Applies` also covers Pending → Returned, the returning manager left out as the changer), as every manager is for HR's. **A resubmission goes back to whoever returned it**, read from the status the
 request was returned from — the newest Returned history row's `OldStatus`, against the type
 (`LeaveReturnRule.ReturnedAtHrStage`, mirrored by `returnedStage`; no row reads as HR's): a
 manager's return goes back to the manager as Pending (`BackToManagerComment`, the managers
@@ -677,14 +677,14 @@ approved, already-started leave withdrawable — but it is **open for the employ
 overlaps and they may withdraw it (`LeaveReturnRule.IsWithdrawable` in
 `DeleteAnnualLeave`). It sits in no queue, bell or digest (the client's `isOpenStatus`
 stays Pending/AwaitingHrApproval for that reason), but the apply page's calendar and
-the employee's dashboard count its days (`isHeldForEmployee`). **A returned request not resubmitted before its start date is cancelled automatically** (`Application/AnnualLeaves/Support/ReturnedLeaveExpiry.cs`, hourly from `API/BackgroundServices/ReturnedLeaveExpiryService.cs`): "passed" is a start before today's UTC date, as `CancellationRule` reads "started", so one starting today can still be resubmitted today; a Returned → Cancelled history row in the employee's name (as the leave-type sweep writes them), an email to the employee, nothing charged. `ReturnedLeaveExpiryTests` pins it. The owner **resubmits** through
+the employee's dashboard count its days (`isHeldForEmployee`). **A returned request not resubmitted before its start date is cancelled automatically** (`Application/AnnualLeaves/Support/ReturnedLeaveExpiry.cs`, hourly from `API/BackgroundServices/ReturnedLeaveExpiryService.cs`): "passed" is a start before today's UTC date, as `CancellationRule` reads "started", so one starting today can still be resubmitted today; a Returned → Cancelled history row in the employee's name (as the leave-type sweep writes them), an email to the employee, nothing charged. The employee's bell lists that row ("Leave cancelled — not resubmitted before it started", `isExpiredReturn` in `Topbar.tsx`) although it is in their own name — nothing else writes Returned → Cancelled, since their own withdrawal deletes the request. `ReturnedLeaveExpiryTests` pins it. The owner **resubmits** through
 the ordinary edit, and the status is derived, whatever the payload says:
 `LeaveReturnRule.StaysWithHr` — the same type, for the same child, with dates inside HR's — goes straight
 to `AwaitingHrApproval` (HR only ever narrows, so the manager already approved a
 range at least that wide); anything else starts approval again as filing does
 (`InitialStatus` with `ManagerAvailability`; a type that would now auto-approve goes
 to HR), emailing the managers with "Resubmitted leave request from …"
-(`NewLeaveRequestNotification`, shared with `CreateAnnualLeave`). A resubmission that stays with HR asks nothing of the manager, but they are told: `ManagerResubmitNotification` emails them ("Leave resubmitted to HR:", not sent when the request was rerouted past an absent manager, as at filing), and the manager's bell lists a "resubmitted a returned leave request" row from the recent status history (Returned → AwaitingHrApproval by the employee themselves, last 7 days, read state keyed by history id; Managers only, not an HR-only account). The client mirrors it
+(`NewLeaveRequestNotification`, shared with `CreateAnnualLeave`). A resubmission that stays with HR asks nothing of the manager, but they are told: `ManagerResubmitNotification` emails them ("Leave resubmitted to HR:", not sent when the request was rerouted past an absent manager, as at filing), and the manager's bell lists a "resubmitted a returned leave request" row from the recent status history (Returned → AwaitingHrApproval by the employee themselves, last 7 days, read state keyed by history id; Managers only, not an HR-only account). The same bell list carries a return made by somebody else — HR's, or a fellow manager's ("{who} returned {employee}'s leave request"; never the manager's own). The client mirrors it
 in `approval-stage.ts` (`canReturn`, `isReturned`, `resubmitDestination`), offers the
 dialog as `ReturnLeaveDialog`, and My Leave shows "Returned by …" with **Resubmit**
 and Cancel; the form says whether the resubmission goes straight back to HR.

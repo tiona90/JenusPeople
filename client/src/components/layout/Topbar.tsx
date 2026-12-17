@@ -26,6 +26,7 @@ import { isAdministrator, isHrAdministrator, isSystemAdministrator } from '../..
 import { formatServerDateTime as formatChangedAt, parseServerDate } from '../../lib/server-date'
 import { shortExceptionType, systemErrorRowId } from '../../lib/system-errors'
 import type { ThemePreference } from '../../lib/mobx/uiStore'
+import type { LeaveStatusHistory } from '../../lib/types/leave-status-history'
 import type { WorkTask } from '../../lib/types/work-task'
 import AttendanceWidget from './AttendanceWidget'
 
@@ -161,16 +162,27 @@ const Topbar = observer(function Topbar() {
 
     const tsTime = (s: string) => parseServerDate(s)?.getTime() ?? 0
 
-    // The employee put a returned request back inside HR's dates, so it is with HR
-    // again and not in the manager's own queue.
+    // Two kinds of news about a request that left the manager's hands, neither of
+    // which puts it in their own queue: somebody else (HR, or a fellow manager)
+    // returned it to the employee, or the employee put a returned request back
+    // inside HR's dates, so it is with HR again.
+    const isReturnedByOther = (h: LeaveStatusHistory) =>
+        h.newStatus === 'Returned' && h.changedByUserId !== authStore.user?.id
+    const isResubmittedToHr = (h: LeaveStatusHistory) =>
+        h.oldStatus === 'Returned' && h.newStatus === 'AwaitingHrApproval' && h.changedByUserId === h.employeeId
     const managerResubmittedItems = !isManagerUser ? [] : (statusHistories ?? [])
-        .filter((h) => h.oldStatus === 'Returned' && h.newStatus === 'AwaitingHrApproval'
-            && h.changedByUserId === h.employeeId && h.employeeId !== authStore.user?.id
+        .filter((h) => (isReturnedByOther(h) || isResubmittedToHr(h)) && h.employeeId !== authStore.user?.id
             && tsTime(h.changedAt) >= Date.now() - recentWindowDays * 24 * 60 * 60 * 1000)
         .sort((a, b) => tsTime(b.changedAt) - tsTime(a.changedAt))
 
+    // A returned request not resubmitted before its start date is cancelled by the
+    // server in the employee's own name (it has nobody else's), so it must not be
+    // filtered out as the employee's own doing. Nothing else writes Returned →
+    // Cancelled: the employee's own withdrawal deletes the request.
+    const isExpiredReturn = (h: LeaveStatusHistory) => h.oldStatus === 'Returned' && h.newStatus === 'Cancelled'
+
     const employeeLeaveItems = (statusHistories ?? [])
-        .filter((item) => item.changedByUserId !== authStore.user?.id)
+        .filter((item) => item.changedByUserId !== authStore.user?.id || isExpiredReturn(item))
         .map((item) => ({ kind: 'leave' as const, item, ts: tsTime(item.changedAt) }))
 
     const employeeTsItems = (tsStatusHistories ?? [])
@@ -591,8 +603,12 @@ const Topbar = observer(function Topbar() {
                             <CircleRoundedIcon sx={{ fontSize: 10, color: 'warning.main' }} />
                         </ListItemIcon>
                         <ListItemText
-                            primary={`${item.employeeName} resubmitted a returned leave request`}
-                            secondary={`Back with HR, inside the dates you approved · ${formatChangedAt(item.changedAt)}`}
+                            primary={item.newStatus === 'Returned'
+                                ? `${item.changedByUserName} returned ${item.employeeName}'s leave request`
+                                : `${item.employeeName} resubmitted a returned leave request`}
+                            secondary={item.newStatus === 'Returned'
+                                ? `Back with the employee to resubmit · ${formatChangedAt(item.changedAt)}`
+                                : `Back with HR, inside the dates you approved · ${formatChangedAt(item.changedAt)}`}
                             slotProps={{ primary: { sx: { whiteSpace: 'normal', wordBreak: 'break-word' } } }}
                         />
                     </MenuItem>
@@ -631,7 +647,9 @@ const Topbar = observer(function Topbar() {
                                     <CircleRoundedIcon sx={{ fontSize: 10, color: isUnread && isRecent ? 'error.main' : 'divider' }} />
                                 </ListItemIcon>
                                 <ListItemText
-                                    primary={`Leave ${statusPhrase(item.newStatus)}`}
+                                    primary={isExpiredReturn(item)
+                                        ? 'Leave cancelled — not resubmitted before it started'
+                                        : `Leave ${statusPhrase(item.newStatus)}`}
                                     secondary={`Updated ${formatChangedAt(item.changedAt)}`}
                                 />
                             </MenuItem>

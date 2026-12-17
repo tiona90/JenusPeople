@@ -28,6 +28,13 @@ namespace Application.AnnualLeaves.Commands;
 /// HR's narrower ones goes straight back to HR, so without this they would never
 /// hear that the dates they approved changed.
 /// </para>
+///
+/// <para>
+/// And when a <em>manager</em> returns a request still waiting on the manager
+/// (<see cref="AnnualLeaveStatus.Pending"/> → <see cref="AnnualLeaveStatus.Returned"/>):
+/// any manager of the department could have decided it, so the others are told
+/// it went back to the employee — the returning manager is left out as the changer.
+/// </para>
 /// </summary>
 public static class ManagerReversalNotification
 {
@@ -35,10 +42,11 @@ public static class ManagerReversalNotification
     public const string RejectedSubjectPrefix = "Leave rejected:";
     public const string ReturnedSubjectPrefix = "Leave returned:";
 
-    /// <summary>True when the transition takes back an approval a manager should hear about.</summary>
+    /// <summary>True when the transition takes back an approval, or a manager-stage request, a manager should hear about.</summary>
     public static bool Applies(AnnualLeaveStatus oldStatus, AnnualLeaveStatus newStatus) =>
-        oldStatus is AnnualLeaveStatus.Approved or AnnualLeaveStatus.AwaitingHrApproval
-        && newStatus is AnnualLeaveStatus.Cancelled or AnnualLeaveStatus.Rejected or AnnualLeaveStatus.Returned;
+        (oldStatus is AnnualLeaveStatus.Approved or AnnualLeaveStatus.AwaitingHrApproval
+            && newStatus is AnnualLeaveStatus.Cancelled or AnnualLeaveStatus.Rejected or AnnualLeaveStatus.Returned)
+        || (oldStatus == AnnualLeaveStatus.Pending && newStatus == AnnualLeaveStatus.Returned);
 
     public static async Task SendAsync(
         AppDbContext context,
