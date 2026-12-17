@@ -235,6 +235,7 @@ public class EditAnnualLeave
                     return Result<Unit>.Failure(perChildError);
             }
 
+            var resubmittedWithinHrsDates = false;
             if (resubmitting)
             {
                 /* Inside HR's returned dates on the same type: straight back to HR —
@@ -249,6 +250,7 @@ public class EditAnnualLeave
                         annualLeave.LeaveTypeId, annualLeave.ChildId, annualLeave.StartDate, annualLeave.EndDate))
                 {
                     next = AnnualLeaveStatus.AwaitingHrApproval;
+                    resubmittedWithinHrsDates = true;
                 }
                 else if (editedLeaveType is null)
                 {
@@ -447,6 +449,14 @@ public class EditAnnualLeave
             {
                 await NewLeaveRequestNotification.SendAsync(
                     context, emailService, annualLeave, editedLeaveType, employeeProfile, resubmitted: true, cancellationToken);
+            }
+
+            // Back with HR inside the dates the manager approved: no decision is asked
+            // of them, but they are told how it ended up.
+            if (resubmittedWithinHrsDates && employeeProfile is not null)
+            {
+                await ManagerResubmitNotification.SendAsync(
+                    context, emailService, annualLeave, editedLeaveType?.Name, employeeProfile, cancellationToken);
             }
 
             if (employeeProfile is not null)

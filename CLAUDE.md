@@ -673,11 +673,11 @@ to `AwaitingHrApproval` (HR only ever narrows, so the manager already approved a
 range at least that wide); anything else starts approval again as filing does
 (`InitialStatus` with `ManagerAvailability`; a type that would now auto-approve goes
 to HR), emailing the managers with "Resubmitted leave request from …"
-(`NewLeaveRequestNotification`, shared with `CreateAnnualLeave`). The client mirrors it
+(`NewLeaveRequestNotification`, shared with `CreateAnnualLeave`). A resubmission that stays with HR asks nothing of the manager, but they are told: `ManagerResubmitNotification` emails them ("Leave resubmitted to HR:", not sent when the request was rerouted past an absent manager, as at filing), and the manager's bell lists a "resubmitted a returned leave request" row from the recent status history (Returned → AwaitingHrApproval by the employee themselves, last 7 days, read state keyed by history id; Managers only, not an HR-only account). The client mirrors it
 in `approval-stage.ts` (`canReturn`, `isReturned`, `resubmitDestination`), offers the
 dialog as `ReturnLeaveDialog`, and My Leave shows "Returned by …" with **Resubmit**
 and Cancel; the form says whether the resubmission goes straight back to HR.
-`LeaveReturnRuleTests`, `ReturnAnnualLeaveTests`, `LeaveResubmitTests`, `ReturnedLeaveExpiryTests`,
+`LeaveReturnRuleTests`, `ReturnAnnualLeaveTests`, `LeaveResubmitTests`, `Topbar.test.tsx`, `ReturnedLeaveExpiryTests`,
 `approval-stage.test.ts`, `ReturnLeaveDialog.test.tsx`, `AllLeaveAdminPage.test.tsx`,
 `HrDashboard.test.tsx` and `MyLeavePage.test.tsx` pin it.
 
