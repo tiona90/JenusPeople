@@ -21,6 +21,7 @@ import {
     reopenTimesheet,
 } from '../../lib/api'
 import { useWeekTarget } from '../../lib/use-week-target'
+import { DEFAULT_DEADLINE_DAY, DEFAULT_DEADLINE_TIME, getDeadlineUtc } from '../../lib/timesheet-attention'
 import type { Timesheet, TimesheetProjectSummary } from '../../lib/types/timesheet'
 import { isTimesheetWithManager } from '../../lib/approval-stage'
 import { useAppSettings } from '../../lib/hooks/useAppSettings'
@@ -81,24 +82,6 @@ function formatWeekHeader(periodStartIso: string): string {
     return `Week of ${fmt(start)} – ${fmt(end)} ${end.getFullYear()}`
 }
 
-// Default timesheet policy, used until AppSettings loads (and as a fallback).
-const DEFAULT_DEADLINE_DAY = 'fri'
-const DEFAULT_DEADLINE_TIME = '18:00'
-
-// Week tokens in period order — periodStart is always a Monday, so the index
-// is the day offset to add to reach the deadline weekday.
-const DAY_OFFSET: Record<string, number> = { mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5, sun: 6 }
-
-// The submission deadline (UTC) for a given week, derived from the configurable
-// AppSettings deadline day + time.
-function getDeadlineUtc(periodStart: string, deadlineDay: string, deadlineTime: string): Date {
-    const offset = DAY_OFFSET[deadlineDay] ?? DAY_OFFSET[DEFAULT_DEADLINE_DAY]
-    const [h, m] = deadlineTime.split(':').map(Number)
-    const d = new Date(periodStart)
-    d.setUTCDate(d.getUTCDate() + offset)
-    d.setUTCHours(Number.isFinite(h) ? h : 18, Number.isFinite(m) ? m : 0, 0, 0)
-    return d
-}
 
 function isLateSubmission(periodStart: string, submittedAt: string | null | undefined, deadlineDay: string, deadlineTime: string) {
     if (!submittedAt) return false

@@ -26,6 +26,8 @@ import ReturnLeaveDialog from './ReturnLeaveDialog'
 import { currentYearEntitlement } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { useWeekTarget } from '../../lib/use-week-target'
+import { useTimesheetAttention } from '../../lib/use-timesheet-attention'
+import { describeTimesheetAttention, type TimesheetAttention } from '../../lib/timesheet-attention'
 import { localIsoDate } from '../../lib/leave-year-usage'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
 import { isAdministrator, isSystemAdministrator } from '../../lib/roles'
@@ -112,6 +114,18 @@ function useNow(intervalMs = 300_000) {
         return () => clearInterval(id)
     }, [intervalMs])
     return now
+}
+
+/** The attention card's rows for the viewer's own timesheet — Employee and Manager alike. */
+function timesheetAttentionRows(
+    items: readonly TimesheetAttention[],
+    uiStore: { navigateToNewTimesheet: (weekStart?: string) => void },
+): AttentionItem[] {
+    return items.slice(0, 3).map((item) => ({
+        icon: item.kind === 'overdue' ? '⏰' : '📝',
+        ...describeTimesheetAttention(item),
+        onClick: () => uiStore.navigateToNewTimesheet(item.kind === 'overdue' ? item.weekStart : undefined),
+    }))
 }
 
 const DashboardHome = observer(function DashboardHome() {
@@ -222,13 +236,9 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     const thisWeekTarget = forUser(user.id, localIsoDate(mondayOf(today)))
     const hoursRemaining = Math.max(0, thisWeekTarget.hours - currentHours)
 
-    // Days left until Friday 6pm of the current week
-    const now = useNow()
-    const fridayEod = useMemo(() => {
-        if (!currentTimesheet) return null
-        const fri = new Date(currentTimesheet.periodEnd); fri.setHours(18, 0, 0, 0)
-        return Math.max(0, Math.ceil((fri.getTime() - now) / 86_400_000))
-    }, [currentTimesheet, now])
+    // Today's hours not yet saved, and any week past its deadline still unsubmitted.
+    const now = useNow(60_000)
+    const timesheetAttention = useTimesheetAttention(user, now)
 
     // Streak of approved + on-time submissions (most recent backwards)
     const streak = useMemo(() => {
@@ -260,18 +270,7 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
 
     // Attention items
     const attentionItems = useMemo(() => {
-        const items: AttentionItem[] = []
-        if (currentTimesheet && currentHours < thisWeekTarget.hours) {
-            const filled = (currentTimesheet.dailyHours ?? []).filter((h) => h > 0).length
-            const missing = Math.max(0, thisWeekTarget.days - filled)
-            items.push({
-                icon: '📝',
-                label: `Finish this week's timesheet`,
-                sub: `${missing} day${missing === 1 ? '' : 's'} still empty · ${hoursRemaining.toFixed(1)}h to log${fridayEod !== null ? ` · due in ${fridayEod} day${fridayEod === 1 ? '' : 's'}` : ''}`,
-                tone: hoursRemaining > 16 ? 'urgent' : 'normal',
-                onClick: () => uiStore.navigateToNewTimesheet(),
-            })
-        }
+        const items: AttentionItem[] = timesheetAttentionRows(timesheetAttention, uiStore)
         for (const t of myRejectedTs.slice(0, 2)) {
             items.push({
                 icon: '⚠️',
@@ -292,7 +291,7 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
             })
         }
         return items
-    }, [currentTimesheet, currentHours, thisWeekTarget.hours, thisWeekTarget.days, hoursRemaining, fridayEod, myRejectedTs, myPendingLeaves, leaveTypeById, uiStore])
+    }, [timesheetAttention, myRejectedTs, myPendingLeaves, leaveTypeById, uiStore])
 
     if (isLoading) return <CenterSpinner />
 
@@ -479,7 +478,10 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
     }
 
     // Build queue: merge leaves + timesheets, sort by age
-    const now = useNow()
+    const now = useNow(60_000)
+    // The manager fills in their own week too: today's hours, and any week left unsubmitted.
+    const timesheetAttention = useTimesheetAttention(user, now)
+    const myAttentionItems = useMemo(() => timesheetAttentionRows(timesheetAttention, uiStore), [timesheetAttention, uiStore])
     const { forSheet } = useWeekTarget()
     const queue = useMemo(
         () => buildApprovalQueue(pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, { isHrAdministrator: false }, (t) => forSheet(t).hours),
@@ -545,6 +547,12 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                     { l: 'On leave', v: team ? `${team.members.filter((m) => m.status === 'leave').length}` : '—' },
                 ]}
             />
+
+            {myAttentionItems.length > 0 && (
+                <ActionCard title="Things needing your attention" icon="⚡" countLabel={`${myAttentionItems.length} item${myAttentionItems.length === 1 ? '' : 's'}`} countTone={myAttentionItems.some((a) => a.tone === 'urgent') ? 'urgent' : 'normal'}>
+                    {myAttentionItems.map((item, i) => <AttentionRow key={i} item={item} />)}
+                </ActionCard>
+            )}
 
             <ApprovalQueueCard
                 queue={queue.slice(0, 5)}
