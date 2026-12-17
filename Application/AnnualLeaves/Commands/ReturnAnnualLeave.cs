@@ -111,6 +111,17 @@ public class ReturnAnnualLeave
                 return Result<Unit>.Failure(ConcurrencyError.Message);
             }
 
+            // The managers approved the wider dates; tell them HR changed them.
+            var employeeProfile = await context.EmployeeProfiles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(ep => ep.Id == annualLeave.EmployeeProfileId, cancellationToken);
+            if (employeeProfile is not null)
+            {
+                await ManagerReversalNotification.SendAsync(
+                    context, emailService, annualLeave, leaveType?.Name, employeeProfile,
+                    oldStatus, AnnualLeaveStatus.Returned, request.ChangedByUserId, justification, cancellationToken);
+            }
+
             var employee = await context.Users
                 .AsNoTracking()
                 .Where(user => user.Id == annualLeave.EmployeeId)

@@ -118,10 +118,26 @@ public class ReturnAnnualLeaveTests
         Assert.Contains("One day over the balance", history.Comment);
         Assert.Contains("05 Mar 2027", history.Comment);
 
-        var sent = Assert.Single(email.Sent);
-        Assert.Equal("emp@t.local", sent.Recipient);
+        var sent = Assert.Single(email.Sent, m => m.Recipient == "emp@t.local");
         Assert.Equal("Your leave request was returned for changes", sent.Subject);
         Assert.Contains("One day over the balance", sent.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Hr_return_tells_the_employees_manager_who_approved_it()
+    {
+        using var db = await WorldAsync();
+        var email = new FakeEmailService();
+
+        var result = await ReturnAsync(db, email);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var toManager = Assert.Single(email.Sent, m => m.Recipient == "mgr@t.local");
+        Assert.Equal($"{ManagerReversalNotification.ReturnedSubjectPrefix} Maria Employee", toManager.Subject);
+        Assert.Contains("returned", toManager.HtmlBody);
+        Assert.Contains("01 Mar 2027", toManager.HtmlBody);
+        Assert.Contains("One day over the balance", toManager.HtmlBody);
+        Assert.DoesNotContain(email.Sent, m => m.Recipient == "hr@t.local");
     }
 
     [Fact]

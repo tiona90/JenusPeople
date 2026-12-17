@@ -657,7 +657,7 @@ scope, never their own, on `AwaitingHrApproval` or a Pending row on a type with 
 manager stage (`NotWithHrMessage` otherwise) — and only **inside the request's own
 dates** (`OutsideRequestMessage`). It moves the row to `AnnualLeaveStatus.Returned`
 (appended as 5; an int column, so no migration), writes a history row naming the old
-and new dates plus the justification, and emails the employee. Nothing is charged.
+and new dates plus the justification, and emails the employee — and the employee's managers (`ManagerReversalNotification`, "Leave returned:", with the justification), since a resubmission inside HR's dates goes straight back to HR and the manager who approved the wider range would otherwise never hear the dates changed. Nothing is charged.
 While Returned, **nobody decides it** — `ApprovalStageRule.Resolve` refuses every
 status change (`LeaveReturnRule.ReturnedToEmployeeMessage`), `EditAnnualLeave` and
 `DeleteAnnualLeave` refuse anyone but the owner, and nothing *reaches* Returned but
