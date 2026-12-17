@@ -12,6 +12,8 @@ vi.mock('../../lib/api', () => ({
     getAnnualLeaves: vi.fn(),
     getLeaveStatusHistories: vi.fn(),
     getLeaveTypes: vi.fn(),
+    getHolidays: vi.fn(),
+    returnLeave: vi.fn(),
     updateLeaveStatus: vi.fn(),
 }))
 
@@ -182,6 +184,49 @@ describe('TeamLeavePage approval stages', () => {
 
         const row = await screen.findByRole('row', { name: /Maria Ioannou/ })
         expect(within(row).getByRole('button', { name: 'Approve' })).toBeEnabled()
+    })
+})
+
+/*
+ * A Manager returns a request at their own stage, as HR does at theirs: Return
+ * sits first, before Approve and Reject (`ReturnAnnualLeave`).
+ */
+describe('TeamLeavePage return', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        api.getLeaveStatusHistories.mockResolvedValue([])
+        api.getHolidays.mockResolvedValue([])
+        api.getLeaveTypes.mockResolvedValue([
+            { id: 1, name: 'Annual Leave', requiresManagerApproval: true, requiresHrApproval: false, attachmentPolicy: 'None' },
+        ] as never)
+    })
+
+    it('offers a manager Return, Approve and Reject, in that order', async () => {
+        api.getAnnualLeaves.mockResolvedValue([BASE_LEAVE] as never)
+        renderPageAs(MANAGER)
+
+        const row = await screen.findByRole('row', { name: /Maria Ioannou/ })
+        const labels = within(row).getAllByRole('button').map((b) => b.textContent)
+        expect(labels.filter((l) => l !== 'View')).toEqual(['Return', 'Approve', 'Reject'])
+    })
+
+    it('opens the Return dialog on the request', async () => {
+        api.getAnnualLeaves.mockResolvedValue([BASE_LEAVE] as never)
+        renderPageAs(MANAGER)
+
+        const row = await screen.findByRole('row', { name: /Maria Ioannou/ })
+        fireEvent.click(within(row).getByRole('button', { name: 'Return' }))
+
+        expect(await screen.findByText('Return leave request')).toBeInTheDocument()
+        expect(screen.getByLabelText('From')).toHaveValue('2026-03-04')
+    })
+
+    it('offers no Return on a request that is with HR', async () => {
+        api.getAnnualLeaves.mockResolvedValue([{ ...BASE_LEAVE, status: 'AwaitingHrApproval' }] as never)
+        renderPageAs(MANAGER)
+
+        const row = await screen.findByRole('row', { name: /Maria Ioannou/ })
+        expect(within(row).queryByRole('button', { name: 'Return' })).not.toBeInTheDocument()
     })
 })
 

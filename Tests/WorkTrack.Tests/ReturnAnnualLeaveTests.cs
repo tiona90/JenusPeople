@@ -24,6 +24,7 @@ public class ReturnAnnualLeaveTests
     private const string OtherDeptHr = "u-hr-other";
     private const string Manager = "u-mgr";
     private const string Employee = "u-emp";
+    private const string SalesEmployee = "u-sales";
 
     private static readonly DateTime Start = new(2027, 3, 1); // Monday
     private static readonly DateTime End = new(2027, 3, 5);   // Friday
@@ -42,7 +43,8 @@ public class ReturnAnnualLeaveTests
             new User { Id = Hr, UserName = Hr, Email = "hr@t.local", DisplayName = "Helen HR" },
             new User { Id = OtherDeptHr, UserName = OtherDeptHr, Email = "hr2@t.local", DisplayName = "Petros HR" },
             new User { Id = Manager, UserName = Manager, Email = "mgr@t.local", DisplayName = "Nikos Manager" },
-            new User { Id = Employee, UserName = Employee, Email = "emp@t.local", DisplayName = "Maria Employee" });
+            new User { Id = Employee, UserName = Employee, Email = "emp@t.local", DisplayName = "Maria Employee" },
+            new User { Id = SalesEmployee, UserName = SalesEmployee, Email = "sales@t.local", DisplayName = "Andreas Sales" });
         db.UserRoles.AddRange(
             new UserRole { UserId = Hr, RoleId = "r-hr" },
             new UserRole { UserId = OtherDeptHr, RoleId = "r-hr" },
@@ -53,7 +55,8 @@ public class ReturnAnnualLeaveTests
         db.EmployeeProfiles.AddRange(
             new EmployeeProfile { Id = "p-hr", UserId = Hr, DepartmentId = null, AnnualLeaveEntitlement = 20, LeaveBalance = 20 },
             new EmployeeProfile { Id = "p-mgr", UserId = Manager, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 },
-            new EmployeeProfile { Id = "p-emp", UserId = Employee, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 4 });
+            new EmployeeProfile { Id = "p-emp", UserId = Employee, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 4 },
+            new EmployeeProfile { Id = "p-sales", UserId = SalesEmployee, DepartmentId = OtherDept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 });
         db.LeaveTypes.Add(new LeaveType
         {
             Id = BothStagesType, Name = "Annual Leave", IsActive = true, AffectsBalance = true, DefaultAllowance = 20,
@@ -68,6 +71,12 @@ public class ReturnAnnualLeaveTests
             },
             new AnnualLeave
             {
+                Id = "L-sales", EmployeeId = SalesEmployee, EmployeeProfileId = "p-sales", DepartmentId = OtherDept,
+                LeaveTypeId = BothStagesType, StartDate = Start, EndDate = End, Reason = "Trip",
+                Status = AnnualLeaveStatus.Pending, CreatedAt = DateTime.UtcNow,
+            },
+            new AnnualLeave
+            {
                 Id = "L-hr", EmployeeId = Hr, EmployeeProfileId = "p-hr", DepartmentId = null,
                 LeaveTypeId = BothStagesType, StartDate = Start, EndDate = End, Reason = "Trip",
                 Status = AnnualLeaveStatus.AwaitingHrApproval, CreatedAt = DateTime.UtcNow,
@@ -79,12 +88,14 @@ public class ReturnAnnualLeaveTests
 
     private static Task<Result<Unit>> ReturnAsync(
         AppDbContext db, FakeEmailService email, string leaveId = "L-emp", string by = Hr, bool asHr = true,
-        DateTime? start = null, DateTime? end = null, string comment = "One day over the balance; please take four.") =>
+        DateTime? start = null, DateTime? end = null, string comment = "One day over the balance; please take four.",
+        bool asManager = false) =>
         new ReturnAnnualLeave.Handler(db, email).Handle(new ReturnAnnualLeave.Command
         {
             LeaveId = leaveId,
             ChangedByUserId = by,
             IsAdmin = asHr,
+            IsManager = asManager,
             Request = new ReturnLeaveRequest
             {
                 StartDate = start ?? Start,
@@ -198,14 +209,58 @@ public class ReturnAnnualLeaveTests
     }
 
     [Fact]
-    public async Task A_manager_cannot_return()
+    public async Task A_manager_cannot_return_a_request_that_is_with_hr()
     {
         using var db = await WorldAsync();
 
-        var result = await ReturnAsync(db, new FakeEmailService(), by: Manager, asHr: false);
+        var result = await ReturnAsync(db, new FakeEmailService(), by: Manager, asHr: false, asManager: true);
 
         Assert.False(result.IsSuccess);
+        Assert.Equal(ApprovalStageRule.AwaitingHrMessage, result.Error);
         Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, (await LeaveAsync(db)).Status);
+    }
+
+    [Fact]
+    public async Task A_manager_returns_a_pending_request_waiting_on_them()
+    {
+        using var db = await WorldAsync(AnnualLeaveStatus.Pending);
+        var email = new FakeEmailService();
+
+        var result = await ReturnAsync(db, email, by: Manager, asHr: false, asManager: true);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var leave = await LeaveAsync(db);
+        Assert.Equal(AnnualLeaveStatus.Returned, leave.Status);
+        Assert.Equal(End.AddDays(-1), leave.EndDate);
+        var history = Assert.Single(await db.LeaveStatusHistories.AsNoTracking().ToListAsync());
+        Assert.Equal(AnnualLeaveStatus.Pending, history.OldStatus);
+        Assert.Equal(Manager, history.ChangedByUserId);
+        var sent = Assert.Single(email.Sent, m => m.Recipient == "emp@t.local");
+        Assert.Contains("Nikos Manager", sent.HtmlBody);
+        // Nothing reached HR's stage, so HR hears nothing.
+        Assert.DoesNotContain(email.Sent, m => m.Recipient == "hr@t.local");
+    }
+
+    [Fact]
+    public async Task A_manager_cannot_return_outside_their_department()
+    {
+        using var db = await WorldAsync();
+
+        var result = await ReturnAsync(db, new FakeEmailService(), leaveId: "L-sales", by: Manager, asHr: false, asManager: true);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(AnnualLeaveStatus.Pending, (await LeaveAsync(db, "L-sales")).Status);
+    }
+
+    [Fact]
+    public async Task Somebody_who_decides_no_leave_cannot_return()
+    {
+        using var db = await WorldAsync(AnnualLeaveStatus.Pending);
+
+        var result = await ReturnAsync(db, new FakeEmailService(), by: Employee, asHr: false);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ReturnAnnualLeave.DecidersOnlyMessage, result.Error);
     }
 
     [Fact]

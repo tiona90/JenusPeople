@@ -647,9 +647,20 @@ The enum value is appended (`AwaitingHrApproval = 4`) so stored values keep thei
 meaning, and the card's Enabled toggle sends both flags (see the trap at the end
 of this section). No seeded type turns HR approval on.
 
-**HR can return a request instead of rejecting it.** Beside Approve and Reject, an
-HR Administrator gets **Return** (order on HR's rows: Return · Approve · Reject; a
-Manager's rows keep Reject · Approve) on Leave Management and the HR dashboard queue.
+**HR — and a Manager, at the manager stage — can return a request instead of rejecting it.** Beside Approve and Reject, an
+HR Administrator gets **Return** on Leave Management and the HR dashboard queue, and a
+Manager gets it on Team Leave and the manager's dashboard queue (order wherever Return
+is offered: Return · Approve · Reject; otherwise Reject · Approve). **Each stage returns
+only its own**: a Manager a Pending request waiting on the manager in their department
+(`ReturnAnnualLeave.NotWithManagerMessage`, `ApprovalStageRule.AwaitingHrMessage` on one
+with HR), an HR Administrator as below; neither role is `DecidersOnlyMessage`. HR is told
+nothing of a manager's return, and its managers are emailed only for HR's (`ManagerReversalNotification.Applies` starts from Approved or AwaitingHrApproval). **A resubmission goes back to whoever returned it**, read from the status the
+request was returned from — the newest Returned history row's `OldStatus`, against the type
+(`LeaveReturnRule.ReturnedAtHrStage`, mirrored by `returnedStage`; no row reads as HR's): a
+manager's return goes back to the manager as Pending (`BackToManagerComment`, the managers
+emailed "Resubmitted leave request from …"), or to HR while every manager is away, as at
+filing — never `StaysWithHr`, which is HR's alone. My Leave passes the stage to the form
+(`returnedBy`), which says "Goes back to your manager."
 It narrows the dates and carries a required justification (500 chars), for a request
 that is nearly right — one day over the balance, say. `ReturnAnnualLeave`
 (`PATCH /api/annualleaves/{id}/return`) allows it exactly where HR may approve — in

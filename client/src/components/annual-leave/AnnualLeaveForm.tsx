@@ -14,7 +14,7 @@ import Typography from '@mui/material/Typography'
 import { AttachFile as AttachFileIcon, CalendarMonth as CalendarMonthIcon, OpenInNew as OpenInNewIcon } from '@mui/icons-material'
 import Box from '@mui/material/Box'
 import { createAnnualLeave, editAnnualLeave, getChildLeaveEntitlements, getLeaveTypes, getAdminUsers, getTeammates, uploadCoverageHandover, uploadLeaveEvidence } from '../../lib/api'
-import { autoApproves, resubmitDestination, statusChipLabel } from '../../lib/approval-stage'
+import { autoApproves, resubmitDestination, statusChipLabel, type ReturnStage } from '../../lib/approval-stage'
 import { COVERAGE_NOTE_MAX_LENGTH, isCoverageRequired } from '../../lib/coverage'
 import { isLeaveTypeOffered } from '../../lib/parental-leave'
 import { attachmentRequirement, isAttachmentBlockingSubmit, isAttachmentMissing, isAttachmentOffered } from '../../lib/attachment-policy'
@@ -48,9 +48,11 @@ interface AnnualLeaveFormProps {
     readOnly?: boolean
     /** Optional manager/admin feedback to show in read-only mode (e.g. rejection reason) */
     statusFeedback?: LeaveStatusHistory
+    /** Who returned a Returned request — its resubmission goes back to them. Defaults to HR. */
+    returnedBy?: ReturnStage
 }
 
-function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = false, statusFeedback }: AnnualLeaveFormProps) {
+function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = false, statusFeedback, returnedBy = 'hr' }: AnnualLeaveFormProps) {
     const isEdit = !!leave && !readOnly
     const queryClient = useQueryClient()
     const { authStore } = useStore()
@@ -387,7 +389,7 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
             childId: requiresChild ? watch('childId') : null,
             startDate: watchedStartDate ?? '',
             endDate: watchedEndDate ?? '',
-        })
+        }, returnedBy)
         : null
     const dialogTitle = readOnly
         ? 'Leave Request Details'
@@ -681,10 +683,12 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
                         )}
                     </Stack>
                     {resubmitGoesTo && (
-                        <Typography sx={{ fontSize: 12, color: resubmitGoesTo === 'hr' ? 'text.secondary' : 'warning.dark', mt: -1 }}>
+                        <Typography sx={{ fontSize: 12, color: resubmitGoesTo === 'approval' ? 'warning.dark' : 'text.secondary', mt: -1 }}>
                             {resubmitGoesTo === 'hr'
                                 ? 'Goes straight back to HR.'
-                                : "Changed beyond what HR returned — approval starts again with your manager."}
+                                : resubmitGoesTo === 'manager'
+                                    ? 'Goes back to your manager.'
+                                    : "Changed beyond what HR returned — approval starts again with your manager."}
                         </Typography>
                     )}
                     {readOnly ? (

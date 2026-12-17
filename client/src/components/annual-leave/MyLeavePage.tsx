@@ -12,7 +12,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Divider from '@mui/material/Divider'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { isOpenStatus, isReturned, statusChipLabel } from '../../lib/approval-stage'
+import { isOpenStatus, isReturned, returnedStage, statusChipLabel, type ReturnStage } from '../../lib/approval-stage'
 import { carriedOverLabel, currentYearEntitlement, describePerChildTotals, ordinal } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { getHolidays } from '../../lib/api/holidays'
@@ -147,6 +147,16 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
         }
         return map
     }, [histories])
+
+    /* Who returned a request — its resubmission goes back to them. Read from the
+       newest Returned row's previous status, as the server reads it. */
+    const returnedByFor = (leave: AnnualLeave): ReturnStage => {
+        const row = histories
+            .filter((h) => h.annualLeaveId === leave.id && h.newStatus === 'Returned')
+            .sort((a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime())[0]
+        const type = leave.leaveTypeId != null ? leaveTypeById.get(leave.leaveTypeId) : undefined
+        return returnedStage(row?.oldStatus, type)
+    }
 
     const myLeaves = useMemo(
         () => allLeaves
@@ -579,6 +589,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                 open={editLeave !== null}
                 leave={editLeave ?? undefined}
                 onClose={() => setEditLeave(null)}
+                returnedBy={editLeave ? returnedByFor(editLeave) : undefined}
             />
 
             <LeaveDetailsDialog

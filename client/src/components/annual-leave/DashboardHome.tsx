@@ -457,6 +457,16 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
 
     const [rejectTarget, setRejectTarget] = useState<{ kind: 'leave' | 'timesheet'; id: string; label: string } | null>(null)
     const isRejecting = rejectLeaveMut.isPending || rejectTsMut.isPending
+    // Return at the manager stage: narrower dates and a justification back to the employee.
+    const [returnTarget, setReturnTarget] = useState<AnnualLeave | null>(null)
+    const pendingLeaveById = useMemo(() => new Map(pendingLeaves.map((l) => [l.id, l])), [pendingLeaves])
+    const returnableLeave = (item: QueueItem) => {
+        if (item.kind !== 'leave') return undefined
+        const leave = pendingLeaveById.get(item.id)
+        if (!leave) return undefined
+        const type = leave.leaveTypeId != null ? leaveTypeById.get(leave.leaveTypeId) : undefined
+        return canReturn(leave, { isHrAdministrator: false, isManager: true, userId: user.id }, type) ? leave : undefined
+    }
 
     async function confirmReject(reason: string) {
         if (!rejectTarget) return
@@ -541,6 +551,8 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                 totalQueue={queue.length}
                 onApprove={(item) => item.kind === 'leave' ? approveLeaveMut.mutate(item.id) : approveTsMut.mutate(item.id)}
                 onReject={(item) => setRejectTarget({ kind: item.kind, id: item.id, label: item.title })}
+                canReturnItem={(item) => returnableLeave(item) !== undefined}
+                onReturn={(item) => setReturnTarget(returnableLeave(item) ?? null)}
                 disabled={isMutating}
                 onViewAllLeave={() => uiStore.navigateToTeamLeave()}
                 onViewAllTs={() => uiStore.navigateToTeamTimesheets()}
@@ -573,6 +585,7 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                 onConfirm={confirmReject}
                 busy={isRejecting}
             />
+            <ReturnLeaveDialog leave={returnTarget} onClose={() => setReturnTarget(null)} />
         </Box>
     )
 }

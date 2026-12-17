@@ -9,21 +9,28 @@ using Persistence;
 namespace Application.AnnualLeaves.Commands;
 
 /// <summary>
-/// HR's Return: instead of rejecting a request at their stage outright, an HR
-/// Administrator narrows its dates, says why, and hands it back to the employee,
-/// who resubmits (EditAnnualLeave) or withdraws it. Nothing is charged — the
-/// balance is checked at approval as always. See <see cref="LeaveReturnRule"/>.
+/// Return: instead of rejecting a request at their stage outright, the decider
+/// narrows its dates, says why, and hands it back to the employee, who resubmits
+/// (EditAnnualLeave) or withdraws it. Each stage returns only its own: a Manager a
+/// Pending request waiting on the manager, an HR Administrator one at HR's stage
+/// (or a Pending one on a type with no manager stage). A resubmission goes back to
+/// whoever returned it — see <see cref="LeaveReturnRule"/>. Nothing is charged —
+/// the balance is checked at approval as always.
 /// </summary>
 public class ReturnAnnualLeave
 {
-    public const string HrOnlyMessage = "Only an HR Administrator can return a leave request.";
+    public const string DecidersOnlyMessage = "Only a Manager or an HR Administrator can return a leave request.";
+    public const string NotWithManagerMessage = "Only a request waiting on the manager's decision can be returned.";
 
     public class Command : IRequest<Result<Unit>>
     {
         public required string LeaveId { get; set; }
         public required ReturnLeaveRequest Request { get; set; }
         public string ChangedByUserId { get; set; } = string.Empty;
+        /// <summary>The caller is an HR Administrator.</summary>
         public bool IsAdmin { get; set; }
+        /// <summary>The caller is a Manager.</summary>
+        public bool IsManager { get; set; }
     }
 
     public class Handler(AppDbContext context, IEmailService emailService) : IRequestHandler<Command, Result<Unit>>
@@ -37,19 +44,19 @@ public class ReturnAnnualLeave
             if (string.IsNullOrWhiteSpace(request.ChangedByUserId))
                 return Result<Unit>.Failure("User context is required.");
 
-            if (!request.IsAdmin)
-                return Result<Unit>.Failure(HrOnlyMessage);
+            if (!request.IsAdmin && !request.IsManager)
+                return Result<Unit>.Failure(DecidersOnlyMessage);
 
             // Nobody decides their own leave, and returning is a decision.
             if (annualLeave.EmployeeId == request.ChangedByUserId)
                 return Result<Unit>.Failure(UpdateLeaveStatus.OwnLeaveMessage);
 
-            // The same reach as UpdateLeaveStatus: the HR Administrator's assigned
-            // departments, plus a department-less (administrator's own) leave.
+            // The same reach as UpdateLeaveStatus: the caller's departments, plus —
+            // for an HR Administrator — a department-less (administrator's own) leave.
             var scope = await ManagerAccessScopeResolver.ResolveAsync(context, request.ChangedByUserId, cancellationToken);
             var inScope = (annualLeave.DepartmentId.HasValue && scope.ManagedDepartmentIds.Contains(annualLeave.DepartmentId.Value))
                 || scope.DirectReportUserIds.Contains(annualLeave.EmployeeId)
-                || !annualLeave.DepartmentId.HasValue;
+                || (request.IsAdmin && !annualLeave.DepartmentId.HasValue);
             if (!inScope)
                 return Result<Unit>.Failure("You can only change status for leaves in your managed scope.");
 
@@ -57,13 +64,21 @@ public class ReturnAnnualLeave
                 .AsNoTracking()
                 .FirstOrDefaultAsync(type => type.Id == annualLeave.LeaveTypeId, cancellationToken);
 
-            // Only what HR could approve right now: the HR stage, or a Pending row
-            // on a type with no manager stage (nobody else could decide it).
+            // Only what the caller could approve right now. HR: the HR stage, or a
+            // Pending row on a type with no manager stage (nobody else could decide
+            // it). A Manager: a Pending row waiting on the manager.
             var oldStatus = annualLeave.Status;
             var hrStage = oldStatus == AnnualLeaveStatus.AwaitingHrApproval
                 || (oldStatus == AnnualLeaveStatus.Pending && !ApprovalStageRule.IsWithManager(leaveType, oldStatus));
-            if (!hrStage)
-                return Result<Unit>.Failure(LeaveReturnRule.NotWithHrMessage);
+            var managerStage = ApprovalStageRule.IsWithManager(leaveType, oldStatus);
+            if (!(request.IsAdmin && hrStage) && !(request.IsManager && managerStage))
+            {
+                if (request.IsAdmin)
+                    return Result<Unit>.Failure(LeaveReturnRule.NotWithHrMessage);
+                return Result<Unit>.Failure(oldStatus == AnnualLeaveStatus.AwaitingHrApproval
+                    ? ApprovalStageRule.AwaitingHrMessage
+                    : NotWithManagerMessage);
+            }
 
             var justification = request.Request.Comment?.Trim() ?? string.Empty;
             if (justification.Length == 0)
