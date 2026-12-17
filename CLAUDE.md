@@ -659,11 +659,14 @@ dates** (`OutsideRequestMessage`). It moves the row to `AnnualLeaveStatus.Return
 (appended as 5; an int column, so no migration), writes a history row naming the old
 and new dates plus the justification, and emails the employee. Nothing is charged.
 While Returned, **nobody decides it** — `ApprovalStageRule.Resolve` refuses every
-status change (`LeaveReturnRule.ReturnedToEmployeeMessage`) and `EditAnnualLeave`
-refuses anyone but the owner — but it is **open for the employee**: it counts for
+status change (`LeaveReturnRule.ReturnedToEmployeeMessage`), `EditAnnualLeave` and
+`DeleteAnnualLeave` refuse anyone but the owner, and nothing *reaches* Returned but
+Return — a status change to it is refused (`UseReturnMessage`), since it would make an
+approved, already-started leave withdrawable — but it is **open for the employee**: it counts for
 overlaps and they may withdraw it (`LeaveReturnRule.IsWithdrawable` in
 `DeleteAnnualLeave`). It sits in no queue, bell or digest (the client's `isOpenStatus`
-stays Pending/AwaitingHrApproval for that reason). The owner **resubmits** through
+stays Pending/AwaitingHrApproval for that reason), but the apply page's calendar and
+the employee's dashboard count its days (`isHeldForEmployee`). The owner **resubmits** through
 the ordinary edit, and the status is derived, whatever the payload says:
 `LeaveReturnRule.StaysWithHr` — the same type with dates inside HR's — goes straight
 to `AwaitingHrApproval` (HR only ever narrows, so the manager already approved a
