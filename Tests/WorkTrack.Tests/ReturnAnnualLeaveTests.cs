@@ -23,6 +23,7 @@ public class ReturnAnnualLeaveTests
     private const string Hr = "u-hr";
     private const string OtherDeptHr = "u-hr-other";
     private const string Manager = "u-mgr";
+    private const string CoManager = "u-mgr2";
     private const string Employee = "u-emp";
     private const string SalesEmployee = "u-sales";
 
@@ -43,18 +44,21 @@ public class ReturnAnnualLeaveTests
             new User { Id = Hr, UserName = Hr, Email = "hr@t.local", DisplayName = "Helen HR" },
             new User { Id = OtherDeptHr, UserName = OtherDeptHr, Email = "hr2@t.local", DisplayName = "Petros HR" },
             new User { Id = Manager, UserName = Manager, Email = "mgr@t.local", DisplayName = "Nikos Manager" },
+            new User { Id = CoManager, UserName = CoManager, Email = "mgr2@t.local", DisplayName = "Eleni Manager" },
             new User { Id = Employee, UserName = Employee, Email = "emp@t.local", DisplayName = "Maria Employee" },
             new User { Id = SalesEmployee, UserName = SalesEmployee, Email = "sales@t.local", DisplayName = "Andreas Sales" });
         db.UserRoles.AddRange(
             new UserRole { UserId = Hr, RoleId = "r-hr" },
             new UserRole { UserId = OtherDeptHr, RoleId = "r-hr" },
-            new UserRole { UserId = Manager, RoleId = "r-mgr" });
+            new UserRole { UserId = Manager, RoleId = "r-mgr" },
+            new UserRole { UserId = CoManager, RoleId = "r-mgr" });
         db.UserDepartments.AddRange(
             new UserDepartment { UserId = Hr, DepartmentId = Dept },
             new UserDepartment { UserId = OtherDeptHr, DepartmentId = OtherDept });
         db.EmployeeProfiles.AddRange(
             new EmployeeProfile { Id = "p-hr", UserId = Hr, DepartmentId = null, AnnualLeaveEntitlement = 20, LeaveBalance = 20 },
             new EmployeeProfile { Id = "p-mgr", UserId = Manager, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 },
+            new EmployeeProfile { Id = "p-mgr2", UserId = CoManager, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 },
             new EmployeeProfile { Id = "p-emp", UserId = Employee, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 4 },
             new EmployeeProfile { Id = "p-sales", UserId = SalesEmployee, DepartmentId = OtherDept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 });
         db.LeaveTypes.Add(new LeaveType
@@ -239,6 +243,23 @@ public class ReturnAnnualLeaveTests
         Assert.Contains("Nikos Manager", sent.HtmlBody);
         // Nothing reached HR's stage, so HR hears nothing.
         Assert.DoesNotContain(email.Sent, m => m.Recipient == "hr@t.local");
+    }
+
+    [Fact]
+    public async Task A_managers_return_tells_the_other_managers_of_the_department()
+    {
+        using var db = await WorldAsync(AnnualLeaveStatus.Pending);
+        var email = new FakeEmailService();
+
+        var result = await ReturnAsync(db, email, by: Manager, asHr: false, asManager: true);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var toCoManager = Assert.Single(email.Sent, m => m.Recipient == "mgr2@t.local");
+        Assert.Equal($"{ManagerReversalNotification.ReturnedSubjectPrefix} Maria Employee", toCoManager.Subject);
+        Assert.Contains("Nikos Manager", toCoManager.HtmlBody);
+        Assert.Contains("One day over the balance", toCoManager.HtmlBody);
+        // The manager who returned it is not told what they just did.
+        Assert.DoesNotContain(email.Sent, m => m.Recipient == "mgr@t.local");
     }
 
     [Fact]

@@ -208,6 +208,74 @@ describe("A manager's bell: a request HR returned and the employee resubmitted",
     })
 })
 
+describe("A manager's bell: a request returned to the employee", () => {
+    const HR_RETURN: LeaveStatusHistory = {
+        id: 'h-ret', annualLeaveId: 'l9', employeeId: 'u-emp', employeeName: 'Maria Georgiou',
+        changedByUserId: 'u-hr', changedByUserName: 'Helen HR', leaveTypeName: 'Annual Leave',
+        oldStatus: 'AwaitingHrApproval', newStatus: 'Returned', comment: 'One day over the balance.',
+        changedAt: recent,
+    }
+
+    it("lists HR's return of a request the manager approved, and counts it", async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([HR_RETURN])
+        renderTopbarAs(MANAGER)
+
+        await waitFor(() => expect(screen.getByText('1')).toBeInTheDocument())
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+        expect(await screen.findByText("Helen HR returned Maria Georgiou's leave request")).toBeInTheDocument()
+        expect(screen.getByText(/Back with the employee to resubmit/)).toBeInTheDocument()
+    })
+
+    it("lists a fellow manager's return, opens Team Leave and marks it read", async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([
+            { ...HR_RETURN, id: 'h-co', oldStatus: 'Pending', changedByUserId: 'u-mgr2', changedByUserName: 'Eleni Manager' },
+        ])
+        renderTopbarAs(MANAGER)
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+        fireEvent.click(await screen.findByText("Eleni Manager returned Maria Georgiou's leave request"))
+
+        expect(navigateToTeamLeave).toHaveBeenCalled()
+        await waitFor(() => expect(screen.getByText('1')).toHaveClass('MuiBadge-invisible'))
+        expect(window.localStorage.getItem('manager-read-resubmitted-leave-notifications:u-mgr')).toBe('["h-co"]')
+    })
+
+    it('is not listed for a return the manager made themselves', async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([
+            { ...HR_RETURN, id: 'h-mine', oldStatus: 'Pending', changedByUserId: 'u-mgr', changedByUserName: 'Mia Manager' },
+        ])
+        renderTopbarAs(MANAGER)
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+
+        expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
+    })
+})
+
+describe("An employee's bell: a returned request that expired", () => {
+    it('lists the automatic cancellation, recorded in their own name', async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([{
+            id: 'h-exp', annualLeaveId: 'l9', employeeId: 'u-emp', employeeName: 'Maria Georgiou',
+            changedByUserId: 'u-emp', changedByUserName: 'Maria Georgiou', leaveTypeName: 'Annual Leave',
+            oldStatus: 'Returned', newStatus: 'Cancelled', comment: 'Cancelled automatically.', changedAt: recent,
+        }])
+        renderTopbarAs(EMPLOYEE)
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+
+        expect(await screen.findByText('Leave cancelled — not resubmitted before it started')).toBeInTheDocument()
+    })
+
+    it('still leaves out their own resubmission', async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([{
+            id: 'h-own', annualLeaveId: 'l9', employeeId: 'u-emp', employeeName: 'Maria Georgiou',
+            changedByUserId: 'u-emp', changedByUserName: 'Maria Georgiou', leaveTypeName: 'Annual Leave',
+            oldStatus: 'Returned', newStatus: 'AwaitingHrApproval', comment: null, changedAt: recent,
+        }])
+        renderTopbarAs(EMPLOYEE)
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+
+        expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
+    })
+})
+
 describe("An employee's bell", () => {
     it('still lists their own status changes and never fetches system errors', async () => {
         renderTopbarAs(EMPLOYEE)
