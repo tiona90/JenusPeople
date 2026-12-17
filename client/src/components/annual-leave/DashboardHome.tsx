@@ -21,7 +21,8 @@ import {
     getMyTimesheets, getProjectActivityTypes, getProjectComponents, getProjects, getProjectTypes,
     getTeamAttendance, getTeamAttendanceHistory, getTimesheets, rejectTimesheet, updateLeaveStatus,
 } from '../../lib/api'
-import { approveButtonLabel, approveOutcome, canDecide, isOpenStatus, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
+import { approveButtonLabel, approveOutcome, canDecide, canReturn, isOpenStatus, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
+import ReturnLeaveDialog from './ReturnLeaveDialog'
 import { currentYearEntitlement } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { useWeekTarget } from '../../lib/use-week-target'
@@ -984,6 +985,16 @@ function HrDashboard({ user }: { user: UserInfo }) {
     const isRejecting = rejectLeaveMut.isPending || rejectTsMut.isPending
 
     const [rejectTarget, setRejectTarget] = useState<{ kind: 'leave' | 'timesheet'; id: string; label: string } | null>(null)
+    // HR's Return: narrower dates and a justification back to the employee.
+    const [returnTarget, setReturnTarget] = useState<AnnualLeave | null>(null)
+    const pendingLeaveById = useMemo(() => new Map(pendingLeaves.map((l) => [l.id, l])), [pendingLeaves])
+    const returnableLeave = (item: QueueItem) => {
+        if (item.kind !== 'leave') return undefined
+        const leave = pendingLeaveById.get(item.id)
+        if (!leave) return undefined
+        const type = leave.leaveTypeId != null ? leaveTypeById.get(leave.leaveTypeId) : undefined
+        return canReturn(leave, { isHrAdministrator: true, userId: user.id }, type) ? leave : undefined
+    }
 
     async function confirmReject(reason: string) {
         if (!rejectTarget) return
@@ -1062,6 +1073,8 @@ function HrDashboard({ user }: { user: UserInfo }) {
                 totalQueue={queue.length}
                 onApprove={(item) => item.kind === 'leave' ? approveLeaveMut.mutate(item.id) : approveTsMut.mutate(item.id)}
                 onReject={(item) => setRejectTarget({ kind: item.kind, id: item.id, label: item.title })}
+                canReturnItem={(item) => returnableLeave(item) !== undefined}
+                onReturn={(item) => setReturnTarget(returnableLeave(item) ?? null)}
                 disabled={isMutating}
                 onViewAllLeave={() => uiStore.navigateToTeamLeave()}
                 onViewAllTs={() => uiStore.navigateToTeamTimesheets()}
@@ -1093,6 +1106,8 @@ function HrDashboard({ user }: { user: UserInfo }) {
             <Box sx={{ mb: '14px' }}>
                 <RecentActivityCard activity={company?.recent ?? []} />
             </Box>
+
+            <ReturnLeaveDialog leave={returnTarget} onClose={() => setReturnTarget(null)} />
 
             <RejectDialog
                 target={rejectTarget}
@@ -1893,11 +1908,14 @@ function QuickActions({ tiles }: { tiles: { icon: string; label: string; sub: st
 
 /* ── Manager-only ─────────────────────────────────────────────────────── */
 
-function ApprovalQueueCard({ queue, totalQueue, onApprove, onReject, disabled, onViewAllLeave, onViewAllTs }: {
+function ApprovalQueueCard({ queue, totalQueue, onApprove, onReject, onReturn, canReturnItem, disabled, onViewAllLeave, onViewAllTs }: {
     queue: QueueItem[]
     totalQueue: number
     onApprove: (item: QueueItem) => void
     onReject: (item: QueueItem) => void
+    /** HR's Return, on the leave items `canReturnItem` allows; the manager's dashboard passes neither. */
+    onReturn?: (item: QueueItem) => void
+    canReturnItem?: (item: QueueItem) => boolean
     disabled: boolean
     onViewAllLeave: () => void
     onViewAllTs: () => void
@@ -1940,6 +1958,7 @@ function ApprovalQueueCard({ queue, totalQueue, onApprove, onReject, disabled, o
                             isLast={i === queue.length - 1}
                             onApprove={() => onApprove(item)}
                             onReject={() => onReject(item)}
+                            onReturn={onReturn && canReturnItem?.(item) ? () => onReturn(item) : undefined}
                             disabled={disabled}
                         />
                     ))}
@@ -1949,11 +1968,12 @@ function ApprovalQueueCard({ queue, totalQueue, onApprove, onReject, disabled, o
     )
 }
 
-function ApprovalQueueRow({ item, isLast, onApprove, onReject, disabled }: {
+function ApprovalQueueRow({ item, isLast, onApprove, onReject, onReturn, disabled }: {
     item: QueueItem
     isLast: boolean
     onApprove: () => void
     onReject: () => void
+    onReturn?: () => void
     disabled: boolean
 }) {
     const age = formatRelativeAge(new Date(item.createdAt))
@@ -1986,6 +2006,23 @@ function ApprovalQueueRow({ item, isLast, onApprove, onReject, disabled }: {
             <Box sx={{ display: 'flex', gap: '6px', gridColumn: { xs: '1 / -1', md: 'auto' }, mt: { xs: '8px', md: 0 } }}>
                 {item.decidable ? (
                     <>
+                        {/* HR's order, as asked for: Return, Approve, Reject. */}
+                        {onReturn && (
+                            <Box
+                                component="button"
+                                onClick={onReturn}
+                                disabled={disabled}
+                                sx={{
+                                    bgcolor: 'transparent', color: 'text.primary', border: '1px solid', borderColor: 'divider',
+                                    borderRadius: '6px', px: '12px', py: '4px', fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                                    fontFamily: 'inherit',
+                                    '&:hover:not(:disabled)': { bgcolor: 'action.hover' },
+                                    '&:disabled': { opacity: 0.5, cursor: 'not-allowed' },
+                                }}
+                            >
+                                Return
+                            </Box>
+                        )}
                         <Box
                             component="button"
                             onClick={onApprove}
