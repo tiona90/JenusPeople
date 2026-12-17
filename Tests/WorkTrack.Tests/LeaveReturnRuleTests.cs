@@ -20,6 +20,7 @@ public class LeaveReturnRuleTests
 
     private const string Manager = "u-mgr";
     private const string Employee = "u-emp";
+    private const string Hr = "u-hr";
 
     private static readonly DateTime Start = new(2027, 3, 1); // Monday
     private static readonly DateTime End = new(2027, 3, 5);   // Friday
@@ -29,11 +30,17 @@ public class LeaveReturnRuleTests
         var db = TestDb.Create();
         db.AppSettings.Add(new AppSettings { Id = 1, LeaveYearStartMonth = 1 });
         db.Departments.Add(new Department { Id = Dept, Name = "Engineering", Code = "ENG" });
-        db.Roles.Add(new Role { Id = "r-mgr", Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() });
+        db.Roles.AddRange(
+            new Role { Id = "r-mgr", Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() },
+            new Role { Id = "r-hr", Name = AppRoles.HrAdministrator, NormalizedName = AppRoles.HrAdministrator.ToUpperInvariant() });
         db.Users.AddRange(
             new User { Id = Manager, UserName = Manager, Email = "mgr@t.local", DisplayName = "Nikos Manager" },
-            new User { Id = Employee, UserName = Employee, Email = "emp@t.local", DisplayName = "Maria Employee" });
-        db.UserRoles.Add(new UserRole { UserId = Manager, RoleId = "r-mgr" });
+            new User { Id = Employee, UserName = Employee, Email = "emp@t.local", DisplayName = "Maria Employee" },
+            new User { Id = Hr, UserName = Hr, Email = "hr@t.local", DisplayName = "Helen HR" });
+        db.UserRoles.AddRange(
+            new UserRole { UserId = Manager, RoleId = "r-mgr" },
+            new UserRole { UserId = Hr, RoleId = "r-hr" });
+        db.UserDepartments.Add(new UserDepartment { UserId = Hr, DepartmentId = Dept });
         db.EmployeeProfiles.AddRange(
             new EmployeeProfile { Id = "p-mgr", UserId = Manager, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 },
             new EmployeeProfile { Id = "p-emp", UserId = Employee, DepartmentId = Dept, AnnualLeaveEntitlement = 20, LeaveBalance = 20 });
@@ -47,6 +54,13 @@ public class LeaveReturnRuleTests
             Id = "L-ret", EmployeeId = Employee, EmployeeProfileId = "p-emp", DepartmentId = Dept,
             LeaveTypeId = AnnualType, StartDate = Start, EndDate = End, Reason = "Trip",
             Status = AnnualLeaveStatus.Returned, CreatedAt = DateTime.UtcNow,
+        });
+        // An approved leave that has already started: its days were taken.
+        db.AnnualLeaves.Add(new AnnualLeave
+        {
+            Id = "L-taken", EmployeeId = Employee, EmployeeProfileId = "p-emp", DepartmentId = Dept,
+            LeaveTypeId = AnnualType, StartDate = DateTime.UtcNow.Date.AddDays(-2), EndDate = DateTime.UtcNow.Date.AddDays(-1),
+            Reason = "Taken", DelegateId = Manager, Status = AnnualLeaveStatus.Approved, CreatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -125,5 +139,77 @@ public class LeaveReturnRuleTests
         };
 
         Assert.True(await LeaveOverlapRule.OverlapsAsync(db, candidate, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(AnnualLeaveStatus.Pending, false)]
+    [InlineData(AnnualLeaveStatus.AwaitingHrApproval, true)]
+    [InlineData(AnnualLeaveStatus.Approved, true)]
+    [InlineData(AnnualLeaveStatus.Approved, false)]
+    public void Resolve_refuses_returned_as_a_target(AnnualLeaveStatus current, bool asHr)
+    {
+        var type = new LeaveType { Id = AnnualType, Name = "Annual Leave", RequiresManagerApproval = false, RequiresHrApproval = true };
+
+        var outcome = ApprovalStageRule.Resolve(type, current, AnnualLeaveStatus.Returned, asHr);
+
+        Assert.Null(outcome.Status);
+        Assert.Equal(LeaveReturnRule.UseReturnMessage, outcome.Error);
+    }
+
+    [Fact]
+    public async Task Taken_leave_cannot_be_moved_to_returned_through_the_status_endpoint()
+    {
+        using var db = await WorldAsync();
+
+        var result = await new UpdateLeaveStatus.Handler(db, new FakeEmailService()).Handle(new UpdateLeaveStatus.Command
+        {
+            LeaveId = "L-taken",
+            ChangedByUserId = Hr,
+            IsAdmin = true,
+            Request = new UpdateLeaveStatusRequest { Status = AnnualLeaveStatus.Returned },
+        }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LeaveReturnRule.UseReturnMessage, result.Error);
+        Assert.Equal(AnnualLeaveStatus.Approved,
+            (await db.AnnualLeaves.AsNoTracking().FirstAsync(l => l.Id == "L-taken")).Status);
+    }
+
+    [Fact]
+    public async Task Taken_leave_cannot_be_moved_to_returned_through_the_edit_dialog()
+    {
+        using var db = await WorldAsync();
+        var taken = await db.AnnualLeaves.AsNoTracking().FirstAsync(l => l.Id == "L-taken");
+
+        var result = await new EditAnnualLeave.Handler(db, new FakeEmailService()).Handle(new EditAnnualLeave.Command
+        {
+            ChangedByUserId = Hr,
+            IsAdmin = true,
+            AnnualLeave = new EditAnnualLeaveRequest
+            {
+                Id = "L-taken", LeaveTypeId = AnnualType, StartDate = taken.StartDate, EndDate = taken.EndDate,
+                Reason = "Taken", DelegateId = Manager, Status = AnnualLeaveStatus.Returned,
+            },
+        }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LeaveReturnRule.UseReturnMessage, result.Error);
+    }
+
+    [Fact]
+    public async Task Hr_cannot_delete_a_request_they_returned()
+    {
+        using var db = await WorldAsync();
+
+        var result = await new DeleteAnnualLeave.Handler(db).Handle(new DeleteAnnualLeave.Command
+        {
+            Id = "L-ret",
+            RequestingUserId = Hr,
+            IsAdmin = true,
+        }, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LeaveReturnRule.ReturnedToEmployeeMessage, result.Error);
+        Assert.True(await db.AnnualLeaves.AnyAsync(l => l.Id == "L-ret"));
     }
 }

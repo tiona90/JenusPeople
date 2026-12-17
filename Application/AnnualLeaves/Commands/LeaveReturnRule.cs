@@ -15,6 +15,9 @@ public static class LeaveReturnRule
     public const string ReturnedToEmployeeMessage =
         "This request was returned to the employee for changes; it waits for them to resubmit it.";
 
+    public const string UseReturnMessage =
+        "A request is sent back to the employee with Return, which sets its dates and justification; it cannot be put into 'Returned' directly.";
+
     public const string NotWithHrMessage = "Only a request waiting on HR's decision can be returned.";
 
     public const string OutsideRequestMessage = "The returned dates must lie within the dates requested.";

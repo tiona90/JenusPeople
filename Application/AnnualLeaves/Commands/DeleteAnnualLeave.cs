@@ -67,6 +67,10 @@ public class DeleteAnnualLeave
                 return Result<Unit>.Failure("You are not allowed to cancel this leave request.");
             }
 
+            // Returned to the employee: theirs alone to withdraw or resubmit.
+            if (annualLeave.Status == AnnualLeaveStatus.Returned && annualLeave.EmployeeId != request.RequestingUserId)
+                return Result<Unit>.Failure(LeaveReturnRule.ReturnedToEmployeeMessage);
+
             // Deleting is withdrawing a request nobody has decided yet, for every
             // role. A decided one is taken back through its status (UpdateLeaveStatus
             // → Cancelled), which applies CancellationRule, writes history and tells
