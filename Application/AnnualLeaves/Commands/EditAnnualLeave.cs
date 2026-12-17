@@ -66,6 +66,10 @@ public class EditAnnualLeave
                 return Result<Unit>.Failure("You can only update your own leave requests or requests in your managed departments.");
             }
 
+            // HR returned it to the employee: only they change it now, by resubmitting.
+            if (annualLeave.Status == AnnualLeaveStatus.Returned && annualLeave.EmployeeId != request.ChangedByUserId)
+                return Result<Unit>.Conflict(LeaveReturnRule.ReturnedToEmployeeMessage);
+
             if (!actsAsAdmin)
             {
                 // A manager has approved specific dates. An edit that quietly kept
@@ -93,6 +97,13 @@ public class EditAnnualLeave
                start date actually moves. */
             var startDateBeforeEdit = annualLeave.StartDate;
             var endDateBeforeEdit = annualLeave.EndDate;
+            var leaveTypeBeforeEdit = annualLeave.LeaveTypeId;
+
+            // The owner saving a request HR returned to them is resubmitting it:
+            // the status is derived below, whatever the payload says.
+            var resubmitting = statusBeforeEdit == AnnualLeaveStatus.Returned
+                && annualLeave.EmployeeId == request.ChangedByUserId;
+            ManagerAvailability.Report resubmitAvailability = ManagerAvailability.Report.Available;
 
             annualLeave.StartDate = request.AnnualLeave.StartDate;
             annualLeave.EndDate = request.AnnualLeave.EndDate;
@@ -215,13 +226,58 @@ public class EditAnnualLeave
                     return Result<Unit>.Failure(perChildError);
             }
 
+            if (resubmitting)
+            {
+                /* Inside HR's returned dates on the same type: straight back to HR —
+                   HR only ever narrows a request, so the manager already approved a
+                   range at least this wide. Anything else starts approval again,
+                   exactly as filing does (a manager who is away hands it to HR). A
+                   type that would now approve on filing was reconfigured since; HR
+                   returned it, so HR decides it. */
+                AnnualLeaveStatus next;
+                if (LeaveReturnRule.StaysWithHr(
+                        leaveTypeBeforeEdit, startDateBeforeEdit, endDateBeforeEdit,
+                        annualLeave.LeaveTypeId, annualLeave.StartDate, annualLeave.EndDate))
+                {
+                    next = AnnualLeaveStatus.AwaitingHrApproval;
+                }
+                else if (editedLeaveType is null)
+                {
+                    next = AnnualLeaveStatus.Pending;
+                }
+                else
+                {
+                    if (editedLeaveType.RequiresManagerApproval && employeeProfile is not null)
+                        resubmitAvailability = await ManagerAvailability.CheckAsync(context, employeeProfile, DateTime.UtcNow, cancellationToken);
+                    next = ApprovalStageRule.InitialStatus(editedLeaveType, resubmitAvailability.AnyAvailable);
+                    if (next == AnnualLeaveStatus.Approved)
+                        next = AnnualLeaveStatus.AwaitingHrApproval;
+                }
+
+                annualLeave.Status = next;
+                var reroutedFromManager = editedLeaveType?.RequiresManagerApproval == true && !resubmitAvailability.AnyAvailable;
+                context.LeaveStatusHistories.Add(new LeaveStatusHistory
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    AnnualLeaveId = annualLeave.Id,
+                    ChangedByUserId = request.ChangedByUserId,
+                    OldStatus = AnnualLeaveStatus.Returned,
+                    NewStatus = next,
+                    Comment = next == AnnualLeaveStatus.Pending || reroutedFromManager
+                        ? "Resubmitted with changed dates; approval starts again."
+                            + (reroutedFromManager ? " " + ManagerAvailability.Describe(resubmitAvailability) : string.Empty)
+                        : "Resubmitted within the dates HR proposed.",
+                    ChangedAt = DateTime.UtcNow,
+                });
+            }
+
             var canChangeStatus = actsAsAdmin || inScope;
-            if (request.AnnualLeave.Status.HasValue && !canChangeStatus)
+            if (!resubmitting && request.AnnualLeave.Status.HasValue && !canChangeStatus)
             {
                 return Result<Unit>.Failure("Only admins or managers of the request's department can change leave status.");
             }
 
-            if (request.AnnualLeave.Status.HasValue && request.AnnualLeave.Status.Value != annualLeave.Status)
+            if (!resubmitting && request.AnnualLeave.Status.HasValue && request.AnnualLeave.Status.Value != annualLeave.Status)
             {
                 // Nobody decides their own leave — see UpdateLeaveStatus.
                 if (annualLeave.EmployeeId == request.ChangedByUserId)
@@ -370,9 +426,18 @@ public class EditAnnualLeave
                 && editedLeaveType is not null
                 && employeeProfile is not null)
             {
+                // A resubmission was approved by nobody just now; say where it came from.
                 await HrApprovalNotification.SendAsync(
                     context, emailService, annualLeave, editedLeaveType, employeeProfile,
-                    approvedByUserId: request.ChangedByUserId, cancellationToken);
+                    approvedByUserId: resubmitting ? null : request.ChangedByUserId, cancellationToken,
+                    note: resubmitting ? "Resubmitted by the employee after HR returned it." : null);
+            }
+
+            if (resubmitting && annualLeave.Status == AnnualLeaveStatus.Pending
+                && editedLeaveType is not null && employeeProfile is not null)
+            {
+                await NewLeaveRequestNotification.SendAsync(
+                    context, emailService, annualLeave, editedLeaveType, employeeProfile, resubmitted: true, cancellationToken);
             }
 
             if (employeeProfile is not null)
