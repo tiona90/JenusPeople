@@ -56,11 +56,12 @@ const HISTORY: LeaveStatusHistory[] = [
 
 const navigateToAdminSection = vi.fn()
 const navigateToTasks = vi.fn()
+const navigateToTeamLeave = vi.fn()
 
 function renderTopbarAs(user: UserInfo, path = '/dashboard') {
     mobx.useStore.mockReturnValue({
         authStore: { user, isAuthenticated: true },
-        uiStore: { themePreference: 'light', setThemePreference: vi.fn(), navigateToAdminSection, navigateToMyLeave: vi.fn(), navigateToTimesheets: vi.fn(), navigateToTeamLeave: vi.fn(), navigateToTeamTimesheets: vi.fn(), navigateToTasks },
+        uiStore: { themePreference: 'light', setThemePreference: vi.fn(), navigateToAdminSection, navigateToMyLeave: vi.fn(), navigateToTimesheets: vi.fn(), navigateToTeamLeave, navigateToTeamTimesheets: vi.fn(), navigateToTasks },
     } as never)
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -160,6 +161,50 @@ describe("An HR Administrator's bell", () => {
         // polled before, every one with its entries.
         expect(api.getAnnualLeaves).not.toHaveBeenCalled()
         expect(api.getTimesheets).not.toHaveBeenCalled()
+    })
+})
+
+describe("A manager's bell: a request HR returned and the employee resubmitted", () => {
+    const RESUBMITTED: LeaveStatusHistory = {
+        id: 'h-resub', annualLeaveId: 'l9', employeeId: 'u-emp', employeeName: 'Maria Georgiou',
+        changedByUserId: 'u-emp', changedByUserName: 'Maria Georgiou', leaveTypeName: 'Annual Leave',
+        oldStatus: 'Returned', newStatus: 'AwaitingHrApproval', comment: 'Resubmitted within the dates HR proposed.',
+        changedAt: recent,
+    }
+
+    it('says the request is back with HR, and counts it', async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([...HISTORY, RESUBMITTED])
+        renderTopbarAs(MANAGER)
+
+        await waitFor(() => expect(screen.getByText('1')).toBeInTheDocument())
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+        expect(await screen.findByText('Maria Georgiou resubmitted a returned leave request')).toBeInTheDocument()
+        expect(screen.getByText(/Back with HR/)).toBeInTheDocument()
+        // The ordinary status changes in the same feed are not the manager's news.
+        expect(screen.queryByText(/Leave approved/)).not.toBeInTheDocument()
+    })
+
+    it('opens Team Leave on click and marks it read', async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([RESUBMITTED])
+        renderTopbarAs(MANAGER)
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+        fireEvent.click(await screen.findByText('Maria Georgiou resubmitted a returned leave request'))
+
+        expect(navigateToTeamLeave).toHaveBeenCalled()
+        // Read now: the badge is hidden and it is stored against the history row.
+        await waitFor(() => expect(screen.getByText('1')).toHaveClass('MuiBadge-invisible'))
+        expect(window.localStorage.getItem('manager-read-resubmitted-leave-notifications:u-mgr')).toBe('["h-resub"]')
+    })
+
+    it('is not listed for a row somebody else moved, or for a resubmission back to the manager', async () => {
+        api.getRecentLeaveStatusHistories.mockResolvedValue([
+            { ...RESUBMITTED, id: 'h-hr', changedByUserId: 'u-hr' },
+            { ...RESUBMITTED, id: 'h-pending', newStatus: 'Pending' },
+        ])
+        renderTopbarAs(MANAGER)
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+
+        expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
     })
 })
 

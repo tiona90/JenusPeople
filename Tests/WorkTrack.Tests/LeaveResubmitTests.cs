@@ -152,7 +152,12 @@ public class LeaveResubmitTests
         Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, history.NewStatus);
         Assert.Equal(Employee, history.ChangedByUserId);
         Assert.Contains(email.Sent, m => m.Recipient == "hr@t.local");
-        Assert.DoesNotContain(email.Sent, m => m.Recipient == "mgr@t.local");
+        // The manager approved the wider dates and nothing returns to them, but they
+        // are told the request is back with HR inside what they approved.
+        var toManager = Assert.Single(email.Sent, m => m.Recipient == "mgr@t.local");
+        Assert.Equal($"{ManagerResubmitNotification.SubjectPrefix} Maria Employee", toManager.Subject);
+        Assert.Contains("01 Mar 2027", toManager.HtmlBody);
+        Assert.DoesNotContain(email.Sent, m => m.Recipient == "emp@t.local");
     }
 
     [Fact]
@@ -242,6 +247,8 @@ public class LeaveResubmitTests
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, (await LeaveAsync(db)).Status);
         Assert.Contains(email.Sent, m => m.Recipient == "hr@t.local");
+        // Rerouted past an absent manager, as at filing: they are not mailed.
+        Assert.DoesNotContain(email.Sent, m => m.Recipient == "mgr@t.local");
     }
 
     [Fact]

@@ -32,6 +32,10 @@ import AttendanceWidget from './AttendanceWidget'
 const recentWindowDays = 7
 const managerReadPrefix = 'manager-read-leave-notifications:'
 const managerTsReadPrefix = 'manager-read-timesheet-notifications:'
+// A request HR returned that the employee resubmitted inside HR's dates: it goes
+// straight back to HR, so it is nobody's to decide in the Manager's queue, but the
+// manager approved the wider dates and is told how it ended up. Keyed by history id.
+const managerResubmitReadPrefix = 'manager-read-resubmitted-leave-notifications:'
 const managerTaskReadPrefix = 'manager-read-task-confirm-notifications:'
 // A task somebody else put the caller on, or sent back to them. Read by the Employee's
 // and the Manager's bell alike — an HR Administrator is never handed one.
@@ -85,6 +89,7 @@ const Topbar = observer(function Topbar() {
 
     const managerKey = `${managerReadPrefix}${authStore.user?.id ?? ''}`
     const managerTsKey = `${managerTsReadPrefix}${authStore.user?.id ?? ''}`
+    const managerResubmitKey = `${managerResubmitReadPrefix}${authStore.user?.id ?? ''}`
     const managerTaskKey = `${managerTaskReadPrefix}${authStore.user?.id ?? ''}`
     const assignedTaskKey = `${assignedTaskReadPrefix}${authStore.user?.id ?? ''}`
     const employeeKey = `${employeeReadPrefix}${authStore.user?.id ?? ''}`
@@ -94,6 +99,7 @@ const Topbar = observer(function Topbar() {
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
     const [readManagerIds, setReadManagerIds] = useState<string[]>(() => getStoredIds(managerKey))
     const [readManagerTsIds, setReadManagerTsIds] = useState<string[]>(() => getStoredIds(managerTsKey))
+    const [readManagerResubmitIds, setReadManagerResubmitIds] = useState<string[]>(() => getStoredIds(managerResubmitKey))
     const [readManagerTaskKeys, setReadManagerTaskKeys] = useState<string[]>(() => getStoredIds(managerTaskKey))
     const [readAssignedTaskKeys, setReadAssignedTaskKeys] = useState<string[]>(() => getStoredIds(assignedTaskKey))
     const [readEmployeeIds, setReadEmployeeIds] = useState<string[]>(() => getStoredIds(employeeKey))
@@ -105,8 +111,10 @@ const Topbar = observer(function Topbar() {
         // invalidation uses.
         queryKey: ['leaveStatusHistories', 'recent'],
         queryFn: getRecentLeaveStatusHistories,
-        enabled: authStore.isAuthenticated && shouldUseEmployeeNotifications,
-        refetchInterval: authStore.isAuthenticated && shouldUseEmployeeNotifications ? notificationRefreshMs : false,
+        // The employee's feed, and the manager's resubmitted-to-HR notices; the
+        // server already scopes a manager's history to their departments.
+        enabled: authStore.isAuthenticated && (shouldUseEmployeeNotifications || isManagerUser),
+        refetchInterval: authStore.isAuthenticated && (shouldUseEmployeeNotifications || isManagerUser) ? notificationRefreshMs : false,
     })
 
     const { data: tsStatusHistories, isLoading: isLoadingTsStatus } = useQuery({
@@ -152,6 +160,14 @@ const Topbar = observer(function Topbar() {
     })
 
     const tsTime = (s: string) => parseServerDate(s)?.getTime() ?? 0
+
+    // The employee put a returned request back inside HR's dates, so it is with HR
+    // again and not in the manager's own queue.
+    const managerResubmittedItems = !isManagerUser ? [] : (statusHistories ?? [])
+        .filter((h) => h.oldStatus === 'Returned' && h.newStatus === 'AwaitingHrApproval'
+            && h.changedByUserId === h.employeeId && h.employeeId !== authStore.user?.id
+            && tsTime(h.changedAt) >= Date.now() - recentWindowDays * 24 * 60 * 60 * 1000)
+        .sort((a, b) => tsTime(b.changedAt) - tsTime(a.changedAt))
 
     const employeeLeaveItems = (statusHistories ?? [])
         .filter((item) => item.changedByUserId !== authStore.user?.id)
@@ -205,12 +221,14 @@ const Topbar = observer(function Topbar() {
     const readManagerTaskSet = useMemo(() => new Set(readManagerTaskKeys), [readManagerTaskKeys])
     const readAssignedTaskSet = useMemo(() => new Set(readAssignedTaskKeys), [readAssignedTaskKeys])
     const readManagerTsSet = useMemo(() => new Set(readManagerTsIds), [readManagerTsIds])
+    const readManagerResubmitSet = useMemo(() => new Set(readManagerResubmitIds), [readManagerResubmitIds])
     const readEmployeeSet = useMemo(() => new Set(readEmployeeIds), [readEmployeeIds])
     const readEmployeeTsSet = useMemo(() => new Set(readEmployeeTsIds), [readEmployeeTsIds])
     const readSystemSet = useMemo(() => new Set(readSystemKeys), [readSystemKeys])
 
     const unreadManagerRequests = managerPendingRequests.filter((item) => !readManagerSet.has(item.id))
     const unreadManagerTimesheets = managerPendingTimesheets.filter((item) => !readManagerTsSet.has(item.id))
+    const unreadManagerResubmitted = managerResubmittedItems.filter((item) => !readManagerResubmitSet.has(item.id))
     const unreadManagerTasks = managerTasksToConfirm.filter((t) => !readManagerTaskSet.has(taskConfirmReadKey(t)))
     const unreadMyTasks = myTaskItems.filter((item) => !readAssignedTaskSet.has(item.key))
     const unreadEmployeeNotifs = employeeNotifications.filter((item) => !readEmployeeSet.has(item.id))
@@ -220,7 +238,7 @@ const Topbar = observer(function Topbar() {
     const isSystemErrorUnread = (id: number, lastOccurredAtUtc: string) => !readSystemSet.has(systemErrorReadKey(id, lastOccurredAtUtc))
     const unreadSystemErrors = systemNotifications.filter((e) => isSystemErrorUnread(e.id, e.lastOccurredAtUtc))
     const unreadCount = shouldUseManagerNotifications
-        ? unreadManagerRequests.length + unreadManagerTimesheets.length + unreadManagerTasks.length + unreadMyTasks.length
+        ? unreadManagerRequests.length + unreadManagerTimesheets.length + unreadManagerResubmitted.length + unreadManagerTasks.length + unreadMyTasks.length
         : shouldUseSystemNotifications
             ? unreadSystemErrors.filter((e) => tsTime(e.lastOccurredAtUtc) >= recentThreshold).length
             : unreadEmployeeNotifs.filter((item) => new Date(item.changedAt).getTime() >= recentThreshold).length
@@ -229,16 +247,18 @@ const Topbar = observer(function Topbar() {
 
     const managerNotifications = unreadManagerRequests.slice(0, 50)
     const managerTsNotifications = unreadManagerTimesheets.slice(0, 50)
+    const managerResubmitNotifications = unreadManagerResubmitted.slice(0, 50)
     const managerTaskNotifications = unreadManagerTasks.slice(0, 50)
     const myTaskNotifications = shouldFetchTasks ? unreadMyTasks.slice(0, 50) : []
     const isLoading = shouldUseManagerNotifications
-        ? (isLoadingLeaves || isLoadingTimesheets || isLoadingTasks)
+        ? (isLoadingLeaves || isLoadingTimesheets || isLoadingTasks || (isManagerUser && isLoadingStatus))
         : shouldUseSystemNotifications
             ? isLoadingSystemErrors
             : (isLoadingStatus || isLoadingTsStatus || isLoadingTasks)
 
     useEffect(() => { setReadManagerIds(getStoredIds(managerKey)) }, [managerKey])
     useEffect(() => { setReadManagerTsIds(getStoredIds(managerTsKey)) }, [managerTsKey])
+    useEffect(() => { setReadManagerResubmitIds(getStoredIds(managerResubmitKey)) }, [managerResubmitKey])
     useEffect(() => { setReadManagerTaskKeys(getStoredIds(managerTaskKey)) }, [managerTaskKey])
     useEffect(() => { setReadAssignedTaskKeys(getStoredIds(assignedTaskKey)) }, [assignedTaskKey])
     useEffect(() => { setReadEmployeeIds(getStoredIds(employeeKey)) }, [employeeKey])
@@ -286,6 +306,16 @@ const Topbar = observer(function Topbar() {
     }, [workTasks, isLoadingTasks, myTaskItems, assignedTaskKey, readAssignedTaskKeys, shouldFetchTasks])
 
     useEffect(() => {
+        if (!isManagerUser || !statusHistories) return
+        const liveIds = new Set(statusHistories.map((item) => item.id))
+        const pruned = readManagerResubmitIds.filter((id) => liveIds.has(id))
+        if (pruned.length !== readManagerResubmitIds.length) {
+            setReadManagerResubmitIds(pruned)
+            window.localStorage.setItem(managerResubmitKey, JSON.stringify(pruned))
+        }
+    }, [isManagerUser, statusHistories, managerResubmitKey, readManagerResubmitIds])
+
+    useEffect(() => {
         if (!statusHistories) return
         const historyIds = new Set(statusHistories.map((item) => item.id))
         const pruned = readEmployeeIds.filter((id) => historyIds.has(id))
@@ -323,6 +353,14 @@ const Topbar = observer(function Topbar() {
         uiStore.navigateToTeamLeave()
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#team-leave-approvals`)
         window.dispatchEvent(new HashChangeEvent('hashchange'))
+    }
+
+    const handleManagerResubmitClick = (historyId: string) => {
+        const updated = Array.from(new Set([...readManagerResubmitIds, historyId]))
+        setReadManagerResubmitIds(updated)
+        window.localStorage.setItem(managerResubmitKey, JSON.stringify(updated))
+        setAnchorEl(null)
+        uiStore.navigateToTeamLeave()
     }
 
     const handleManagerTimesheetClick = (timesheetId: string) => {
@@ -495,7 +533,7 @@ const Topbar = observer(function Topbar() {
                 {isLoading && (
                     <MenuItem disabled><ListItemText primary="Loading notifications..." /></MenuItem>
                 )}
-                {!isLoading && shouldUseManagerNotifications && managerNotifications.length === 0 && managerTsNotifications.length === 0 && managerTaskNotifications.length === 0 && myTaskNotifications.length === 0 && (
+                {!isLoading && shouldUseManagerNotifications && managerNotifications.length === 0 && managerTsNotifications.length === 0 && managerResubmitNotifications.length === 0 && managerTaskNotifications.length === 0 && myTaskNotifications.length === 0 && (
                     <MenuItem disabled><ListItemText primary="No notifications yet" /></MenuItem>
                 )}
                 {!isLoading && shouldUseEmployeeNotifications && employeeMerged.length === 0 && myTaskNotifications.length === 0 && (
@@ -544,6 +582,18 @@ const Topbar = observer(function Topbar() {
                                 ? `Leave request from ${item.employeeName} awaiting HR approval`
                                 : `New leave request from ${item.employeeName}`}
                             secondary={`Submitted ${formatChangedAt(item.createdAt)}`}
+                        />
+                    </MenuItem>
+                ))}
+                {!isLoading && shouldUseManagerNotifications && managerResubmitNotifications.map((item) => (
+                    <MenuItem key={`resubmit-${item.id}`} onClick={() => handleManagerResubmitClick(item.id)}>
+                        <ListItemIcon>
+                            <CircleRoundedIcon sx={{ fontSize: 10, color: 'warning.main' }} />
+                        </ListItemIcon>
+                        <ListItemText
+                            primary={`${item.employeeName} resubmitted a returned leave request`}
+                            secondary={`Back with HR, inside the dates you approved · ${formatChangedAt(item.changedAt)}`}
+                            slotProps={{ primary: { sx: { whiteSpace: 'normal', wordBreak: 'break-word' } } }}
                         />
                     </MenuItem>
                 ))}
