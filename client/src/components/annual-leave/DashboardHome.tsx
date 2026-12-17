@@ -21,7 +21,7 @@ import {
     getMyTimesheets, getProjectActivityTypes, getProjectComponents, getProjects, getProjectTypes,
     getTeamAttendance, getTeamAttendanceHistory, getTimesheets, rejectTimesheet, updateLeaveStatus,
 } from '../../lib/api'
-import { approveButtonLabel, approveOutcome, canDecide, canReturn, isOpenStatus, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
+import { approveButtonLabel, approveOutcome, canDecide, canReturn, isHeldForEmployee, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
 import ReturnLeaveDialog from './ReturnLeaveDialog'
 import { currentYearEntitlement } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
@@ -208,7 +208,7 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     , [myApprovedThisYear, leaveTypeById])
 
     const balanceRemaining = Math.max(0, entitlement - balanceUsed)
-    const myPendingLeaves = leaves.filter((l) => l.employeeId === user.id && isOpenStatus(l.status))
+    const myPendingLeaves = leaves.filter((l) => l.employeeId === user.id && (isOpenStatus(l.status) || isReturned(l.status)))
     const myRejectedTs = timesheets.filter((t) => t.status === 'Rejected')
 
     // Current week timesheet
@@ -246,7 +246,7 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     // Next upcoming leave (pending or approved, start >= today)
     const nextLeave: AnnualLeave | null = useMemo(() => {
         return [...leaves]
-            .filter((l) => l.employeeId === user.id && (isOpenStatus(l.status) || l.status === 'Approved') && new Date(l.startDate) >= today)
+            .filter((l) => l.employeeId === user.id && isHeldForEmployee(l.status) && new Date(l.startDate) >= today)
             .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())[0] ?? null
     }, [leaves, user.id, today])
 

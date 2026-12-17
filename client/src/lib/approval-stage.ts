@@ -105,6 +105,15 @@ export function isReturned(status: AnnualLeaveStatus): boolean {
 }
 
 /**
+ * Whether the request still holds its dates — open, returned for resubmission, or
+ * approved — which is what the server's overlap rule (`LeaveOverlapRule`) counts.
+ * For calendars and "booked" sets, not for approval queues (`isOpenStatus`).
+ */
+export function isHeldForEmployee(status: AnnualLeaveStatus): boolean {
+    return isOpenStatus(status) || isReturned(status) || status === 'Approved'
+}
+
+/**
  * HR's Return: offered exactly where HR may approve — the HR stage, or a Pending
  * row on a type with no manager stage — never on the viewer's own request.
  * Mirrors `ReturnAnnualLeave.cs`.

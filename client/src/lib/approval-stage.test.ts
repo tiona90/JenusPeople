@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     approvalRule, approveButtonLabel, approveOutcome, autoApproves, canApproveInDialog, canCancelApproved, canDecide,
-    canRejectInDialog, canReturn, isManagersRejection, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager,
+    canRejectInDialog, canReturn, isHeldForEmployee, isManagersRejection, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager,
     resubmitDestination, statusChipLabel, statusPhrase,
 } from './approval-stage'
 
@@ -279,5 +279,16 @@ describe('returned requests', () => {
     it('reads as "returned for changes"', () => {
         expect(statusChipLabel('Returned')).toBe('Returned for changes')
         expect(statusPhrase('Returned')).toBe('returned for changes')
+    })
+})
+
+describe('isHeldForEmployee', () => {
+    it('holds the dates of an open, returned or approved request — what the overlap rule counts', () => {
+        expect(isHeldForEmployee('Pending')).toBe(true)
+        expect(isHeldForEmployee('AwaitingHrApproval')).toBe(true)
+        expect(isHeldForEmployee('Returned')).toBe(true)
+        expect(isHeldForEmployee('Approved')).toBe(true)
+        expect(isHeldForEmployee('Rejected')).toBe(false)
+        expect(isHeldForEmployee('Cancelled')).toBe(false)
     })
 })
