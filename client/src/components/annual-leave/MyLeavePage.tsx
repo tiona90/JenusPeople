@@ -12,7 +12,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Divider from '@mui/material/Divider'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { isOpenStatus, statusChipLabel } from '../../lib/approval-stage'
+import { isOpenStatus, isReturned, statusChipLabel } from '../../lib/approval-stage'
 import { carriedOverLabel, currentYearEntitlement, describePerChildTotals, ordinal } from '../../lib/leave-allowance'
 import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { getHolidays } from '../../lib/api/holidays'
@@ -156,14 +156,14 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
     )
 
     const filteredLeaves = useMemo(
-        () => statusFilter === 'All' ? myLeaves : myLeaves.filter((l) => statusFilter === 'Pending' ? isOpenStatus(l.status) : l.status === statusFilter),
+        () => statusFilter === 'All' ? myLeaves : myLeaves.filter((l) => statusFilter === 'Pending' ? awaitsSomeone(l.status) : l.status === statusFilter),
         [myLeaves, statusFilter]
     )
 
     const tabCounts = useMemo(() => {
         const c: Record<StatusFilter, number> = { All: myLeaves.length, Pending: 0, Approved: 0, Rejected: 0, Cancelled: 0 }
         for (const l of myLeaves) {
-            const key = (isOpenStatus(l.status) ? 'Pending' : l.status) as StatusFilter
+            const key = (awaitsSomeone(l.status) ? 'Pending' : l.status) as StatusFilter
             if (key in c) c[key]++
         }
         return c
@@ -262,7 +262,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
     }, [yearUsage])
 
     // Group requests for sections
-    const pendingLeaves = myLeaves.filter((l) => isOpenStatus(l.status))
+    const pendingLeaves = myLeaves.filter((l) => awaitsSomeone(l.status))
     const approvedUpcoming = myLeaves
         .filter((l) => l.status === 'Approved' && new Date(l.startDate) > today)
         .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
@@ -593,6 +593,16 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
 
 /* ───────────────────────── subcomponents ───────────────────────── */
 
+/**
+ * Still the employee's business: waiting on a decision, or returned to them by HR
+ * to resubmit. A returned request is in nobody's approval queue (`isOpenStatus`
+ * stays Pending/AwaitingHrApproval for those) but on this page it sits with the
+ * open ones, with Resubmit and Cancel to hand.
+ */
+function awaitsSomeone(status: AnnualLeaveStatus): boolean {
+    return isOpenStatus(status) || isReturned(status)
+}
+
 function MiniStat({ label, value, sub, valueColor }: {
     label: string; value: string; sub: string; valueColor?: string
 }) {
@@ -913,7 +923,7 @@ function LeaveCard({
     const startDate = new Date(leave.startDate)
     startDate.setHours(0, 0, 0, 0)
     const daysUntil = daysBetween(today, startDate)
-    const isUpcoming = (isOpenStatus(status) || status === 'Approved') && daysUntil >= 0
+    const isUpcoming = (awaitsSomeone(status) || status === 'Approved') && daysUntil >= 0
     const showDaysPill = isUpcoming && daysUntil <= 14
 
     return (
@@ -1079,10 +1089,14 @@ function LeaveCard({
                     {status === 'Pending' && onEdit && (
                         <ActionButton onClick={onEdit} variant="ghost">Edit</ActionButton>
                     )}
-                    {isOpenStatus(status) && onCancel && (
+                    {/* HR returned it with new dates: resubmit through the edit form. */}
+                    {isReturned(status) && onEdit && (
+                        <ActionButton onClick={onEdit} variant="ghost">Resubmit</ActionButton>
+                    )}
+                    {awaitsSomeone(status) && onCancel && (
                         <ActionButton onClick={onCancel} variant="danger">Cancel</ActionButton>
                     )}
-                    {onView && !isOpenStatus(status) && (
+                    {onView && !awaitsSomeone(status) && (
                         <ActionButton onClick={onView} variant="ghost">View details</ActionButton>
                     )}
                 </Box>
@@ -1098,6 +1112,7 @@ function StatusBadge({ status }: { status: AnnualLeaveStatus }) {
         Rejected:  { bg: softBg('error'), color: 'error.dark', label: 'Rejected' },
         Cancelled: { bg: 'divider', color: 'text.secondary', label: 'Cancelled' },
         AwaitingHrApproval: { bg: softBg('info'), color: 'info.dark', label: statusChipLabel('AwaitingHrApproval') },
+        Returned: { bg: softBg('warning'), color: 'warning.dark', label: statusChipLabel('Returned') },
     }
     const c = config[status]
     return (
@@ -1127,6 +1142,16 @@ function FeedbackBox({ status, feedback }: { status: AnnualLeaveStatus; feedback
         )
     }
     if (!feedback?.comment) return null
+    if (status === 'Returned') {
+        return (
+            <Box sx={feedbackSx(softBg('warning'), 'warning.dark', 'warning.main')}>
+                <Box component="span">↩</Box>
+                <Box>
+                    <Box component="strong">Returned by {feedback.changedByUserName}:</Box> "{feedback.comment}"
+                </Box>
+            </Box>
+        )
+    }
     /* A decision is somebody's: say who made it and what they did, not just what
        they wrote. The cancelled box used to print the reason with no name, so a
        cancellation by HR read like one the employee had made themselves. */

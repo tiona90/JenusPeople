@@ -463,6 +463,50 @@ describe('MyLeavePage pending requests', () => {
         await screen.findByRole('button', { name: 'Cancel' })
         expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     })
+
+    describe('a request HR returned', () => {
+        const returned = () => aRequest({ id: 'L-ret', status: 'Returned' })
+
+        beforeEach(() => {
+            api.getAnnualLeaves.mockResolvedValue([returned()])
+            api.getLeaveStatusHistories.mockResolvedValue([{
+                id: 'h1', annualLeaveId: 'L-ret', employeeId: USER.id, employeeName: USER.displayName,
+                changedByUserId: 'u-hr', changedByUserName: 'Helen HR', leaveTypeName: 'Military Leave',
+                oldStatus: 'AwaitingHrApproval', newStatus: 'Returned',
+                comment: 'One day over the balance; please take three.', changedAt: `${year - 1}-02-03T00:00:00`,
+            }])
+        })
+
+        it('says who returned it and why, under the awaiting-decision section', async () => {
+            await renderPage()
+
+            expect(await screen.findByText('⏳ Awaiting decision')).toBeInTheDocument()
+            expect(screen.getByText('Returned by Helen HR:')).toBeInTheDocument()
+            expect(screen.getByText(/One day over the balance/)).toBeInTheDocument()
+            expect(screen.getAllByText('Returned for changes').length).toBeGreaterThan(0)
+        })
+
+        it('offers Resubmit and Cancel, and no Edit', async () => {
+            await renderPage()
+
+            expect(await screen.findByRole('button', { name: 'Resubmit' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+            expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+        })
+
+        it('opens the form to resubmit, saying it goes back to HR until the dates widen', async () => {
+            await renderPage()
+
+            fireEvent.click(await screen.findByRole('button', { name: 'Resubmit' }))
+
+            expect(await screen.findByText('Resubmit Leave Request')).toBeInTheDocument()
+            expect(screen.getByText('Goes straight back to HR.')).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Resubmit' })).toBeInTheDocument()
+
+            fireEvent.change(screen.getByLabelText(/^End Date/), { target: { value: `${year}-03-06` } })
+            expect(await screen.findByText("Changed beyond what HR returned — approval starts again with your manager.")).toBeInTheDocument()
+        })
+    })
 })
 
 /**

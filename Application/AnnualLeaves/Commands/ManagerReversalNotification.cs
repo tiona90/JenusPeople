@@ -21,16 +21,24 @@ namespace Application.AnnualLeaves.Commands;
 /// employee. Called from <see cref="UpdateLeaveStatus"/> and the status path of
 /// <see cref="EditAnnualLeave"/>. Carries the status comment, not the leave's
 /// <c>Reason</c>, which the managers already saw when they decided it.
+///
+/// <para>
+/// Also sent when HR <em>returns</em> a request (<see cref="ReturnAnnualLeave"/>):
+/// the managers approved the wider dates at stage one, and a resubmission inside
+/// HR's narrower ones goes straight back to HR, so without this they would never
+/// hear that the dates they approved changed.
+/// </para>
 /// </summary>
 public static class ManagerReversalNotification
 {
     public const string CancelledSubjectPrefix = "Leave cancelled:";
     public const string RejectedSubjectPrefix = "Leave rejected:";
+    public const string ReturnedSubjectPrefix = "Leave returned:";
 
     /// <summary>True when the transition takes back an approval a manager should hear about.</summary>
     public static bool Applies(AnnualLeaveStatus oldStatus, AnnualLeaveStatus newStatus) =>
         oldStatus is AnnualLeaveStatus.Approved or AnnualLeaveStatus.AwaitingHrApproval
-        && newStatus is AnnualLeaveStatus.Cancelled or AnnualLeaveStatus.Rejected;
+        && newStatus is AnnualLeaveStatus.Cancelled or AnnualLeaveStatus.Rejected or AnnualLeaveStatus.Returned;
 
     public static async Task SendAsync(
         AppDbContext context,
@@ -63,11 +71,14 @@ public static class ManagerReversalNotification
         var leaveName = leaveTypeName ?? "leave";
         var dateRange = $"{annualLeave.StartDate:dd MMM yyyy} to {annualLeave.EndDate:dd MMM yyyy}";
         var cancelled = newStatus == AnnualLeaveStatus.Cancelled;
+        var returned = newStatus == AnnualLeaveStatus.Returned;
 
         // Sentence takes a FormattableString so it can encode each interpolated
         // value; a ternary of interpolations would decay to a plain string.
         FormattableString sentence;
-        if (oldStatus == AnnualLeaveStatus.Approved && cancelled)
+        if (returned)
+            sentence = $"{changedByName} returned {employeeName}'s {leaveName} request to them for changes, with new dates: {dateRange}. They can resubmit it or withdraw it.";
+        else if (oldStatus == AnnualLeaveStatus.Approved && cancelled)
             sentence = $"{changedByName} cancelled {employeeName}'s approved {leaveName} for {dateRange}.";
         else if (oldStatus == AnnualLeaveStatus.Approved)
             sentence = $"{changedByName} withdrew the approval of {employeeName}'s {leaveName} for {dateRange}. The request is now rejected.";
@@ -76,7 +87,8 @@ public static class ManagerReversalNotification
         else
             sentence = $"{changedByName} rejected {employeeName}'s {leaveName} request for {dateRange}, which was awaiting HR approval.";
 
-        var subject = $"{(cancelled ? CancelledSubjectPrefix : RejectedSubjectPrefix)} {employeeName}";
+        var prefix = returned ? ReturnedSubjectPrefix : cancelled ? CancelledSubjectPrefix : RejectedSubjectPrefix;
+        var subject = $"{prefix} {employeeName}";
         var comment = string.IsNullOrWhiteSpace(statusComment) ? "No additional comment was provided." : statusComment;
 
         foreach (var recipient in recipients)
@@ -84,7 +96,7 @@ public static class ManagerReversalNotification
             var body = NotificationEmail
                 .To(recipient.DisplayName ?? recipient.Email)
                 .Sentence(sentence)
-                .Detail("Comment", comment)
+                .Detail(returned ? "Justification" : "Comment", comment)
                 .Closing("Please log in to the Annual Leave system to review the latest update.")
                 .Build();
 

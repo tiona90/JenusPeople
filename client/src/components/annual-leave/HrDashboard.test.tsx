@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +20,7 @@ vi.mock('../../lib/api', () => ({
     getCompanyAttendance: vi.fn(),
     getDepartments: vi.fn(),
     getEmployeeProfiles: vi.fn(),
+    getHolidays: vi.fn(),
     getIdleTaskPeople: vi.fn(),
     getLeaveTypes: vi.fn(),
     getProjectActivityTypes: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../../lib/api', () => ({
     getProjectTypes: vi.fn(),
     getTimesheets: vi.fn(),
     rejectTimesheet: vi.fn(),
+    returnLeave: vi.fn(),
     updateLeaveStatus: vi.fn(),
 }))
 
@@ -76,6 +78,7 @@ const PROFILES: EmployeeProfile[] = [
 
 beforeEach(() => {
     vi.clearAllMocks()
+    api.getHolidays.mockResolvedValue([])
     api.getLeaveTypes.mockResolvedValue([ANNUAL_LEAVE_TYPE, SICK_LEAVE_TYPE] as never)
     api.getEmployeeProfiles.mockResolvedValue(PROFILES)
     api.getTimesheets.mockResolvedValue([])
@@ -190,6 +193,24 @@ describe('The HR Administrator dashboard', () => {
 
         expect(screen.getByText('Maria Ioannou · Annual Leave')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+    })
+
+    it('offers Return beside Approve on a leave with HR, and not on a timesheet', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({ id: 'l-hr', employeeId: 'u-1', employeeName: 'Maria Ioannou', status: 'AwaitingHrApproval', startDate: iso(5), endDate: iso(5) }),
+        ])
+        const sheet = {
+            id: 't-mgr', employeeId: 'pr-2', employeeName: 'Andreas Georgiou', departmentId: 1, status: 'Submitted', awaitingManager: false,
+            periodStart: iso(-8), periodEnd: iso(-2), totalHours: 40, submittedAt: iso(-1), createdAt: iso(-8), projectSummaries: [],
+        }
+        api.getTimesheets.mockResolvedValue([sheet] as never)
+        renderAs(HR)
+        await screen.findByText('Approval queue')
+
+        expect(screen.getAllByRole('button', { name: 'Approve' })).toHaveLength(2)
+        expect(screen.getAllByRole('button', { name: 'Return' })).toHaveLength(1)
+        fireEvent.click(screen.getByRole('button', { name: 'Return' }))
+        expect(await screen.findByRole('button', { name: 'Return to employee' })).toBeInTheDocument()
     })
 
     /**

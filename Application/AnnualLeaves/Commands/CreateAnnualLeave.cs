@@ -238,51 +238,8 @@ public class CreateAnnualLeave
             // about a request that rolled back is worse than a late one.
             if (initialStatus == AnnualLeaveStatus.Pending)
             {
-                // Notify the employee's manager(s): the direct manager and every
-                // Manager-role user in the employee's department.
-                var recipients = await ManagerNotificationRecipients.ResolveAsync(
-                    context, employeeProfile, cancellationToken);
-
-                if (recipients.Count > 0)
-                {
-                    var employeeUser = await context.Users
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(u => u.Id == employeeProfile.UserId, cancellationToken);
-
-                    var employeeName = employeeUser?.DisplayName ?? employeeUser?.Email ?? "Employee";
-                    var leaveTypeName = leaveType.Name;
-                    var dateRange = $"{annualLeave.StartDate:dd MMM yyyy} to {annualLeave.EndDate:dd MMM yyyy}";
-                    var subject = $"New leave request from {employeeName}";
-
-                    // The approver decides with cover in front of them, rather than
-                    // having to open the request to find out whether any was
-                    // arranged. This is the only coverage detail that goes out
-                    // before approval — see CoverageNotification for why the rest
-                    // waits.
-                    var coverage = await CoverageNotification.DescribeAsync(
-                        context, annualLeave.DelegateId, cancellationToken);
-
-                    foreach (var recipient in recipients)
-                    {
-                        // NotificationEmail encodes the display names and the
-                        // free-text reason for the HTML rendering. This used to
-                        // interpolate all three raw.
-                        var body = NotificationEmail
-                            .To(recipient.DisplayName ?? recipient.Email)
-                            .Sentence($"You have a new {leaveTypeName} request from {employeeName} for {dateRange}.")
-                            .Detail("Reason", annualLeave.Reason)
-                            .Detail("Coverage", coverage)
-                            .Closing("Please log in to the Annual Leave system to review and take action.")
-                            .Build();
-
-                        await emailService.SendEmailAsync(
-                            recipient.Email,
-                            subject,
-                            body.Html,
-                            body.Text,
-                            cancellationToken);
-                    }
-                }
+                await NewLeaveRequestNotification.SendAsync(
+                    context, emailService, annualLeave, leaveType, employeeProfile, resubmitted: false, cancellationToken);
             }
             else if (initialStatus == AnnualLeaveStatus.AwaitingHrApproval)
             {

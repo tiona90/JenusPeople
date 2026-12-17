@@ -19,6 +19,13 @@ public enum AnnualLeaveStatus
     /// like Approved. See ApprovalStageRule.
     /// </summary>
     AwaitingHrApproval = 4,
+    /// <summary>
+    /// Sent back to the employee by an HR Administrator with narrower dates and a
+    /// justification. Open for the employee — its days still block an overlapping
+    /// request, and they may withdraw it — but nobody decides it until the
+    /// employee resubmits. See LeaveReturnRule and ReturnAnnualLeave.
+    /// </summary>
+    Returned = 5,
 }
 
 public class AnnualLeave : IAuditable

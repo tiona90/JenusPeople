@@ -19,6 +19,7 @@ vi.mock('../../lib/api', () => ({
     getLeaveStatusHistories: vi.fn(),
     getLeaveTypes: vi.fn(),
     updateLeaveStatus: vi.fn(),
+    returnLeave: vi.fn(),
 }))
 
 const api = vi.mocked(await import('../../lib/api'))
@@ -674,6 +675,51 @@ describe('AllLeaveAdminPage — an HR Administrator sees the manager\'s requests
         expect(renderedPendingRows()).toBe(1)
         expect(statCardValue('Awaiting review')).toBe('1')
         expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+    })
+
+    it('offers Return, Approve, Reject — in that order — on a request with HR', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({
+                id: 'h1', employeeId: 'emp-2b', employeeName: 'Employee 2B', status: 'AwaitingHrApproval',
+                startDate: monthOffset(1, 12), endDate: monthOffset(1, 13),
+            }),
+        ])
+        await renderPage(HR)
+
+        const labels = screen.getAllByRole('button')
+            .map((b) => b.textContent)
+            .filter((t) => t === 'Return' || t === 'Approve' || t === 'Reject')
+        expect(labels).toEqual(['Return', 'Approve', 'Reject'])
+
+        fireEvent.click(screen.getByRole('button', { name: 'Return' }))
+        expect(await screen.findByRole('button', { name: 'Return to employee' })).toBeInTheDocument()
+    })
+
+    it('shows a returned request without any decision to hand', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({
+                id: 'ret', employeeId: 'emp-2b', employeeName: 'Employee 2B', status: 'Returned',
+                startDate: monthOffset(1, 12), endDate: monthOffset(1, 13),
+            }),
+        ])
+        await renderPage(HR)
+
+        expect(screen.getByText('Employee 2B')).toBeInTheDocument()
+        expect(screen.getAllByText('Returned for changes').length).toBeGreaterThan(0)
+        expect(screen.queryByRole('button', { name: 'Return' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
+    })
+
+    it('keeps Reject before Approve, and no Return, for a manager', async () => {
+        await renderPage(MANAGER)
+
+        const first = screen.getAllByRole('button')
+            .map((b) => b.textContent)
+            .filter((t) => t === 'Return' || t === 'Approve' || t === 'Reject')
+            .slice(0, 2)
+        expect(first).toEqual(['Reject', 'Approve'])
+        expect(screen.queryByRole('button', { name: 'Return' })).not.toBeInTheDocument()
     })
 
     it('offers Cancel on an approved leave that has not started, and not on one that has', async () => {

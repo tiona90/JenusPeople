@@ -86,6 +86,16 @@ public static class ApprovalStageRule
         if (requested == current)
             return new Outcome(current, null);
 
+        // HR sent it back to the employee; nobody decides it until they resubmit.
+        if (current == AnnualLeaveStatus.Returned)
+            return new Outcome(null, LeaveReturnRule.ReturnedToEmployeeMessage);
+
+        // Returned is reached only through ReturnAnnualLeave, with its scope, date
+        // and justification rules. Through a status change it would let an approved,
+        // already-started leave become withdrawable — the same hole as Pending.
+        if (requested == AnnualLeaveStatus.Returned)
+            return new Outcome(null, LeaveReturnRule.UseReturnMessage);
+
         // Cancelled is the end of a request; the employee files again.
         if (current == AnnualLeaveStatus.Cancelled)
             return new Outcome(null, CancelledIsFinalMessage);
