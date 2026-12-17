@@ -306,8 +306,9 @@ public class AnnualLeavesController : BaseApiController
         return HandleResult(result);
     }
 
-    // HR Administrator sends a request at their stage back to the employee with
-    // narrower dates and a justification; the employee resubmits through PUT.
+    // A Manager (at the manager stage) or an HR Administrator (at HR's) sends a
+    // request back to the employee with narrower dates and a justification; the
+    // employee resubmits through PUT.
     [HttpPatch("{id}/return")]
     [Authorize(Policy = "AnnualLeaveUpdate")]
     public async Task<ActionResult> ReturnAnnualLeave(string id, ReturnLeaveRequest request)
@@ -318,6 +319,7 @@ public class AnnualLeavesController : BaseApiController
             Request = request,
             ChangedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
             IsAdmin = User.IsHrAdministrator(),
+            IsManager = User.IsInRole(AppRoles.Manager),
         });
         if (result.IsSuccess)
         {

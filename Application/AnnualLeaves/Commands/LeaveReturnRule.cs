@@ -1,11 +1,14 @@
 using Domain;
+using Microsoft.EntityFrameworkCore;
+using Persistence;
 
 namespace Application.AnnualLeaves.Commands;
 
 /// <summary>
-/// An HR Administrator can return a request at their stage — narrower dates plus a
-/// justification — to the employee, instead of rejecting it outright (e.g. a
-/// request one day over the balance). While <see cref="AnnualLeaveStatus.Returned"/>
+/// A Manager or an HR Administrator can return a request at their own stage —
+/// narrower dates plus a justification — to the employee, instead of rejecting it
+/// outright (e.g. a request one day over the balance). A resubmission goes back to
+/// whoever returned it (<see cref="ReturnedAtHrStage"/>). While <see cref="AnnualLeaveStatus.Returned"/>
 /// nobody decides it; the employee resubmits or withdraws.
 /// <c>client/src/lib/approval-stage.ts</c> mirrors it (<c>canReturn</c>,
 /// <c>resubmitDestination</c>) — keep the two in step.
@@ -43,6 +46,36 @@ public static class LeaveReturnRule
         && string.Equals(NullIfBlank(returnedChildId), NullIfBlank(childId), StringComparison.Ordinal)
         && start.Date >= returnedStart.Date
         && end.Date <= returnedEnd.Date;
+
+    /// <summary>History comment on a resubmission of a request the manager returned.</summary>
+    public const string BackToManagerComment = "Resubmitted after the manager returned it; back with the manager.";
+
+    /// <summary>
+    /// Whether HR (rather than the manager) returned the request, read from the
+    /// status it was returned from — the Returned history row's <c>OldStatus</c>:
+    /// the HR stage, or a Pending row on a type with no manager stage, which only
+    /// HR could decide. A request with no such row predates managers returning
+    /// anything, so HR returned it. <c>client/src/lib/approval-stage.ts</c>
+    /// mirrors it (<c>returnedStage</c>).
+    /// </summary>
+    public static bool ReturnedAtHrStage(AnnualLeaveStatus? statusWhenReturned, LeaveType? leaveTypeWhenReturned) =>
+        statusWhenReturned is null
+        || statusWhenReturned == AnnualLeaveStatus.AwaitingHrApproval
+        || (statusWhenReturned == AnnualLeaveStatus.Pending
+            && !ApprovalStageRule.IsWithManager(leaveTypeWhenReturned, AnnualLeaveStatus.Pending));
+
+    /// <summary>
+    /// The status a returned request was returned from: the newest Returned
+    /// history row's <c>OldStatus</c>, or null when there is none.
+    /// </summary>
+    public static Task<AnnualLeaveStatus?> StatusWhenReturnedAsync(
+        AppDbContext context, string leaveId, CancellationToken cancellationToken) =>
+        context.LeaveStatusHistories
+            .AsNoTracking()
+            .Where(h => h.AnnualLeaveId == leaveId && h.NewStatus == AnnualLeaveStatus.Returned)
+            .OrderByDescending(h => h.ChangedAt)
+            .Select(h => h.OldStatus)
+            .FirstOrDefaultAsync(cancellationToken);
 
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;

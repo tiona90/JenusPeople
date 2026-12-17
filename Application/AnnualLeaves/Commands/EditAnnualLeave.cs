@@ -236,8 +236,19 @@ public class EditAnnualLeave
             }
 
             var resubmittedWithinHrsDates = false;
+            var returnedByManager = false;
             if (resubmitting)
             {
+                /* Back to whoever returned it. HR's stage is read from the status the
+                   request was returned from (the Returned history row), against the
+                   type as it was then. */
+                var leaveTypeWhenReturned = leaveTypeBeforeEdit == editedLeaveType?.Id
+                    ? editedLeaveType
+                    : await context.LeaveTypes.AsNoTracking()
+                        .FirstOrDefaultAsync(t => t.Id == leaveTypeBeforeEdit, cancellationToken);
+                var statusWhenReturned = await LeaveReturnRule.StatusWhenReturnedAsync(context, annualLeave.Id, cancellationToken);
+                returnedByManager = !LeaveReturnRule.ReturnedAtHrStage(statusWhenReturned, leaveTypeWhenReturned);
+
                 /* Inside HR's returned dates on the same type: straight back to HR —
                    HR only ever narrows a request, so the manager already approved a
                    range at least this wide. Anything else starts approval again,
@@ -245,7 +256,7 @@ public class EditAnnualLeave
                    type that would now approve on filing was reconfigured since; HR
                    returned it, so HR decides it. */
                 AnnualLeaveStatus next;
-                if (LeaveReturnRule.StaysWithHr(
+                if (!returnedByManager && LeaveReturnRule.StaysWithHr(
                         leaveTypeBeforeEdit, childBeforeEdit, startDateBeforeEdit, endDateBeforeEdit,
                         annualLeave.LeaveTypeId, annualLeave.ChildId, annualLeave.StartDate, annualLeave.EndDate))
                 {
@@ -274,10 +285,12 @@ public class EditAnnualLeave
                     ChangedByUserId = request.ChangedByUserId,
                     OldStatus = AnnualLeaveStatus.Returned,
                     NewStatus = next,
-                    Comment = next == AnnualLeaveStatus.Pending || reroutedFromManager
-                        ? "Resubmitted with changed dates; approval starts again."
-                            + (reroutedFromManager ? " " + ManagerAvailability.Describe(resubmitAvailability) : string.Empty)
-                        : "Resubmitted within the dates HR proposed.",
+                    Comment = returnedByManager && !reroutedFromManager
+                        ? LeaveReturnRule.BackToManagerComment
+                        : next == AnnualLeaveStatus.Pending || reroutedFromManager
+                            ? "Resubmitted with changed dates; approval starts again."
+                                + (reroutedFromManager ? " " + ManagerAvailability.Describe(resubmitAvailability) : string.Empty)
+                            : "Resubmitted within the dates HR proposed.",
                     ChangedAt = DateTime.UtcNow,
                 });
             }

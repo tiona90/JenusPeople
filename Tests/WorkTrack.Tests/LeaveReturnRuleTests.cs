@@ -114,6 +114,20 @@ public class LeaveReturnRuleTests
     }
 
     [Fact]
+    public void ReturnedAtHrStage_reads_the_status_it_was_returned_from()
+    {
+        var bothStages = new LeaveType { Id = AnnualType, Name = "Annual Leave", RequiresManagerApproval = true, RequiresHrApproval = true };
+        var hrOnly = new LeaveType { Id = AnnualType, Name = "Annual Leave", RequiresManagerApproval = false, RequiresHrApproval = true };
+
+        Assert.True(LeaveReturnRule.ReturnedAtHrStage(AnnualLeaveStatus.AwaitingHrApproval, bothStages));
+        Assert.False(LeaveReturnRule.ReturnedAtHrStage(AnnualLeaveStatus.Pending, bothStages));
+        // Pending on a type with no manager stage was HR's to decide.
+        Assert.True(LeaveReturnRule.ReturnedAtHrStage(AnnualLeaveStatus.Pending, hrOnly));
+        // A return from before managers could return was HR's.
+        Assert.True(LeaveReturnRule.ReturnedAtHrStage(null, bothStages));
+    }
+
+    [Fact]
     public void StaysWithHr_only_for_the_same_child()
     {
         // The manager approved leave for one child; another child's ledger is a different request.

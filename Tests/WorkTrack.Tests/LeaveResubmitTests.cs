@@ -39,7 +39,8 @@ public class LeaveResubmitTests
     private static readonly DateTime AwayFrom = new(2030, 6, 3);
     private static readonly DateTime AwayTo = new(2030, 6, 7);
 
-    private static async Task<AppDbContext> WorldAsync(bool managerAway = false, bool paternity = false, bool managerAwayIn2030 = false)
+    private static async Task<AppDbContext> WorldAsync(bool managerAway = false, bool paternity = false, bool managerAwayIn2030 = false,
+        bool returnedByManager = false)
     {
         var db = TestDb.Create();
         db.AppSettings.Add(new AppSettings { Id = 1, LeaveYearStartMonth = 1 });
@@ -94,6 +95,15 @@ public class LeaveResubmitTests
             StartDate = Start, EndDate = End, Reason = "Trip",
             DelegateId = Colleague, Status = AnnualLeaveStatus.Returned, CreatedAt = DateTime.UtcNow,
         });
+        if (returnedByManager)
+        {
+            db.LeaveStatusHistories.Add(new LeaveStatusHistory
+            {
+                Id = "h-ret", AnnualLeaveId = "L-ret", ChangedByUserId = Manager,
+                OldStatus = AnnualLeaveStatus.Pending, NewStatus = AnnualLeaveStatus.Returned,
+                Comment = "Take a day less.", ChangedAt = DateTime.UtcNow.AddHours(-1),
+            });
+        }
         if (managerAwayIn2030)
         {
             db.AnnualLeaves.Add(new AnnualLeave
@@ -170,6 +180,39 @@ public class LeaveResubmitTests
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, (await LeaveAsync(db)).Status);
+    }
+
+    [Fact]
+    public async Task A_request_the_manager_returned_goes_back_to_the_manager()
+    {
+        // Inside the manager's dates, but it was the manager who returned it.
+        using var db = await WorldAsync(returnedByManager: true);
+        var email = new FakeEmailService();
+
+        var result = await ResubmitAsync(db, email);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(AnnualLeaveStatus.Pending, (await LeaveAsync(db)).Status);
+        var history = await db.LeaveStatusHistories.AsNoTracking()
+            .Where(h => h.NewStatus == AnnualLeaveStatus.Pending).SingleAsync();
+        Assert.Equal(AnnualLeaveStatus.Returned, history.OldStatus);
+        Assert.Equal(LeaveReturnRule.BackToManagerComment, history.Comment);
+        var toManager = Assert.Single(email.Sent, m => m.Recipient == "mgr@t.local");
+        Assert.Equal("Resubmitted leave request from Maria Employee", toManager.Subject);
+        Assert.DoesNotContain(email.Sent, m => m.Recipient == "hr@t.local");
+    }
+
+    [Fact]
+    public async Task A_request_the_manager_returned_goes_to_hr_while_the_manager_is_away()
+    {
+        using var db = await WorldAsync(managerAway: true, returnedByManager: true);
+        var email = new FakeEmailService();
+
+        var result = await ResubmitAsync(db, email);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, (await LeaveAsync(db)).Status);
+        Assert.Contains(email.Sent, m => m.Recipient == "hr@t.local");
     }
 
     [Fact]
