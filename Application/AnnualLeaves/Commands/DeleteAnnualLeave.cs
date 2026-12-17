@@ -56,9 +56,10 @@ public class DeleteAnnualLeave
             }
             else
             {
-                // Employees can only cancel their own open leaves (Pending or awaiting HR)
+                // Employees can only cancel their own open leaves (Pending, awaiting
+                // HR, or returned to them by HR)
                 canDelete = annualLeave.EmployeeId == request.RequestingUserId
-                    && ApprovalStageRule.IsOpen(annualLeave.Status);
+                    && LeaveReturnRule.IsWithdrawable(annualLeave.Status);
             }
 
             if (!canDelete)
@@ -71,7 +72,7 @@ public class DeleteAnnualLeave
             // → Cancelled), which applies CancellationRule, writes history and tells
             // the delegate and the managers; deleting an approved leave instead would
             // hand days already taken back to the balance with no trace of them.
-            if (!ApprovalStageRule.IsOpen(annualLeave.Status))
+            if (!LeaveReturnRule.IsWithdrawable(annualLeave.Status))
                 return Result<Unit>.Failure(DecidedRequestMessage);
 
             var employeeProfile = await context.EmployeeProfiles

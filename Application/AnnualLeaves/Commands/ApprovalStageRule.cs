@@ -86,6 +86,10 @@ public static class ApprovalStageRule
         if (requested == current)
             return new Outcome(current, null);
 
+        // HR sent it back to the employee; nobody decides it until they resubmit.
+        if (current == AnnualLeaveStatus.Returned)
+            return new Outcome(null, LeaveReturnRule.ReturnedToEmployeeMessage);
+
         // Cancelled is the end of a request; the employee files again.
         if (current == AnnualLeaveStatus.Cancelled)
             return new Outcome(null, CancelledIsFinalMessage);
