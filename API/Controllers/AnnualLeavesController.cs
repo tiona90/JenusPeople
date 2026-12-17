@@ -306,6 +306,26 @@ public class AnnualLeavesController : BaseApiController
         return HandleResult(result);
     }
 
+    // HR Administrator sends a request at their stage back to the employee with
+    // narrower dates and a justification; the employee resubmits through PUT.
+    [HttpPatch("{id}/return")]
+    [Authorize(Policy = "AnnualLeaveUpdate")]
+    public async Task<ActionResult> ReturnAnnualLeave(string id, ReturnLeaveRequest request)
+    {
+        var result = await Mediator.Send(new ReturnAnnualLeave.Command
+        {
+            LeaveId = id,
+            Request = request,
+            ChangedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+            IsAdmin = User.IsHrAdministrator(),
+        });
+        if (result.IsSuccess)
+        {
+            await NotifyForLeaveAsync(id);
+        }
+        return HandleResult(result);
+    }
+
     // System Administrator can delete all leaves; Employee can delete own leaves; Manager can delete own and managed-department leaves.
     [HttpDelete("{id}")]
     [Authorize(Policy = "AnnualLeaveDelete")]
