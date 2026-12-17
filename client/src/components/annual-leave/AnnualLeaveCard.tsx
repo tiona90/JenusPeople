@@ -37,6 +37,7 @@ function statusColor(status: AnnualLeaveStatus): 'warning' | 'success' | 'error'
         case 'Rejected': return 'error'
         case 'Cancelled': return 'default'
         case 'AwaitingHrApproval': return 'info'
+        case 'Returned': return 'warning'
     }
 }
 

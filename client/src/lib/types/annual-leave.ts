@@ -7,6 +7,8 @@ export type AnnualLeaveStatus =
     | 'Cancelled'
     /** Past the manager's approval, waiting on an HR Administrator's. Open like Pending, locked for editing like Approved. */
     | 'AwaitingHrApproval'
+    /** HR sent it back with narrower dates and a justification; the employee resubmits or withdraws. Decided by nobody meanwhile. */
+    | 'Returned'
 
 export interface AnnualLeaveBase {
     startDate: string

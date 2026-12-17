@@ -1098,6 +1098,7 @@ function StatusBadge({ status }: { status: AnnualLeaveStatus }) {
         Rejected:  { bg: softBg('error'), color: 'error.dark', label: 'Rejected' },
         Cancelled: { bg: 'divider', color: 'text.secondary', label: 'Cancelled' },
         AwaitingHrApproval: { bg: softBg('info'), color: 'info.dark', label: statusChipLabel('AwaitingHrApproval') },
+        Returned: { bg: softBg('warning'), color: 'warning.dark', label: statusChipLabel('Returned') },
     }
     const c = config[status]
     return (

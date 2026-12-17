@@ -93,3 +93,8 @@ export async function updateLeaveStatus(
 ) {
     await apiClient.patch(`/annualleaves/${id}/status`, { status, statusComment })
 }
+
+/** HR's Return: narrower dates (inside the request's own) and a justification; the employee resubmits. */
+export async function returnLeave(id: string, body: { startDate: string; endDate: string; comment: string }) {
+    await apiClient.patch(`/annualleaves/${id}/return`, body)
+}

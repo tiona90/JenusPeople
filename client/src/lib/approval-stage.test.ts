@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
     approvalRule, approveButtonLabel, approveOutcome, autoApproves, canApproveInDialog, canCancelApproved, canDecide,
-    canRejectInDialog, isManagersRejection, isOpenStatus, isTimesheetWithManager, isWithManager, statusChipLabel, statusPhrase,
+    canRejectInDialog, canReturn, isManagersRejection, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager,
+    resubmitDestination, statusChipLabel, statusPhrase,
 } from './approval-stage'
 
 /**
@@ -238,5 +239,45 @@ describe("nobody decides their own leave (UpdateLeaveStatus.OwnLeaveMessage)", (
         expect(canDecide({ status: 'AwaitingHrApproval', employeeId: 'u-other' }, HR_ME, hrOnly)).toBe(true)
         expect(canApproveInDialog({ status: 'Rejected', employeeId: 'u-other' }, MANAGER_ME, managerOnly)).toBe(true)
         expect(canRejectInDialog({ status: 'Approved', employeeId: 'u-other' }, MANAGER_ME, managerOnly)).toBe(true)
+    })
+})
+
+describe('returned requests', () => {
+    const HR_ME = { isHrAdministrator: true, userId: 'u-hr' }
+
+    it('canReturn: HR on a request at the HR stage', () => {
+        expect(canReturn({ status: 'AwaitingHrApproval', employeeId: 'u-emp' }, HR_ME, both)).toBe(true)
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, HR_ME, hrOnly)).toBe(true)
+    })
+
+    it('canReturn: never a manager, never HR on their own, never the manager stage or a decided row', () => {
+        expect(canReturn({ status: 'AwaitingHrApproval', employeeId: 'u-emp' }, MANAGER, both)).toBe(false)
+        expect(canReturn({ status: 'AwaitingHrApproval', employeeId: 'u-hr' }, HR_ME, both)).toBe(false)
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, HR_ME, both)).toBe(false)
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, HR_ME, undefined)).toBe(false)
+        expect(canReturn({ status: 'Approved', employeeId: 'u-emp' }, HR_ME, both)).toBe(false)
+        expect(canReturn({ status: 'Returned', employeeId: 'u-emp' }, HR_ME, both)).toBe(false)
+    })
+
+    it('a returned request is in nobody\'s queue and nobody decides it', () => {
+        expect(isOpenStatus('Returned')).toBe(false)
+        expect(isReturned('Returned')).toBe(true)
+        expect(isReturned('Pending')).toBe(false)
+        expect(canDecide({ status: 'Returned' }, HR, both)).toBe(false)
+        expect(canDecide({ status: 'Returned' }, MANAGER, both)).toBe(false)
+    })
+
+    it('resubmitDestination: inside HR\'s dates on the same type goes back to HR', () => {
+        const returned = { leaveTypeId: 1, startDate: '2027-03-01T00:00:00', endDate: '2027-03-04T00:00:00' }
+        expect(resubmitDestination(returned, { leaveTypeId: 1, startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('hr')
+        expect(resubmitDestination(returned, { leaveTypeId: 1, startDate: '2027-03-02', endDate: '2027-03-03' })).toBe('hr')
+        expect(resubmitDestination(returned, { leaveTypeId: 1, startDate: '2027-03-01', endDate: '2027-03-05' })).toBe('approval')
+        expect(resubmitDestination(returned, { leaveTypeId: 1, startDate: '2027-02-26', endDate: '2027-03-04' })).toBe('approval')
+        expect(resubmitDestination(returned, { leaveTypeId: 2, startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('approval')
+    })
+
+    it('reads as "returned for changes"', () => {
+        expect(statusChipLabel('Returned')).toBe('Returned for changes')
+        expect(statusPhrase('Returned')).toBe('returned for changes')
     })
 })
