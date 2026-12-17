@@ -297,6 +297,9 @@ builder.Services.AddHostedService<ReminderBackgroundService>();
 // Re-syncs every stored leave balance when the leave year turns (and once at
 // startup); see LeaveYearBalanceResync.
 builder.Services.AddHostedService<LeaveBalanceResyncService>();
+// Cancels returned leave requests not resubmitted before their start date (and
+// once at startup); see ReturnedLeaveExpiry.
+builder.Services.AddHostedService<ReturnedLeaveExpiryService>();
 
 // System errors — an unhandled 500 or a reminder that threw — are emailed to
 // the System Administrators (the attendance report and the digests go to HR

@@ -666,7 +666,7 @@ approved, already-started leave withdrawable — but it is **open for the employ
 overlaps and they may withdraw it (`LeaveReturnRule.IsWithdrawable` in
 `DeleteAnnualLeave`). It sits in no queue, bell or digest (the client's `isOpenStatus`
 stays Pending/AwaitingHrApproval for that reason), but the apply page's calendar and
-the employee's dashboard count its days (`isHeldForEmployee`). The owner **resubmits** through
+the employee's dashboard count its days (`isHeldForEmployee`). **A returned request not resubmitted before its start date is cancelled automatically** (`Application/AnnualLeaves/Support/ReturnedLeaveExpiry.cs`, hourly from `API/BackgroundServices/ReturnedLeaveExpiryService.cs`): "passed" is a start before today's UTC date, as `CancellationRule` reads "started", so one starting today can still be resubmitted today; a Returned → Cancelled history row in the employee's name (as the leave-type sweep writes them), an email to the employee, nothing charged. `ReturnedLeaveExpiryTests` pins it. The owner **resubmits** through
 the ordinary edit, and the status is derived, whatever the payload says:
 `LeaveReturnRule.StaysWithHr` — the same type, for the same child, with dates inside HR's — goes straight
 to `AwaitingHrApproval` (HR only ever narrows, so the manager already approved a
@@ -677,7 +677,7 @@ to HR), emailing the managers with "Resubmitted leave request from …"
 in `approval-stage.ts` (`canReturn`, `isReturned`, `resubmitDestination`), offers the
 dialog as `ReturnLeaveDialog`, and My Leave shows "Returned by …" with **Resubmit**
 and Cancel; the form says whether the resubmission goes straight back to HR.
-`LeaveReturnRuleTests`, `ReturnAnnualLeaveTests`, `LeaveResubmitTests`,
+`LeaveReturnRuleTests`, `ReturnAnnualLeaveTests`, `LeaveResubmitTests`, `ReturnedLeaveExpiryTests`,
 `approval-stage.test.ts`, `ReturnLeaveDialog.test.tsx`, `AllLeaveAdminPage.test.tsx`,
 `HrDashboard.test.tsx` and `MyLeavePage.test.tsx` pin it.
 
