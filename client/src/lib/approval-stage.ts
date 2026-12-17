@@ -20,6 +20,8 @@ export type ApprovalFlags = Pick<LeaveType, 'requiresManagerApproval'> & Partial
 
 export interface ApprovalViewer {
     isHrAdministrator: boolean
+    /** The viewer is a Manager — read only by `canReturn`, for the manager stage. */
+    isManager?: boolean
     /** The viewer's user id. When given, the viewer's own request is never theirs to decide (`UpdateLeaveStatus.OwnLeaveMessage`). */
     userId?: string
 }
@@ -114,25 +116,49 @@ export function isHeldForEmployee(status: AnnualLeaveStatus): boolean {
 }
 
 /**
- * HR's Return: offered exactly where HR may approve — the HR stage, or a Pending
- * row on a type with no manager stage — never on the viewer's own request.
+ * Return, offered exactly where the viewer may approve at their own stage, never
+ * on their own request. HR: the HR stage, or a Pending row on a type with no
+ * manager stage. A Manager: a Pending row on a type with a manager stage (a type
+ * not yet loaded reads as one, as the server reads a deleted one).
  * Mirrors `ReturnAnnualLeave.cs`.
  */
 export function canReturn(leave: DecidableLeave, viewer: ApprovalViewer, type: ApprovalFlags | undefined): boolean {
-    if (!viewer.isHrAdministrator || isOwnLeave(leave, viewer)) return false
-    if (leave.status === 'AwaitingHrApproval') return true
-    return leave.status === 'Pending' && !isWithManager(leave, type, viewer)
+    if (isOwnLeave(leave, viewer)) return false
+    const managerStage = leave.status === 'Pending' && (type === undefined || type.requiresManagerApproval)
+    if (viewer.isHrAdministrator) {
+        if (leave.status === 'AwaitingHrApproval') return true
+        if (leave.status === 'Pending' && !managerStage) return true
+    }
+    return !!viewer.isManager && managerStage
+}
+
+export type ReturnStage = 'manager' | 'hr'
+
+/**
+ * Who returned a request, read from the status it was returned from (the Returned
+ * history row's `oldStatus`): HR's stage, or a Pending row on a type with no
+ * manager stage, was HR's; any other Pending row was the manager's. No row is a
+ * return from before managers could return. Mirrors `LeaveReturnRule.ReturnedAtHrStage`.
+ */
+export function returnedStage(statusWhenReturned: string | null | undefined, type: ApprovalFlags | undefined): ReturnStage {
+    if (statusWhenReturned === 'Pending' && (type === undefined || type.requiresManagerApproval)) return 'manager'
+    return 'hr'
 }
 
 type ResubmitDates = { leaveTypeId?: number | null; childId?: string | null; startDate: string; endDate: string }
 
 /**
- * Where a resubmitted request goes, mirroring `LeaveReturnRule.StaysWithHr`: the
- * same type, for the same child (none on either side counts as the same), inside
- * HR's returned dates goes straight back to HR; anything else
- * starts approval again. Dates compare on their first ten characters.
+ * Where a resubmitted request goes, mirroring `EditAnnualLeave`: back to whoever
+ * returned it. A request the manager returned goes back to the manager (the
+ * server hands it to HR instead while every manager is away). One HR returned
+ * goes straight back to HR on the same type, for the same child (none on either
+ * side counts as the same), inside HR's dates (`LeaveReturnRule.StaysWithHr`);
+ * anything else starts approval again. Dates compare on their first ten characters.
  */
-export function resubmitDestination(returned: ResubmitDates, edited: ResubmitDates): 'hr' | 'approval' {
+export function resubmitDestination(
+    returned: ResubmitDates, edited: ResubmitDates, returnedBy: ReturnStage = 'hr',
+): 'hr' | 'manager' | 'approval' {
+    if (returnedBy === 'manager') return 'manager'
     const day = (d: string) => d.slice(0, 10)
     const inside = (returned.leaveTypeId ?? null) === (edited.leaveTypeId ?? null)
         && (returned.childId || null) === (edited.childId || null)

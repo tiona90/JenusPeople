@@ -507,6 +507,28 @@ describe('MyLeavePage pending requests', () => {
             expect(await screen.findByText("Changed beyond what HR returned — approval starts again with your manager.")).toBeInTheDocument()
         })
     })
+
+    describe('a request the manager returned', () => {
+        beforeEach(() => {
+            api.getAnnualLeaves.mockResolvedValue([aRequest({ id: 'L-ret', status: 'Returned' })])
+            api.getLeaveStatusHistories.mockResolvedValue([{
+                id: 'h1', annualLeaveId: 'L-ret', employeeId: USER.id, employeeName: USER.displayName,
+                changedByUserId: 'u-mgr', changedByUserName: 'Nikos Manager', leaveTypeName: 'Military Leave',
+                oldStatus: 'Pending', newStatus: 'Returned',
+                comment: 'Two of us are already off that Friday.', changedAt: `${year - 1}-02-03T00:00:00`,
+            }])
+        })
+
+        it('says who returned it, and that the resubmission goes back to the manager', async () => {
+            await renderPage()
+
+            expect(await screen.findByText('Returned by Nikos Manager:')).toBeInTheDocument()
+            fireEvent.click(await screen.findByRole('button', { name: 'Resubmit' }))
+
+            expect(await screen.findByText('Goes back to your manager.')).toBeInTheDocument()
+            expect(screen.queryByText('Goes straight back to HR.')).not.toBeInTheDocument()
+        })
+    })
 })
 
 /**

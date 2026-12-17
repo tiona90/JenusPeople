@@ -22,7 +22,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { getAnnualLeaves, getLeaveStatusHistories, getLeaveTypes, updateLeaveStatus } from '../../lib/api'
 import {
-    approveButtonLabel, approveOutcome, canApproveInDialog, canDecide, canRejectInDialog, isOpenStatus, statusChipLabel,
+    approveButtonLabel, approveOutcome, canApproveInDialog, canDecide, canRejectInDialog, canReturn, isOpenStatus, statusChipLabel,
 } from '../../lib/approval-stage'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
 import { downloadCsv } from '../../lib/csv'
@@ -34,6 +34,7 @@ import { softBg, type SxColor } from '../../lib/theme-tokens'
 import StatusFilter from '../ui/StatusFilter'
 import { EmptyQueue, Initials } from '../ui/ReviewQueue'
 import { exactDateTime, leaveTiming, relativeDayLabel, ROW_BTN } from '../../lib/review-queue'
+import ReturnLeaveDialog from './ReturnLeaveDialog'
 
 
 const STATUS_COLORS: Record<string, { bg: SxColor; color: string }> = {
@@ -225,7 +226,7 @@ const TD = {
 const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo }) {
     const isAdmin = isAdministrator(user.roles)
     const isManager = user.roles.includes('Manager')
-    const viewer = { isHrAdministrator: isHrAdministrator(user.roles), userId: user.id }
+    const viewer = { isHrAdministrator: isHrAdministrator(user.roles), isManager, userId: user.id }
     const queryClient = useQueryClient()
 
     const defaultTab: StatusTab = isManager && !isAdmin ? 'pending' : 'all'
@@ -239,6 +240,7 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
     const [actionTarget, setActionTarget] = useState<string | null>(null)
     const [viewLeave, setViewLeave] = useState<AnnualLeave | null>(null)
     const [rejectTarget, setRejectTarget] = useState<AnnualLeave | null>(null)
+    const [returnTarget, setReturnTarget] = useState<AnnualLeave | null>(null)
     const [rejectReason, setRejectReason] = useState('')
     const [rejectError, setRejectError] = useState('')
 
@@ -653,8 +655,12 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                                     >
                                                         View
                                                     </Button>
-                                                    {isOpen && decidable && (
-                                                        <>
+                                                    {isOpen && decidable && (() => {
+                                                        /* Return sits first where the viewer may return it —
+                                                           Return · Approve · Reject, the order HR's rows use;
+                                                           otherwise Reject · Approve as before. */
+                                                        const returnable = canReturn(leave, viewer, leaveType)
+                                                        const rejectButton = (
                                                             <Button
                                                                 size="small"
                                                                 variant="outlined"
@@ -665,6 +671,8 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                                             >
                                                                 Reject
                                                             </Button>
+                                                        )
+                                                        const approveButton = (
                                                             <Button
                                                                 size="small"
                                                                 variant="contained"
@@ -684,8 +692,28 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                                                             >
                                                                 {approveLabel}
                                                             </Button>
-                                                        </>
-                                                    )}
+                                                        )
+                                                        return returnable ? (
+                                                            <>
+                                                                <Button
+                                                                    size="small"
+                                                                    variant="outlined"
+                                                                    disabled={isWorking}
+                                                                    onClick={() => setReturnTarget(leave)}
+                                                                    sx={{ ...ROW_BTN, color: 'text.primary', borderColor: 'divider' }}
+                                                                >
+                                                                    Return
+                                                                </Button>
+                                                                {approveButton}
+                                                                {rejectButton}
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                {rejectButton}
+                                                                {approveButton}
+                                                            </>
+                                                        )
+                                                    })()}
                                                 </Stack>
                                             </TableCell>
                                         </TableRow>
@@ -957,6 +985,7 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
                     </Button>
                 </DialogActions>
             </Dialog>
+            <ReturnLeaveDialog leave={returnTarget} onClose={() => setReturnTarget(null)} />
         </Stack>
     )
 })

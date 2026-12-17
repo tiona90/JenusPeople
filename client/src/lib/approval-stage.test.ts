@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
     approvalRule, approveButtonLabel, approveOutcome, autoApproves, canApproveInDialog, canCancelApproved, canDecide,
     canRejectInDialog, canReturn, isHeldForEmployee, isManagersRejection, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager,
-    resubmitDestination, statusChipLabel, statusPhrase,
+    resubmitDestination, returnedStage, statusChipLabel, statusPhrase,
 } from './approval-stage'
 
 /**
@@ -257,6 +257,36 @@ describe('returned requests', () => {
         expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, HR_ME, undefined)).toBe(false)
         expect(canReturn({ status: 'Approved', employeeId: 'u-emp' }, HR_ME, both)).toBe(false)
         expect(canReturn({ status: 'Returned', employeeId: 'u-emp' }, HR_ME, both)).toBe(false)
+    })
+
+    it('canReturn: a manager on a request waiting on the manager', () => {
+        const MANAGER_ME = { isHrAdministrator: false, isManager: true, userId: 'u-mgr' }
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, MANAGER_ME, both)).toBe(true)
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, MANAGER_ME, managerOnly)).toBe(true)
+        // A type not yet loaded reads as manager-only, like the server's deleted one.
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, MANAGER_ME, undefined)).toBe(true)
+        // Not HR's stage, not a type with no manager stage, not their own, not decided.
+        expect(canReturn({ status: 'AwaitingHrApproval', employeeId: 'u-emp' }, MANAGER_ME, both)).toBe(false)
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, MANAGER_ME, hrOnly)).toBe(false)
+        expect(canReturn({ status: 'Pending', employeeId: 'u-mgr' }, MANAGER_ME, both)).toBe(false)
+        expect(canReturn({ status: 'Approved', employeeId: 'u-emp' }, MANAGER_ME, both)).toBe(false)
+        // Somebody who is neither (a System Administrator) never returns anything.
+        expect(canReturn({ status: 'Pending', employeeId: 'u-emp' }, MANAGER, both)).toBe(false)
+    })
+
+    it('returnedStage: read from the status it was returned from', () => {
+        expect(returnedStage('AwaitingHrApproval', both)).toBe('hr')
+        expect(returnedStage('Pending', both)).toBe('manager')
+        expect(returnedStage('Pending', undefined)).toBe('manager')
+        expect(returnedStage('Pending', hrOnly)).toBe('hr')
+        // No Returned row to read: a return from before managers could return.
+        expect(returnedStage(null, both)).toBe('hr')
+    })
+
+    it('resubmitDestination: a request the manager returned goes back to the manager', () => {
+        const returned = { leaveTypeId: 1, startDate: '2027-03-01', endDate: '2027-03-04' }
+        expect(resubmitDestination(returned, { leaveTypeId: 1, startDate: '2027-03-01', endDate: '2027-03-04' }, 'manager')).toBe('manager')
+        expect(resubmitDestination(returned, { leaveTypeId: 1, startDate: '2027-03-01', endDate: '2027-03-09' }, 'manager')).toBe('manager')
     })
 
     it('a returned request is in nobody\'s queue and nobody decides it', () => {

@@ -27,6 +27,8 @@ vi.mock('../../lib/api', () => ({
     getProjectComponents: vi.fn(),
     getProjects: vi.fn(),
     getProjectTypes: vi.fn(),
+    getTeamAttendance: vi.fn(),
+    getTeamAttendanceHistory: vi.fn(),
     getTimesheets: vi.fn(),
     rejectTimesheet: vi.fn(),
     returnLeave: vi.fn(),
@@ -277,5 +279,34 @@ describe('The System Administrator dashboard', () => {
         // Engineering's only manager is Andreas; Finance has nobody at all.
         expect(screen.getByText('1 department without a manager')).toBeInTheDocument()
         expect(screen.getByText('Managed by Andreas Georgiou')).toBeInTheDocument()
+    })
+})
+
+/*
+ * A Manager returns a request at the manager stage from their own dashboard queue,
+ * as HR does from theirs.
+ */
+describe("The manager's dashboard queue", () => {
+    const MANAGER: UserInfo = { ...HR, id: 'u-mgr', displayName: 'Nikos Manager', roles: ['Manager'], departmentId: 1 }
+
+    it('offers Return beside Approve on a request waiting on the manager', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({ id: 'l-mgr', employeeId: 'u-1', employeeName: 'Maria Ioannou', status: 'Pending', startDate: iso(5), endDate: iso(5) }),
+        ])
+        renderAs(MANAGER)
+        await screen.findByText('Maria Ioannou · Annual Leave')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Return' }))
+        expect(await screen.findByRole('button', { name: 'Return to employee' })).toBeInTheDocument()
+    })
+
+    it('offers no Return on a request that is with HR', async () => {
+        api.getAnnualLeaves.mockResolvedValue([
+            leave({ id: 'l-hr', employeeId: 'u-1', employeeName: 'Maria Ioannou', status: 'AwaitingHrApproval', startDate: iso(5), endDate: iso(5) }),
+        ])
+        renderAs(MANAGER)
+        await screen.findByText('Approval queue')
+
+        expect(screen.queryByRole('button', { name: 'Return' })).not.toBeInTheDocument()
     })
 })
