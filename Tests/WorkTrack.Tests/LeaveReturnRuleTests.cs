@@ -106,11 +106,20 @@ public class LeaveReturnRuleTests
     [Fact]
     public void StaysWithHr_only_for_the_same_type_inside_the_returned_dates()
     {
-        Assert.True(LeaveReturnRule.StaysWithHr(AnnualType, Start, End, AnnualType, Start, End));
-        Assert.True(LeaveReturnRule.StaysWithHr(AnnualType, Start, End, AnnualType, Start.AddDays(1), End.AddDays(-1)));
-        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, Start, End, SickType, Start, End));
-        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, Start, End, AnnualType, Start.AddDays(-1), End));
-        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, Start, End, AnnualType, Start, End.AddDays(1)));
+        Assert.True(LeaveReturnRule.StaysWithHr(AnnualType, null, Start, End, AnnualType, null, Start, End));
+        Assert.True(LeaveReturnRule.StaysWithHr(AnnualType, null, Start, End, AnnualType, null, Start.AddDays(1), End.AddDays(-1)));
+        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, null, Start, End, SickType, null, Start, End));
+        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, null, Start, End, AnnualType, null, Start.AddDays(-1), End));
+        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, null, Start, End, AnnualType, null, Start, End.AddDays(1)));
+    }
+
+    [Fact]
+    public void StaysWithHr_only_for_the_same_child()
+    {
+        // The manager approved leave for one child; another child's ledger is a different request.
+        Assert.True(LeaveReturnRule.StaysWithHr(AnnualType, "c1", Start, End, AnnualType, "c1", Start, End));
+        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, "c1", Start, End, AnnualType, "c2", Start, End));
+        Assert.False(LeaveReturnRule.StaysWithHr(AnnualType, "c1", Start, End, AnnualType, null, Start, End));
     }
 
     [Fact]

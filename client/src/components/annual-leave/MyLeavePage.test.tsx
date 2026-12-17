@@ -504,7 +504,7 @@ describe('MyLeavePage pending requests', () => {
             expect(screen.getByRole('button', { name: 'Resubmit' })).toBeInTheDocument()
 
             fireEvent.change(screen.getByLabelText(/^End Date/), { target: { value: `${year}-03-06` } })
-            expect(await screen.findByText("Dates changed beyond HR's — approval starts again with your manager.")).toBeInTheDocument()
+            expect(await screen.findByText("Changed beyond what HR returned — approval starts again with your manager.")).toBeInTheDocument()
         })
     })
 })

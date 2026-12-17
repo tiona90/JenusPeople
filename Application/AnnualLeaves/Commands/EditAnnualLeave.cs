@@ -98,6 +98,7 @@ public class EditAnnualLeave
             var startDateBeforeEdit = annualLeave.StartDate;
             var endDateBeforeEdit = annualLeave.EndDate;
             var leaveTypeBeforeEdit = annualLeave.LeaveTypeId;
+            var childBeforeEdit = annualLeave.ChildId;
 
             // The owner saving a request HR returned to them is resubmitting it:
             // the status is derived below, whatever the payload says.
@@ -236,8 +237,8 @@ public class EditAnnualLeave
                    returned it, so HR decides it. */
                 AnnualLeaveStatus next;
                 if (LeaveReturnRule.StaysWithHr(
-                        leaveTypeBeforeEdit, startDateBeforeEdit, endDateBeforeEdit,
-                        annualLeave.LeaveTypeId, annualLeave.StartDate, annualLeave.EndDate))
+                        leaveTypeBeforeEdit, childBeforeEdit, startDateBeforeEdit, endDateBeforeEdit,
+                        annualLeave.LeaveTypeId, annualLeave.ChildId, annualLeave.StartDate, annualLeave.EndDate))
                 {
                     next = AnnualLeaveStatus.AwaitingHrApproval;
                 }

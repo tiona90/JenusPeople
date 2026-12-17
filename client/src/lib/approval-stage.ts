@@ -124,16 +124,18 @@ export function canReturn(leave: DecidableLeave, viewer: ApprovalViewer, type: A
     return leave.status === 'Pending' && !isWithManager(leave, type, viewer)
 }
 
-type ResubmitDates = { leaveTypeId?: number | null; startDate: string; endDate: string }
+type ResubmitDates = { leaveTypeId?: number | null; childId?: string | null; startDate: string; endDate: string }
 
 /**
  * Where a resubmitted request goes, mirroring `LeaveReturnRule.StaysWithHr`: the
- * same type inside HR's returned dates goes straight back to HR; anything else
+ * same type, for the same child (none on either side counts as the same), inside
+ * HR's returned dates goes straight back to HR; anything else
  * starts approval again. Dates compare on their first ten characters.
  */
 export function resubmitDestination(returned: ResubmitDates, edited: ResubmitDates): 'hr' | 'approval' {
     const day = (d: string) => d.slice(0, 10)
     const inside = (returned.leaveTypeId ?? null) === (edited.leaveTypeId ?? null)
+        && (returned.childId || null) === (edited.childId || null)
         && day(edited.startDate) >= day(returned.startDate)
         && day(edited.endDate) <= day(returned.endDate)
     return inside ? 'hr' : 'approval'

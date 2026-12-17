@@ -668,7 +668,7 @@ overlaps and they may withdraw it (`LeaveReturnRule.IsWithdrawable` in
 stays Pending/AwaitingHrApproval for that reason), but the apply page's calendar and
 the employee's dashboard count its days (`isHeldForEmployee`). The owner **resubmits** through
 the ordinary edit, and the status is derived, whatever the payload says:
-`LeaveReturnRule.StaysWithHr` — the same type with dates inside HR's — goes straight
+`LeaveReturnRule.StaysWithHr` — the same type, for the same child, with dates inside HR's — goes straight
 to `AwaitingHrApproval` (HR only ever narrows, so the manager already approved a
 range at least that wide); anything else starts approval again as filing does
 (`InitialStatus` with `ManagerAvailability`; a type that would now auto-approve goes

@@ -276,6 +276,16 @@ describe('returned requests', () => {
         expect(resubmitDestination(returned, { leaveTypeId: 2, startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('approval')
     })
 
+    it('resubmitDestination: another child starts approval again', () => {
+        const returned = { leaveTypeId: 3, childId: 'c1', startDate: '2027-03-01', endDate: '2027-03-04' }
+        expect(resubmitDestination(returned, { leaveTypeId: 3, childId: 'c1', startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('hr')
+        expect(resubmitDestination(returned, { leaveTypeId: 3, childId: 'c2', startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('approval')
+        expect(resubmitDestination(returned, { leaveTypeId: 3, childId: null, startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('approval')
+        // No child on either side (an ordinary type) is the same child.
+        expect(resubmitDestination({ leaveTypeId: 1, startDate: '2027-03-01', endDate: '2027-03-04' },
+            { leaveTypeId: 1, childId: null, startDate: '2027-03-01', endDate: '2027-03-04' })).toBe('hr')
+    })
+
     it('reads as "returned for changes"', () => {
         expect(statusChipLabel('Returned')).toBe('Returned for changes')
         expect(statusPhrase('Returned')).toBe('returned for changes')

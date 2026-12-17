@@ -22,6 +22,9 @@ public class LeaveResubmitTests
     private const int Dept = 1;
     private const int BothStagesType = 1;
     private const int OtherBothStagesType = 2;
+    private const int PaternityType = 3;
+    private const string FirstChild = "c-first";
+    private const string SecondChild = "c-second";
 
     private const string Hr = "u-hr";
     private const string Manager = "u-mgr";
@@ -32,7 +35,7 @@ public class LeaveResubmitTests
     private static readonly DateTime Start = new(2027, 3, 1);
     private static readonly DateTime End = new(2027, 3, 4);
 
-    private static async Task<AppDbContext> WorldAsync(bool managerAway = false)
+    private static async Task<AppDbContext> WorldAsync(bool managerAway = false, bool paternity = false)
     {
         var db = TestDb.Create();
         db.AppSettings.Add(new AppSettings { Id = 1, LeaveYearStartMonth = 1 });
@@ -68,10 +71,23 @@ public class LeaveResubmitTests
                 Id = OtherBothStagesType, Name = "Study Leave", IsActive = true, AffectsBalance = false,
                 RequiresManagerApproval = true, RequiresHrApproval = true,
             });
+        if (paternity)
+        {
+            db.LeaveTypes.Add(new LeaveType
+            {
+                Id = PaternityType, Name = SystemLeaveTypes.PaternityLeave, IsActive = true,
+                RequiresManagerApproval = true, RequiresHrApproval = true, PerChildEntitlement = true,
+                PerChildTotalWeeks = 18, PerChildWeeksPerYear = 5, ChildEligibleUntilAge = 15,
+            });
+            db.Children.AddRange(
+                new Child { Id = FirstChild, EmployeeProfileId = "p-emp", Name = "Eleni", DateOfBirth = new DateOnly(2022, 5, 1) },
+                new Child { Id = SecondChild, EmployeeProfileId = "p-emp", Name = "Petros", DateOfBirth = new DateOnly(2025, 9, 1) });
+        }
         db.AnnualLeaves.Add(new AnnualLeave
         {
             Id = "L-ret", EmployeeId = Employee, EmployeeProfileId = "p-emp", DepartmentId = Dept,
-            LeaveTypeId = BothStagesType, StartDate = Start, EndDate = End, Reason = "Trip",
+            LeaveTypeId = paternity ? PaternityType : BothStagesType, ChildId = paternity ? FirstChild : null,
+            StartDate = Start, EndDate = End, Reason = "Trip",
             DelegateId = Colleague, Status = AnnualLeaveStatus.Returned, CreatedAt = DateTime.UtcNow,
         });
         if (managerAway)
@@ -91,7 +107,7 @@ public class LeaveResubmitTests
 
     private static Task<Result<Unit>> ResubmitAsync(
         AppDbContext db, FakeEmailService email, DateTime? start = null, DateTime? end = null,
-        int typeId = BothStagesType, string by = Employee, bool asManager = false) =>
+        int typeId = BothStagesType, string by = Employee, bool asManager = false, string? childId = null) =>
         new EditAnnualLeave.Handler(db, email).Handle(new EditAnnualLeave.Command
         {
             ChangedByUserId = by,
@@ -99,7 +115,7 @@ public class LeaveResubmitTests
             AnnualLeave = new EditAnnualLeaveRequest
             {
                 Id = "L-ret", LeaveTypeId = typeId, StartDate = start ?? Start, EndDate = end ?? End,
-                Reason = "Trip", DelegateId = Colleague,
+                Reason = "Trip", DelegateId = Colleague, ChildId = childId,
             },
         }, CancellationToken.None);
 
@@ -122,6 +138,33 @@ public class LeaveResubmitTests
         Assert.Equal(Employee, history.ChangedByUserId);
         Assert.Contains(email.Sent, m => m.Recipient == "hr@t.local");
         Assert.DoesNotContain(email.Sent, m => m.Recipient == "mgr@t.local");
+    }
+
+    [Fact]
+    public async Task Resubmitting_for_the_same_child_goes_back_to_hr()
+    {
+        using var db = await WorldAsync(paternity: true);
+
+        var result = await ResubmitAsync(db, new FakeEmailService(), typeId: PaternityType, childId: FirstChild);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, (await LeaveAsync(db)).Status);
+    }
+
+    [Fact]
+    public async Task Resubmitting_for_another_child_restarts_with_the_manager()
+    {
+        // The manager approved leave against the first child's ledger, not the second's.
+        using var db = await WorldAsync(paternity: true);
+        var email = new FakeEmailService();
+
+        var result = await ResubmitAsync(db, email, typeId: PaternityType, childId: SecondChild);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var leave = await LeaveAsync(db);
+        Assert.Equal(SecondChild, leave.ChildId);
+        Assert.Equal(AnnualLeaveStatus.Pending, leave.Status);
+        Assert.Contains(email.Sent, m => m.Recipient == "mgr@t.local");
     }
 
     [Fact]

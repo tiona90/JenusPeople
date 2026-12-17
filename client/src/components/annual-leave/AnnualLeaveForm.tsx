@@ -382,7 +382,12 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
        and where it goes depends on whether the dates stay inside HR's. */
     const isResubmit = isEdit && !!leave && leave.status === 'Returned'
     const resubmitGoesTo = isResubmit && leave
-        ? resubmitDestination(leave, { leaveTypeId: watchedLeaveTypeId, startDate: watchedStartDate ?? '', endDate: watchedEndDate ?? '' })
+        ? resubmitDestination(leave, {
+            leaveTypeId: watchedLeaveTypeId,
+            childId: requiresChild ? watch('childId') : null,
+            startDate: watchedStartDate ?? '',
+            endDate: watchedEndDate ?? '',
+        })
         : null
     const dialogTitle = readOnly
         ? 'Leave Request Details'
@@ -679,7 +684,7 @@ function AnnualLeaveForm({ open, onClose, leave, isAdmin = false, readOnly = fal
                         <Typography sx={{ fontSize: 12, color: resubmitGoesTo === 'hr' ? 'text.secondary' : 'warning.dark', mt: -1 }}>
                             {resubmitGoesTo === 'hr'
                                 ? 'Goes straight back to HR.'
-                                : "Dates changed beyond HR's — approval starts again with your manager."}
+                                : "Changed beyond what HR returned — approval starts again with your manager."}
                         </Typography>
                     )}
                     {readOnly ? (

@@ -29,15 +29,21 @@ public static class LeaveReturnRule
         ApprovalStageRule.IsOpen(status) || status == AnnualLeaveStatus.Returned;
 
     /// <summary>
-    /// Whether a resubmission goes straight back to HR: the same leave type, and
-    /// dates inside the ones HR returned. HR only ever narrows the request (see
+    /// Whether a resubmission goes straight back to HR: the same leave type, the
+    /// same child (on a per-child type the manager approved one child's ledger, not
+    /// another's — no child on either side is the same), and dates inside the ones
+    /// HR returned. HR only ever narrows the request (see
     /// <see cref="OutsideRequestMessage"/>), so anything inside HR's dates is inside
     /// what the manager already approved. Anything else starts approval again.
     /// </summary>
     public static bool StaysWithHr(
-        int? returnedTypeId, DateTime returnedStart, DateTime returnedEnd,
-        int? typeId, DateTime start, DateTime end) =>
+        int? returnedTypeId, string? returnedChildId, DateTime returnedStart, DateTime returnedEnd,
+        int? typeId, string? childId, DateTime start, DateTime end) =>
         returnedTypeId == typeId
+        && string.Equals(NullIfBlank(returnedChildId), NullIfBlank(childId), StringComparison.Ordinal)
         && start.Date >= returnedStart.Date
         && end.Date <= returnedEnd.Date;
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value;
 }
