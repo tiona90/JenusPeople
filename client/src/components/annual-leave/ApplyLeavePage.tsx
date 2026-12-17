@@ -13,7 +13,7 @@ import { useLeavesInLeaveYear } from '../../lib/use-leaves-in-leave-year'
 import { nextWorkingDate, type WorkingWeekInput } from '../../lib/next-working-day'
 import { createAnnualLeave, getAnnualLeaves, getAppSettings, getChildLeaveEntitlements, getEmployeeProfiles, getHolidays, getLeaveTypes, getTeammates, uploadCoverageHandover, uploadLeaveEvidence } from '../../lib/api'
 import { COVERAGE_NOTE_MAX_LENGTH, COVERAGE_REQUIRED_MESSAGE, isCoverageRequired } from '../../lib/coverage'
-import { autoApproves, isOpenStatus } from '../../lib/approval-stage'
+import { autoApproves, isHeldForEmployee } from '../../lib/approval-stage'
 import { isLeaveTypeOffered, isParentalLeaveType } from '../../lib/parental-leave'
 import { attachmentRequirement, isAttachmentBlockingSubmit, isAttachmentMissing, isAttachmentOffered } from '../../lib/attachment-policy'
 import { earliestStartDate, leaveYearBoundaryError, leaveYearLastDay, maxConsecutiveError, noticeError } from '../../lib/leave-limits'
@@ -568,7 +568,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         const overlapping = allLeaves.filter(
             (l) =>
                 teammateIds.has(l.employeeId) &&
-                (l.status === 'Approved' || isOpenStatus(l.status)) &&
+                isHeldForEmployee(l.status) &&
                 l.startDate <= endDate &&
                 l.endDate >= startDate
         )
@@ -586,7 +586,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
         )
         const teammateIds = new Set(teammates.map((p) => p.userId))
         allLeaves
-            .filter((l) => teammateIds.has(l.employeeId) && (l.status === 'Approved' || isOpenStatus(l.status)))
+            .filter((l) => teammateIds.has(l.employeeId) && isHeldForEmployee(l.status))
             .forEach((l) => {
                 const s = new Date(l.startDate)
                 const e = new Date(l.endDate)
@@ -608,7 +608,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
        compared on their first ten characters. */
     const myBookedLeaves = useMemo(
         () => allLeaves.filter((l) =>
-            l.employeeId === user.id && (l.status === 'Approved' || isOpenStatus(l.status))),
+            l.employeeId === user.id && isHeldForEmployee(l.status)),
         [allLeaves, user.id],
     )
     const myLeaveByDay = useMemo(() => {
@@ -642,7 +642,7 @@ function ApplyLeavePage({ user }: { user: UserInfo }) {
             allLeaves
                 .filter(
                     (l) =>
-                        (l.status === 'Approved' || isOpenStatus(l.status)) &&
+                        isHeldForEmployee(l.status) &&
                         l.startDate <= endDate &&
                         l.endDate >= startDate
                 )

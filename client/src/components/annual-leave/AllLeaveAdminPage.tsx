@@ -9,7 +9,7 @@ import {
     getLeaveStatusHistories, getLeaveTypes, updateLeaveStatus,
 } from '../../lib/api'
 import {
-    approveButtonLabel, approveOutcome, canCancelApproved, canDecide, isManagersRejection, isOpenStatus, isWithManager,
+    approveButtonLabel, approveOutcome, canCancelApproved, canDecide, canReturn, isManagersRejection, isOpenStatus, isWithManager,
     statusChipLabel, type ApprovalViewer,
 } from '../../lib/approval-stage'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
@@ -35,6 +35,7 @@ import type {
     AnnualLeave, EmployeeProfile, LeaveStatusHistory, LeaveType, UserInfo,
 } from '../../lib/types'
 import { ActionBtn, RejectReasonDialog } from '../ui'
+import ReturnLeaveDialog from './ReturnLeaveDialog'
 import Heatmap from './Heatmap'
 import DeptBreakdown from './DeptBreakdown'
 import { fmtShort, isoDate } from './leave-format'
@@ -161,6 +162,8 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
     const [rejectReason, setRejectReason] = useState('')
     const [rejectError, setRejectError] = useState('')
     const [cancelDialog, setCancelDialog] = useState<{ id: string; label: string } | null>(null)
+    // HR's Return: the request whose dates and justification are being chosen.
+    const [returnTarget, setReturnTarget] = useState<AnnualLeave | null>(null)
     const [cancelReason, setCancelReason] = useState('')
     const [cancelError, setCancelError] = useState('')
 
@@ -770,6 +773,7 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                     onToggleSelect={() => toggleSelected(l.id)}
                     onApprove={() => approveMut.mutate(l.id)}
                     onReject={() => openRejectDialog(l)}
+                    onReturn={isHr ? () => setReturnTarget(l) : undefined}
                     disabled={isWorking}
                 />
             ))}
@@ -844,6 +848,8 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                 onNav={navMonth}
                 alert={showHeatmapAlert}
             />
+
+            <ReturnLeaveDialog leave={returnTarget} onClose={() => setReturnTarget(null)} />
 
             {/* Reject reason dialog */}
             <RejectReasonDialog
@@ -1029,7 +1035,7 @@ function SectionHeader({ title, subtitle, meta, tone }: {
 function LeaveRow({
     leave, leaveTypeById, profile, leaveYearStartMonth, viewer, isExpanded, isSelected, isUrgent,
     conflicts, history, lastHistory, leaves,
-    onToggleExpand, onToggleSelect, onApprove, onReject, onCancel, canCancel, disabled, hideCheckbox,
+    onToggleExpand, onToggleSelect, onApprove, onReject, onReturn, onCancel, canCancel, disabled, hideCheckbox,
 }: {
     leave: AnnualLeave
     leaveTypeById: Map<number, LeaveType>
@@ -1047,6 +1053,8 @@ function LeaveRow({
     onToggleSelect: () => void
     onApprove: () => void
     onReject: () => void
+    /** HR's Return — narrower dates and a justification back to the employee; offered where `canReturn` holds. */
+    onReturn?: () => void
     /** Cancel an approved leave before it starts — the HR Administrator's, offered only while `canCancel`. */
     onCancel?: () => void
     canCancel?: boolean
@@ -1058,6 +1066,7 @@ function LeaveRow({
     const typeKey = leaveTypeKey(typeName)
     const isPending = isOpenStatus(leave.status)
     const decidable = canDecide(leave, viewer, leaveType)
+    const returnable = !!onReturn && canReturn(leave, viewer, leaveType)
     /* Mirrors AttachmentPolicyRule, which refuses the approval outright: a Required
        type's document is checked when the request is approved, not when it is
        filed, so a pending row can be waiting on one. Reject stays available. */
@@ -1331,12 +1340,25 @@ function LeaveRow({
                                         borderRadius: '10px', px: '8px', py: '2px', whiteSpace: 'nowrap',
                                     }}>📎 Awaiting document</Box>
                                 )}
-                                {/* Reject before Approve, the way the manager's queues
-                                    read: the positive action last, where the eye ends. */}
-                                <ActionBtn variant="danger" onClick={onReject} disabled={disabled}>Reject</ActionBtn>
-                                <ActionBtn variant="success" onClick={onApprove} disabled={disabled || awaitingDocument}>
-                                    {approveButtonLabel(approveOutcome(leave, leaveType, viewer))}
-                                </ActionBtn>
+                                {returnable ? (
+                                    /* HR's order, as asked for: Return, Approve, Reject. */
+                                    <>
+                                        <ActionBtn variant="ghost" onClick={onReturn} disabled={disabled}>Return</ActionBtn>
+                                        <ActionBtn variant="success" onClick={onApprove} disabled={disabled || awaitingDocument}>
+                                            {approveButtonLabel(approveOutcome(leave, leaveType, viewer))}
+                                        </ActionBtn>
+                                        <ActionBtn variant="danger" onClick={onReject} disabled={disabled}>Reject</ActionBtn>
+                                    </>
+                                ) : (
+                                    /* Reject before Approve, the way the manager's queues
+                                       read: the positive action last, where the eye ends. */
+                                    <>
+                                        <ActionBtn variant="danger" onClick={onReject} disabled={disabled}>Reject</ActionBtn>
+                                        <ActionBtn variant="success" onClick={onApprove} disabled={disabled || awaitingDocument}>
+                                            {approveButtonLabel(approveOutcome(leave, leaveType, viewer))}
+                                        </ActionBtn>
+                                    </>
+                                )}
                             </>
                         ) : (
                             <Box component="span" sx={{

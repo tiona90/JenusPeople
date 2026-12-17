@@ -99,6 +99,48 @@ export function canDecide(leave: DecidableLeave, viewer: ApprovalViewer, type: A
     return false
 }
 
+/** HR sent it back to the employee (`LeaveReturnRule`): in nobody's queue, decided by nobody until resubmitted. */
+export function isReturned(status: AnnualLeaveStatus): boolean {
+    return status === 'Returned'
+}
+
+/**
+ * Whether the request still holds its dates — open, returned for resubmission, or
+ * approved — which is what the server's overlap rule (`LeaveOverlapRule`) counts.
+ * For calendars and "booked" sets, not for approval queues (`isOpenStatus`).
+ */
+export function isHeldForEmployee(status: AnnualLeaveStatus): boolean {
+    return isOpenStatus(status) || isReturned(status) || status === 'Approved'
+}
+
+/**
+ * HR's Return: offered exactly where HR may approve — the HR stage, or a Pending
+ * row on a type with no manager stage — never on the viewer's own request.
+ * Mirrors `ReturnAnnualLeave.cs`.
+ */
+export function canReturn(leave: DecidableLeave, viewer: ApprovalViewer, type: ApprovalFlags | undefined): boolean {
+    if (!viewer.isHrAdministrator || isOwnLeave(leave, viewer)) return false
+    if (leave.status === 'AwaitingHrApproval') return true
+    return leave.status === 'Pending' && !isWithManager(leave, type, viewer)
+}
+
+type ResubmitDates = { leaveTypeId?: number | null; childId?: string | null; startDate: string; endDate: string }
+
+/**
+ * Where a resubmitted request goes, mirroring `LeaveReturnRule.StaysWithHr`: the
+ * same type, for the same child (none on either side counts as the same), inside
+ * HR's returned dates goes straight back to HR; anything else
+ * starts approval again. Dates compare on their first ten characters.
+ */
+export function resubmitDestination(returned: ResubmitDates, edited: ResubmitDates): 'hr' | 'approval' {
+    const day = (d: string) => d.slice(0, 10)
+    const inside = (returned.leaveTypeId ?? null) === (edited.leaveTypeId ?? null)
+        && (returned.childId || null) === (edited.childId || null)
+        && day(edited.startDate) >= day(returned.startDate)
+        && day(edited.endDate) <= day(returned.endDate)
+    return inside ? 'hr' : 'approval'
+}
+
 /**
  * Whether an approved request may still be cancelled: its start date is today or
  * later. Mirrors `CancellationRule.cs`, which compares UTC dates; a request starting
@@ -161,10 +203,12 @@ export function approvalRule(type: ApprovalFlags): ApprovalRule {
 }
 
 export function statusChipLabel(status: string): string {
+    if (status === 'Returned') return 'Returned for changes'
     return status === 'AwaitingHrApproval' ? 'Awaiting HR approval' : status
 }
 
 /** How a status reads in a sentence ("Leave approved", "Leave awaiting HR approval"). Falls back to the lower-cased enum name for the four original statuses, as the notification text always did. */
 export function statusPhrase(status: string): string {
+    if (status === 'Returned') return 'returned for changes'
     return status === 'AwaitingHrApproval' ? 'awaiting HR approval' : status.toLowerCase()
 }
