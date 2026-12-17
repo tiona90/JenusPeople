@@ -17,11 +17,19 @@ public class EditAnnualLeave
         public string ChangedByUserId { get; set; } = string.Empty;
         public bool IsAdmin { get; set; }
         public bool IsManager { get; set; }
+        /// <summary>
+        /// Test seam for the rules that ask what today is — the notice period, the
+        /// leave-year boundary, the minimum service, the cancellation cut-off and
+        /// whether a manager is on leave for a resubmission. The controller leaves it
+        /// null; recorded timestamps always use the real clock.
+        /// </summary>
+        public DateTime? NowUtc { get; set; }
     }
     public class Handler(AppDbContext context, IEmailService emailService) : IRequestHandler<Command, Result<Unit>>
     {
         public async Task<Result<Unit>> Handle(Command request, CancellationToken cancellationToken)
         {
+            var nowUtc = request.NowUtc ?? DateTime.UtcNow;
             var annualLeave = await context.AnnualLeaves
                 .FindAsync([request.AnnualLeave.Id], cancellationToken);
 
@@ -143,7 +151,7 @@ public class EditAnnualLeave
                 if (annualLeave.StartDate.Date != startDateBeforeEdit.Date)
                 {
                     var noticeError = NoticePeriodRule.Check(
-                        editedLeaveType, annualLeave.StartDate, DateTime.UtcNow.Date);
+                        editedLeaveType, annualLeave.StartDate, nowUtc.Date);
                     if (noticeError is not null)
                         return Result<Unit>.Failure(noticeError);
                 }
@@ -166,7 +174,7 @@ public class EditAnnualLeave
                 && request.AnnualLeave.Status != AnnualLeaveStatus.Rejected)
             {
                 var yearBoundaryError = await LeaveYearBoundaryRule.CheckAsync(
-                    context, annualLeave.EndDate, DateTime.UtcNow, cancellationToken);
+                    context, annualLeave.EndDate, nowUtc, cancellationToken);
                 if (yearBoundaryError is not null)
                     return Result<Unit>.Failure(yearBoundaryError);
             }
@@ -203,7 +211,7 @@ public class EditAnnualLeave
                     var serviceError = MinimumServiceRule.Check(
                         editedLeaveType,
                         employeeProfile.EmploymentStartDate,
-                        DateOnly.FromDateTime(DateTime.UtcNow.Date));
+                        DateOnly.FromDateTime(nowUtc.Date));
                     if (serviceError is not null)
                         return Result<Unit>.Failure(serviceError);
 
@@ -249,7 +257,7 @@ public class EditAnnualLeave
                 else
                 {
                     if (editedLeaveType.RequiresManagerApproval && employeeProfile is not null)
-                        resubmitAvailability = await ManagerAvailability.CheckAsync(context, employeeProfile, DateTime.UtcNow, cancellationToken);
+                        resubmitAvailability = await ManagerAvailability.CheckAsync(context, employeeProfile, nowUtc, cancellationToken);
                     next = ApprovalStageRule.InitialStatus(editedLeaveType, resubmitAvailability.AnyAvailable);
                     if (next == AnnualLeaveStatus.Approved)
                         next = AnnualLeaveStatus.AwaitingHrApproval;
@@ -309,8 +317,8 @@ public class EditAnnualLeave
                 // Asked of the stored start as well: dates and status arrive in one
                 // save, and moving a started leave's start into the future in the
                 // same edit must not make it cancellable.
-                var cancellationError = CancellationRule.Check(oldStatus, newStatus, startDateBeforeEdit, DateTime.UtcNow)
-                    ?? CancellationRule.Check(oldStatus, newStatus, request.AnnualLeave.StartDate, DateTime.UtcNow);
+                var cancellationError = CancellationRule.Check(oldStatus, newStatus, startDateBeforeEdit, nowUtc)
+                    ?? CancellationRule.Check(oldStatus, newStatus, request.AnnualLeave.StartDate, nowUtc);
                 if (cancellationError is not null)
                     return Result<Unit>.Failure(cancellationError);
 

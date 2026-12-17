@@ -35,7 +35,11 @@ public class LeaveResubmitTests
     private static readonly DateTime Start = new(2027, 3, 1);
     private static readonly DateTime End = new(2027, 3, 4);
 
-    private static async Task<AppDbContext> WorldAsync(bool managerAway = false, bool paternity = false)
+    // A week the manager is away for, well clear of the real calendar.
+    private static readonly DateTime AwayFrom = new(2030, 6, 3);
+    private static readonly DateTime AwayTo = new(2030, 6, 7);
+
+    private static async Task<AppDbContext> WorldAsync(bool managerAway = false, bool paternity = false, bool managerAwayIn2030 = false)
     {
         var db = TestDb.Create();
         db.AppSettings.Add(new AppSettings { Id = 1, LeaveYearStartMonth = 1 });
@@ -90,6 +94,15 @@ public class LeaveResubmitTests
             StartDate = Start, EndDate = End, Reason = "Trip",
             DelegateId = Colleague, Status = AnnualLeaveStatus.Returned, CreatedAt = DateTime.UtcNow,
         });
+        if (managerAwayIn2030)
+        {
+            db.AnnualLeaves.Add(new AnnualLeave
+            {
+                Id = "L-mgr-2030", EmployeeId = Manager, EmployeeProfileId = "p-mgr", DepartmentId = Dept,
+                LeaveTypeId = BothStagesType, StartDate = AwayFrom, EndDate = AwayTo, Reason = "Away",
+                Status = AnnualLeaveStatus.Approved, CreatedAt = DateTime.UtcNow,
+            });
+        }
         if (managerAway)
         {
             var today = DateTime.UtcNow.Date;
@@ -107,11 +120,13 @@ public class LeaveResubmitTests
 
     private static Task<Result<Unit>> ResubmitAsync(
         AppDbContext db, FakeEmailService email, DateTime? start = null, DateTime? end = null,
-        int typeId = BothStagesType, string by = Employee, bool asManager = false, string? childId = null) =>
+        int typeId = BothStagesType, string by = Employee, bool asManager = false, string? childId = null,
+        DateTime? nowUtc = null) =>
         new EditAnnualLeave.Handler(db, email).Handle(new EditAnnualLeave.Command
         {
             ChangedByUserId = by,
             IsManager = asManager,
+            NowUtc = nowUtc,
             AnnualLeave = new EditAnnualLeaveRequest
             {
                 Id = "L-ret", LeaveTypeId = typeId, StartDate = start ?? Start, EndDate = end ?? End,
@@ -138,6 +153,18 @@ public class LeaveResubmitTests
         Assert.Equal(Employee, history.ChangedByUserId);
         Assert.Contains(email.Sent, m => m.Recipient == "hr@t.local");
         Assert.DoesNotContain(email.Sent, m => m.Recipient == "mgr@t.local");
+    }
+
+    [Fact]
+    public async Task Whether_the_manager_is_away_is_asked_of_the_seams_today()
+    {
+        // Wider dates restart approval; on a day the manager is away it goes to HR.
+        using var db = await WorldAsync(managerAwayIn2030: true);
+
+        var result = await ResubmitAsync(db, new FakeEmailService(), end: End.AddDays(1), nowUtc: AwayFrom.AddDays(2).AddHours(9));
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(AnnualLeaveStatus.AwaitingHrApproval, (await LeaveAsync(db)).Status);
     }
 
     [Fact]
