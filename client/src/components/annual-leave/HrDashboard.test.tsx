@@ -20,6 +20,7 @@ vi.mock('../../lib/api', () => ({
     getCompanyAttendance: vi.fn(),
     getDepartments: vi.fn(),
     getEmployeeProfiles: vi.fn(),
+    getHolidays: vi.fn(),
     getIdleTaskPeople: vi.fn(),
     getLeaveTypes: vi.fn(),
     getProjectActivityTypes: vi.fn(),
@@ -77,6 +78,7 @@ const PROFILES: EmployeeProfile[] = [
 
 beforeEach(() => {
     vi.clearAllMocks()
+    api.getHolidays.mockResolvedValue([])
     api.getLeaveTypes.mockResolvedValue([ANNUAL_LEAVE_TYPE, SICK_LEAVE_TYPE] as never)
     api.getEmployeeProfiles.mockResolvedValue(PROFILES)
     api.getTimesheets.mockResolvedValue([])

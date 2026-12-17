@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnnualLeave } from '../../lib/types'
 import ReturnLeaveDialog from './ReturnLeaveDialog'
 
-vi.mock('../../lib/api', () => ({ returnLeave: vi.fn() }))
+vi.mock('../../lib/api', () => ({ returnLeave: vi.fn(), getHolidays: vi.fn() }))
 
 const api = vi.mocked(await import('../../lib/api'))
 
@@ -31,6 +31,7 @@ const confirmButton = () => screen.getByRole('button', { name: 'Return to employ
 beforeEach(() => {
     vi.clearAllMocks()
     api.returnLeave.mockResolvedValue(undefined)
+    api.getHolidays.mockResolvedValue([])
 })
 
 describe('ReturnLeaveDialog', () => {
@@ -40,6 +41,16 @@ describe('ReturnLeaveDialog', () => {
         expect(screen.getByLabelText('From')).toHaveValue('2027-03-01')
         expect(screen.getByLabelText('To')).toHaveValue('2027-03-05')
         expect(screen.getByText('5 working days')).toBeInTheDocument()
+    })
+
+    it('leaves public holidays out of the count, as the server charges', async () => {
+        api.getHolidays.mockResolvedValue([
+            { date: '2027-03-03T00:00:00', localName: 'Holiday', englishName: 'Holiday', countryCode: 'CY' },
+        ])
+        renderDialog()
+
+        expect(await screen.findByText('4 working days')).toBeInTheDocument()
+        expect(api.getHolidays).toHaveBeenCalledWith(2027)
     })
 
     it('holds Return until a justification is written', () => {
