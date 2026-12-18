@@ -52,6 +52,8 @@ public class SetAdminUserActive
             if (user.IsActive != request.IsActive)
             {
                 user.IsActive = request.IsActive;
+                user.UpdatedAt = DateTime.UtcNow;
+                user.UpdatedById = string.IsNullOrWhiteSpace(request.RequestingUserId) ? null : request.RequestingUserId;
 
                 var updateResult = await userManager.UpdateAsync(user);
                 if (!updateResult.Succeeded)

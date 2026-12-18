@@ -105,14 +105,13 @@ function statusOptions() {
     return { select, labels: Array.from(select.querySelectorAll('option')).map((o) => o.textContent) }
 }
 
-/** Switches to the table view and reads each row's name and status pill. */
-function tableStatuses() {
-    fireEvent.click(screen.getByRole('button', { name: 'Table' }))
-    return screen.getAllByRole('row').slice(1).map((row) => {
-        const cells = row.querySelectorAll('td')
-        const status = Array.from(cells).map((c) => c.textContent!.trim())
-            .find((t) => ['Active', 'Attention', 'Not set up', 'Inactive'].includes(t))
-        return `${cells[0].textContent!.trim()}=${status}`
+/** Each visible card's name and status pill, in order. */
+function cardStatuses() {
+    return screen.getAllByTestId('dept-card').map((c) => {
+        const pill = ['Active', 'Needs attention', 'Not set up yet', 'Inactive']
+            .find((t) => within(c).queryByText(t))
+        const name = within(c).getByTestId('dept-name').textContent!.trim()
+        return `${name}=${pill}`
     })
 }
 
@@ -163,7 +162,6 @@ describe('DepartmentsPanel — department status', () => {
         expect(screen.queryByText('In today')).not.toBeInTheDocument()
         expect(screen.queryByText(/Report/)).not.toBeInTheDocument()
         expect(statCard('Total headcount').sub).toBe('1 per dept')
-        fireEvent.click(screen.getByRole('button', { name: 'Table' }))
         expect(screen.queryByText('In today')).not.toBeInTheDocument()
         expect(screen.queryByText('Pending')).not.toBeInTheDocument()
     })
@@ -188,14 +186,14 @@ describe('DepartmentsPanel — department status', () => {
         const { select } = statusOptions()
 
         fireEvent.change(select, { target: { value: 'active' } })
-        expect(tableStatuses()).toHaveLength(5)
+        expect(cardStatuses()).toHaveLength(5)
 
         fireEvent.change(select, { target: { value: 'attention' } })
-        expect(tableStatuses()).toEqual(['Finance=Attention'])
+        expect(cardStatuses()).toEqual(['Finance=Needs attention'])
 
         fireEvent.change(select, { target: { value: 'unconfigured' } })
-        expect(tableStatuses()).toEqual([
-            'Human Resources=Not set up', 'Marketing=Not set up', 'Operations=Not set up',
+        expect(cardStatuses()).toEqual([
+            'Human Resources=Not set up yet', 'Marketing=Not set up yet', 'Operations=Not set up yet',
         ])
     })
 
@@ -256,5 +254,34 @@ describe('DepartmentsPanel — an admin belongs to no department', () => {
         await renderPanel()
 
         expect(statCard('Total headcount').value).toBe('6')
+    })
+})
+
+describe('DepartmentsPanel — cards only, with an audit trail', () => {
+    it('offers no table view', async () => {
+        await renderPanel()
+
+        expect(screen.queryByRole('button', { name: 'Table' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    })
+
+    it('shows who created and last updated a department, and when', async () => {
+        api.getDepartments.mockResolvedValue([
+            { ...ENGINEERING, createdByName: 'Admin User', updatedAt: '2026-03-05T10:00:00', updatedByName: 'Sam Admin' },
+        ])
+        await renderPanel()
+
+        const audit = within(card('Engineering')).getByTestId('dept-audit')
+        expect(audit).toHaveTextContent('Created1 Jan 2026, 00:00 · Admin User')
+        expect(audit).toHaveTextContent('Updated5 Mar 2026, 10:00 · Sam Admin')
+    })
+
+    it('says "Never" for a department that has not been updated, and omits an unknown author', async () => {
+        await renderPanel()
+
+        const audit = within(card('Engineering')).getByTestId('dept-audit')
+        expect(audit).toHaveTextContent('Created1 Jan 2026, 00:00')
+        expect(audit).not.toHaveTextContent('·')
+        expect(audit).toHaveTextContent('UpdatedNever')
     })
 })

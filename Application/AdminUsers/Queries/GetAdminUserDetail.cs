@@ -45,7 +45,7 @@ public class GetAdminUserDetail
                 .Where(ud => ud.UserId == user.Id)
                 .Select(ud => ud.DepartmentId)
                 .ToListAsync(cancellationToken);
-            return Result<AdminUserDto>.Success(AdminUserMapper.ToDto(user, roles, departmentIds));
+            return Result<AdminUserDto>.Success(AdminUserMapper.ToDto(user, roles, departmentIds, await AdminUserMapper.LoadNamesAsync(userManager, [user], cancellationToken)));
         }
     }
 }

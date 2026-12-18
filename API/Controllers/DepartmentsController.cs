@@ -5,6 +5,7 @@ using Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Asp.Versioning;
+using System.Security.Claims;
 
 namespace API.Controllers;
 
@@ -27,7 +28,11 @@ public class DepartmentsController : BaseApiController
     [Authorize(Roles = AppRoles.SystemAdministrator)]
     public async Task<ActionResult<DepartmentDto>> CreateDepartment(UpsertDepartmentRequest request)
     {
-        var result = await Mediator.Send(new CreateDepartment.Command { Department = request });
+        var result = await Mediator.Send(new CreateDepartment.Command
+        {
+            Department = request,
+            RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+        });
         return HandleResult(result);
     }
 
@@ -35,7 +40,12 @@ public class DepartmentsController : BaseApiController
     [Authorize(Roles = AppRoles.SystemAdministrator)]
     public async Task<ActionResult<DepartmentDto>> UpdateDepartment(int id, UpsertDepartmentRequest request)
     {
-        var result = await Mediator.Send(new UpdateDepartment.Command { Id = id, Department = request });
+        var result = await Mediator.Send(new UpdateDepartment.Command
+        {
+            Id = id,
+            Department = request,
+            RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+        });
         return HandleResult(result);
     }
 

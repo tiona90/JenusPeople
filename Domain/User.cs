@@ -5,6 +5,13 @@ namespace Domain;
 public class User : IdentityUser
 {
     public string DisplayName { get; set; } = string.Empty;
+
+    // Audit stamps for the admin Users panel. Plain ids, no foreign key onto User: a
+    // Restrict FK would have to be unpicked in DeleteAdminUser, and a leaver's name
+    // simply stops resolving. All null on accounts predating them.
+    public string? CreatedById { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedById { get; set; }
     public string ImageUrl { get; set; } = string.Empty;
 
     // Date of birth (date only, no time). Used by the birthday reminder.

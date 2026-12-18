@@ -24,7 +24,12 @@ public class GetDepartmentList
                     Name = d.Name,
                     Code = d.Code,
                     IsActive = d.IsActive,
-                    CreatedAt = d.CreatedAt
+                    CreatedAt = d.CreatedAt,
+                    CreatedByName = context.Users.Where(u => u.Id == d.CreatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
+                    UpdatedAt = d.UpdatedAt,
+                    UpdatedByName = context.Users.Where(u => u.Id == d.UpdatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault()
                 })
                 .ToListAsync(cancellationToken);
         }

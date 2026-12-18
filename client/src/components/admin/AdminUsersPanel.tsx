@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { formatStampBy } from '../../lib/format-stamp'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SweetAlert, AppDialog, AppDialogTitle, AppDialogContent, AppDialogActions, cancelBtnSx, saveBtnSx, StatCard, StatGrid } from '../ui'
 import { statusPhrase } from '../../lib/approval-stage'
@@ -1317,6 +1318,8 @@ function UserRow({
                 }}>
                     <ExpandBlock title="Account details">
                         <ExpandRow label="Joined" value={fmtJoined(derived.profile?.createdAt)} />
+                        <ExpandRow label="Created" value={formatStampBy(u.createdAt, u.createdByName)} />
+                        <ExpandRow label="Updated" value={formatStampBy(u.updatedAt, u.updatedByName, 'Never')} />
                         <ExpandRow label="Phone" value={u.phoneNumber || '—'} />
                         <ExpandRow label="Date of birth" value={u.dateOfBirth ? new Date(u.dateOfBirth).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'} />
                         {/* System Administrators sit outside the department structure, so none of

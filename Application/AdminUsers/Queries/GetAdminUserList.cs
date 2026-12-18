@@ -46,6 +46,7 @@ public class GetAdminUserList
                 .GroupBy(x => x.UserId)
                 .ToDictionary(g => g.Key, g => g.Select(x => x.DepartmentId).ToList());
 
+            var names = await AdminUserMapper.LoadNamesAsync(userManager, users, cancellationToken);
             var result = new List<AdminUserDto>(users.Count);
             foreach (var user in users)
             {
@@ -54,7 +55,7 @@ public class GetAdminUserList
                 // to slip into a migration.
                 var roles = await userManager.GetRolesAsync(user);
                 departmentIdsByUser.TryGetValue(user.Id, out var departmentIds);
-                result.Add(AdminUserMapper.ToDto(user, roles, departmentIds));
+                result.Add(AdminUserMapper.ToDto(user, roles, departmentIds, names));
             }
 
             return result;
