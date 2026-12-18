@@ -22,5 +22,6 @@ public class UpsertProjectRequestValidator : AbstractValidator<UpsertProjectRequ
 
         RuleFor(x => x.Description).MaximumLength(500);
         RuleFor(x => x.ColorKey).MaximumLength(8);
+        RuleFor(x => x.Icon).MaximumLength(16);
     }
 }

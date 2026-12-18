@@ -56,6 +56,7 @@ public class CreateProject
                 Status = req.Status,
                 IsActive = req.Status != ProjectStatus.Inactive,
                 ColorKey = string.IsNullOrWhiteSpace(req.ColorKey) ? "p1" : req.ColorKey.Trim(),
+                Icon = string.IsNullOrWhiteSpace(req.Icon) ? "📁" : req.Icon.Trim(),
                 CreatedAt = DateTime.UtcNow,
                 CreatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId
             };
@@ -93,6 +94,7 @@ public class CreateProject
             IsActive = p.IsActive,
             Status = p.Status,
             ColorKey = p.ColorKey,
+            Icon = p.Icon,
             CreatedAt = p.CreatedAt
         };
     }

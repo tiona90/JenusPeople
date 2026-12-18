@@ -61,6 +61,7 @@ public class UpdateProject
             project.Status = req.Status;
             project.IsActive = req.Status != ProjectStatus.Inactive;
             project.ColorKey = string.IsNullOrWhiteSpace(req.ColorKey) ? "p1" : req.ColorKey.Trim();
+            project.Icon = string.IsNullOrWhiteSpace(req.Icon) ? "📁" : req.Icon.Trim();
             project.UpdatedAt = DateTime.UtcNow;
             project.UpdatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId;
 
@@ -124,6 +125,7 @@ public class UpdateProject
                 Status = project.Status,
                 Departments = await ProjectDepartmentLookup.ForProjectAsync(context, project.Id, cancellationToken),
                 ColorKey = project.ColorKey,
+                Icon = project.Icon,
                 CreatedAt = project.CreatedAt,
                 CreatedByName = await ProjectAudit.NameOfAsync(context, project.CreatedById, cancellationToken),
                 UpdatedAt = project.UpdatedAt,

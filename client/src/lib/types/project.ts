@@ -52,6 +52,7 @@ export interface Project {
     departments: ProjectDepartment[]
     department?: Department | null
     colorKey: string
+    icon: string
     createdAt: string
     createdByName?: string | null
     updatedAt?: string | null
@@ -85,6 +86,7 @@ export interface UpsertProjectRequest {
     status: ProjectStatus
     departmentIds: number[]
     colorKey: string
+    icon: string
     activityTypeIds: number[]
     componentIds: number[]
     // Empty leaves the project unclassified, which is a valid state rather than

@@ -16,6 +16,7 @@ public class ProjectDto
     /// </summary>
     public List<ProjectDepartmentDto> Departments { get; set; } = new();
     public string ColorKey { get; set; } = "p1";
+    public string Icon { get; set; } = "📁";
     public DateTime CreatedAt { get; set; }
     public string? CreatedByName { get; set; }
     public DateTime? UpdatedAt { get; set; }

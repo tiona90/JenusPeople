@@ -63,6 +63,7 @@ const APOLLO: Project = {
     status: 'Active',
     departments: [{ id: 1, name: 'Engineering' }],
     colorKey: 'p1',
+    icon: '📁',
     createdAt: '2026-01-01T00:00:00',
     hoursThisWeek: 0,
     hoursThisMonth: 0,
