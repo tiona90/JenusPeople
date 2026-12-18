@@ -818,3 +818,16 @@ it('describes a policy that differs by birth order on the card', async () => {
     expect(screen.getByText('weeks per child')).toBeInTheDocument()
     expect(screen.getByText('22 weeks for the 1st and 2nd child · 26 weeks from the 3rd · max 22 weeks/year')).toBeInTheDocument()
 })
+
+// How much leave was requested or taken is Leave & Time, which the System
+// Administrator does not see: the panel configures types and reports on none of it.
+it('shows no usage figures and does not load anyone\'s leave (configuration only)', async () => {
+    await renderPanel()
+    await screen.findByText('Paternity Leave')
+
+    expect(screen.queryByText(/requests ytd/i)).toBeNull()
+    expect(screen.queryByText(/days taken/i)).toBeNull()
+    expect(screen.queryByText(/avg request/i)).toBeNull()
+    expect(screen.queryByText('Most used')).toBeNull()
+    expect(api.getAnnualLeaves).not.toHaveBeenCalled()
+})

@@ -27,13 +27,12 @@ import {
 import {
     createLeaveType,
     deleteLeaveType,
-    getAnnualLeaves,
     getLeaveTypes,
     updateLeaveType,
     type UpsertLeaveTypeRequest,
 } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
-import { approvalRule, isOpenStatus } from '../../lib/approval-stage'
+import { approvalRule } from '../../lib/approval-stage'
 import { describeAllowance, resolvePerChildTotals } from '../../lib/leave-allowance'
 import { fixedAvailability, resolveAvailability } from '../../lib/parental-leave'
 import { softBg } from '../../lib/theme-tokens'
@@ -81,12 +80,10 @@ const COLOR_KEYS = ['annual', 'sick', 'personal', 'bereavement', 'unpaid', 'mate
 type StatusFilter = 'all' | 'enabled' | 'disabled'
 type CategoryFilter = 'all' | 'paid' | 'unpaid' | 'special'
 
+// Leave usage (requests, days taken) is Leave & Time, which the System Administrator
+// does not see, so a card carries the type's configuration alone.
 interface DerivedType {
     type: LeaveType
-    requestsYTD: number
-    daysTakenYTD: number
-    avgRequest: number
-    isMostUsed: boolean
 }
 
 function getErrorMessage(error: unknown) {
@@ -136,48 +133,7 @@ function LeaveTypesPanel() {
         queryKey: ['leaveTypes'],
         queryFn: getLeaveTypes,
     })
-    const { data: annualLeaves = [] } = useQuery({
-        queryKey: ['annualLeaves'],
-        queryFn: getAnnualLeaves,
-    })
-
-    const currentYear = new Date().getFullYear()
-
-    const derivedAll: DerivedType[] = useMemo(() => {
-        // Aggregate by type id
-        const aggBy = new Map<number, { requests: number; days: number }>()
-        for (const leave of annualLeaves) {
-            if (leave.leaveTypeId == null) continue
-            if (leave.status !== 'Approved' && !isOpenStatus(leave.status)) continue
-            if (new Date(leave.startDate).getFullYear() !== currentYear) continue
-            const agg = aggBy.get(leave.leaveTypeId) ?? { requests: 0, days: 0 }
-            agg.requests += 1
-            agg.days += leave.totalDays
-            aggBy.set(leave.leaveTypeId, agg)
-        }
-
-        let topId: number | null = null
-        let topCount = -1
-        for (const t of leaveTypes) {
-            const v = aggBy.get(t.id)
-            if (!t.isActive || !v) continue
-            if (v.requests > topCount) {
-                topCount = v.requests
-                topId = t.id
-            }
-        }
-
-        return leaveTypes.map((t) => {
-            const v = aggBy.get(t.id) ?? { requests: 0, days: 0 }
-            return {
-                type: t,
-                requestsYTD: v.requests,
-                daysTakenYTD: v.days,
-                avgRequest: v.requests > 0 ? +(v.days / v.requests).toFixed(1) : 0,
-                isMostUsed: t.id === topId,
-            }
-        })
-    }, [leaveTypes, annualLeaves, currentYear])
+    const derivedAll: DerivedType[] = useMemo(() => leaveTypes.map((t) => ({ type: t })), [leaveTypes])
 
     const filtered = useMemo(() => {
         let out = derivedAll
@@ -222,11 +178,8 @@ function LeaveTypesPanel() {
 
     /* Aggregate stats */
     const totalActive = derivedAll.filter((d) => d.type.isActive).length
-    const totalRequestsYTD = derivedAll.reduce((s, d) => s + d.requestsYTD, 0)
-    const totalDaysYTD = derivedAll.reduce((s, d) => s + d.daysTakenYTD, 0)
-    const mostUsed = derivedAll
-        .filter((d) => d.type.isActive)
-        .sort((a, b) => b.requestsYTD - a.requestsYTD)[0]
+    const totalDisabled = derivedAll.length - totalActive
+    const totalBuiltIn = derivedAll.filter((d) => d.type.isSystem).length
 
     /* Mutations */
     const createMutation = useMutation({
@@ -357,30 +310,28 @@ function LeaveTypesPanel() {
                     tone="primary"
                     icon={<LabelRoundedIcon />}
                     value={String(totalActive)}
-                    sub={`of ${derivedAll.length} configured · ${derivedAll.length - totalActive} disabled`}
+                    sub={`of ${derivedAll.length} configured`}
                 />
                 <StatCard
-                    label="Requests YTD"
-                    tone="info"
+                    label="Disabled"
+                    tone={totalDisabled > 0 ? 'warning' : 'neutral'}
                     icon={<EventNoteRoundedIcon />}
-                    value={String(totalRequestsYTD)}
-                    sub={`across all leave types · avg ${totalActive > 0 ? Math.round(totalRequestsYTD / totalActive) : 0} per type`}
+                    value={String(totalDisabled)}
+                    sub="not offered to employees"
                 />
                 <StatCard
-                    label="Total days taken"
-                    tone="success"
+                    label="Built-in"
+                    tone="info"
                     icon={<BeachAccessRoundedIcon />}
-                    value={String(totalDaysYTD)}
-                    sub="days off used by all employees"
+                    value={String(totalBuiltIn)}
+                    sub="provided by the app, cannot be renamed or deleted"
                 />
                 <StatCard
-                    label="Most used"
-                    tone="warning"
+                    label="Custom"
+                    tone="success"
                     icon={<StarRoundedIcon />}
-                    value={mostUsed ? `${mostUsed.type.icon} ${mostUsed.type.name.replace(' Leave', '').replace(' Days', '')}` : '—'}
-                    sub={mostUsed && totalRequestsYTD > 0
-                        ? `${mostUsed.requestsYTD} requests · ${Math.round((mostUsed.requestsYTD / totalRequestsYTD) * 100)}% of all`
-                        : 'no usage this year'}
+                    value={String(derivedAll.length - totalBuiltIn)}
+                    sub="added by an administrator"
                 />
             </StatGrid>
 
@@ -524,7 +475,7 @@ function LeaveTypeCard({ derived, onEdit, onToggle, onDelete }: {
     onToggle: () => void
     onDelete: () => void
 }) {
-    const { type: t, requestsYTD, daysTakenYTD, avgRequest, isMostUsed } = derived
+    const { type: t } = derived
     const isSystem = !!t.isSystem
     const cannotDisable = t.name.trim().toLowerCase() === CANNOT_DISABLE_NAME
 
@@ -643,18 +594,6 @@ function LeaveTypeCard({ derived, onEdit, onToggle, onDelete }: {
                         <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>{t.accrualNotes}</Box>
                     )}
                 </Box>
-                <Box
-                    component="button"
-                    onClick={onEdit}
-                    sx={{
-                        fontSize: 11, color: 'primary.main', bgcolor: 'transparent',
-                        border: '1px solid #C7D7F7', px: '10px', py: '4px',
-                        borderRadius: '6px', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 500,
-                        '&:hover': { bgcolor: softBg('primary') },
-                    }}
-                >
-                    Edit
-                </Box>
             </Box>
 
             {/* Rules */}
@@ -707,6 +646,9 @@ function LeaveTypeCard({ derived, onEdit, onToggle, onDelete }: {
             <Box sx={{
                 p: '10px 20px', display: 'flex', flexWrap: 'wrap', gap: '4px',
                 alignItems: 'center', bgcolor: 'action.hover',
+                // Pinned to the card's bottom edge, so cards of different heights
+                // in one grid row all end on the same strip instead of a blank gap.
+                mt: 'auto', borderTop: '1px solid', borderTopColor: 'divider',
             }}>
                 <Box sx={{ fontSize: 10, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, mr: '4px' }}>
                     Available to
@@ -722,16 +664,6 @@ function LeaveTypeCard({ derived, onEdit, onToggle, onDelete }: {
                 </Box>
             </Box>
 
-            {/* Footer stats */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1px', bgcolor: 'divider', mt: 'auto' }}>
-                <FooterStat
-                    label="Requests YTD"
-                    value={String(requestsYTD)}
-                    sub={isMostUsed && requestsYTD > 0 ? '★ most used' : 'employees'}
-                />
-                <FooterStat label="Days taken" value={String(daysTakenYTD)} sub="YTD across org" />
-                <FooterStat label="Avg request" value={avgRequest > 0 ? String(avgRequest) : '—'} sub="days per request" />
-            </Box>
         </Box>
     )
 }
@@ -793,18 +725,6 @@ function Rule({ ok, label, glyph, glyphColor }: {
             <Box sx={{ lineHeight: 1.5, '& strong': { color: 'text.primary', fontWeight: 600 } }}>
                 {label}
             </Box>
-        </Box>
-    )
-}
-
-function FooterStat({ label, value, sub }: { label: string; value: string; sub: string }) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', p: '12px 14px', textAlign: 'center' }}>
-            <Box sx={{ fontSize: 10, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '4px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: 17, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 10, color: 'text.secondary', mt: '2px' }}>{sub}</Box>
         </Box>
     )
 }
