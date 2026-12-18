@@ -299,10 +299,6 @@ function LeaveTypesPanel() {
                 <Alert severity="error" sx={{ mb: 2 }}>{getErrorMessage(deleteMutation.error)}</Alert>
             )}
 
-            <Box sx={{ fontSize: 13, color: 'text.secondary', mb: '12px' }}>
-                What employees can request, and the rules each type follows. Open a card to edit it; Enabled controls whether it is offered.
-            </Box>
-
             {/* Stats row */}
             <StatGrid columns={4}>
                 <StatCard

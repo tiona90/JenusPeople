@@ -73,7 +73,7 @@ function expectSavedValuesOnScreen() {
 describe('Notification Settings shows the saved reminders on a revisit', () => {
     it('shows the saved values on the first visit', async () => {
         renderPanel(new QueryClient({ defaultOptions: { queries: { retry: false } } }))
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expectSavedValuesOnScreen()
     })
@@ -81,11 +81,11 @@ describe('Notification Settings shows the saved reminders on a revisit', () => {
     it('still shows them after leaving the page and coming back', async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
         const first = renderPanel(queryClient)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
         first.unmount()
 
         renderPanel(queryClient)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expectSavedValuesOnScreen()
         expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
@@ -94,11 +94,11 @@ describe('Notification Settings shows the saved reminders on a revisit', () => {
     it('edits made on the revisit are saved on top of the saved settings', async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
         const first = renderPanel(queryClient)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
         first.unmount()
 
         renderPanel(queryClient)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         fireEvent.change(screen.getByDisplayValue('07:45'), { target: { value: '06:30' } })
         fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))

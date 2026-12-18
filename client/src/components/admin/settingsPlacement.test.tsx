@@ -106,7 +106,7 @@ describe('the leave year is editable in exactly one place', () => {
 
     it('offers no year — financial or leave — on Notification Settings', async () => {
         renderPanel(<OrgSettingsPanel />)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expect(screen.queryByText('Financial year')).not.toBeInTheDocument()
         expect(screen.queryByText('When leave allocations reset')).not.toBeInTheDocument()
@@ -321,7 +321,7 @@ describe('each card saves only its own fields', () => {
 describe('the year-end warning emails are configured with the other email preferences', () => {
     it('offers both switches on Notification Settings', async () => {
         renderPanel(<OrgSettingsPanel />)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expect(screen.getByRole('switch', { name: 'Send year-end warning emails' })).toBeInTheDocument()
         expect(screen.getByRole('switch', { name: 'Also notify their manager' })).toBeInTheDocument()
@@ -373,14 +373,14 @@ describe('the manager CC is shown as a child of the emails it rides on', () => {
     it('is disabled while year-end warning emails are off', async () => {
         api.getAppSettings.mockResolvedValue({ ...SETTINGS, sendYearEndWarningEmails: false })
         renderPanel(<OrgSettingsPanel />)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expect(screen.getByRole('switch', { name: 'Also notify their manager' })).toBeDisabled()
     })
 
     it('is settable once they are on', async () => {
         renderPanel(<OrgSettingsPanel />)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expect(screen.getByRole('switch', { name: 'Also notify their manager' })).toBeEnabled()
     })
@@ -458,7 +458,7 @@ describe('the reminders page reads settings that were already cached', () => {
         queryClient.setQueryData(['appSettings'], SETTINGS)
         render(<QueryClientProvider client={queryClient}><OrgSettingsPanel /></QueryClientProvider>)
 
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
         expect(screen.queryByText('Failed to load settings.')).not.toBeInTheDocument()
         expect(screen.getByText('Pending Approvals')).toBeInTheDocument()
     })
@@ -480,7 +480,7 @@ describe('each settings block has one home', () => {
 
     it('leaves the reminders page to reminders and notifications', async () => {
         renderPanel(<OrgSettingsPanel />)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expect(screen.getByText('Reminders')).toBeInTheDocument()
         expect(screen.getByText('Email Notifications')).toBeInTheDocument()
@@ -495,7 +495,7 @@ describe('each settings block has one home', () => {
 describe('the irreversible action is off the preferences page', () => {
     it('no longer sits under the notification toggles', async () => {
         renderPanel(<OrgSettingsPanel />)
-        await screen.findByText('🔔 Notification Settings')
+        await screen.findByText('Reminders')
 
         expect(screen.queryByText('Danger Zone')).not.toBeInTheDocument()
         expect(screen.queryByText('Clear all approval history')).not.toBeInTheDocument()
