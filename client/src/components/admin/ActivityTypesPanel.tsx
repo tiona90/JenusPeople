@@ -353,10 +353,7 @@ function ActivityTypeCard({ type: a, onEdit, onToggle, onDelete }: {
             {/* Usage */}
             <Box sx={{ p: '16px 20px', mt: 'auto' }}>
                 <Box sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.6 }}>
-                    <Box component="strong" sx={{ color: 'text.primary', fontWeight: 700, fontSize: 13 }}>
-                        {a.hoursYtd.toLocaleString()}
-                    </Box>{' '}
-                    hours logged across{' '}
+                    Used by{' '}
                     <Box component="strong" sx={{ color: 'text.primary', fontWeight: 700, fontSize: 13 }}>
                         {a.usedInProjects}
                     </Box>{' '}
