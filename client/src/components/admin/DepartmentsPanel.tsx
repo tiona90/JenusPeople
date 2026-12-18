@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { SweetAlert, StatCard, StatGrid, AppDialog, AppDialogTitle, AppDialogContent, AppDialogActions, cancelBtnSx, saveBtnSx } from '../ui'
+import { AuditTrail, SweetAlert, StatCard, StatGrid, AppDialog, AppDialogTitle, AppDialogContent, AppDialogActions, cancelBtnSx, saveBtnSx } from '../ui'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -33,7 +33,6 @@ import { useStore } from '../../lib/mobx'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import type { AdminUser, Department, EmployeeProfile } from '../../lib/types'
 import { softBg } from '../../lib/theme-tokens'
-import { formatStampBy } from '../../lib/format-stamp'
 
 
 const DEPT_GRADIENTS = [
@@ -541,14 +540,9 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam }: {
             </Box>
 
             {/* Audit trail */}
-            <Box data-testid="dept-audit" sx={{
-                px: '18px', py: '10px', borderTop: '1px solid', borderColor: 'divider',
-                display: 'flex', flexDirection: 'column', gap: '3px',
-                fontSize: 11.5, color: 'text.secondary',
-            }}>
-                <AuditLine label="Created" at={dept.createdAt} by={dept.createdByName} />
-                <AuditLine label="Updated" at={dept.updatedAt} by={dept.updatedByName} />
-            </Box>
+            <AuditTrail testId="dept-audit"
+                createdAt={dept.createdAt} createdBy={dept.createdByName}
+                updatedAt={dept.updatedAt} updatedBy={dept.updatedByName} />
 
             {/* Footer */}
             <Box
@@ -566,17 +560,6 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam }: {
                 <PeopleAltRoundedIcon sx={{ fontSize: 17 }} />
                 View team
                 <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} />
-            </Box>
-        </Box>
-    )
-}
-
-function AuditLine({ label, at, by }: { label: string; at?: string | null; by?: string | null }) {
-    return (
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-            <Box component="span" sx={{ fontWeight: 600 }}>{label}</Box>
-            <Box component="span" sx={{ textAlign: 'right', color: at ? 'text.primary' : 'text.disabled' }}>
-                {formatStampBy(at, by, 'Never')}
             </Box>
         </Box>
     )

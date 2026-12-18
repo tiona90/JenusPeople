@@ -5,6 +5,7 @@ using Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Asp.Versioning;
+using System.Security.Claims;
 
 namespace API.Controllers;
 
@@ -22,7 +23,11 @@ public class ProjectActivityTypesController : BaseApiController
     [Authorize(Roles = AppRoles.SystemAdministrator)]
     public async Task<ActionResult<ProjectActivityTypeDto>> CreateProjectActivityType(UpsertProjectActivityTypeRequest request)
     {
-        var result = await Mediator.Send(new CreateProjectActivityType.Command { ActivityType = request });
+        var result = await Mediator.Send(new CreateProjectActivityType.Command
+        {
+            ActivityType = request,
+            RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+        });
         return HandleResult(result);
     }
 
@@ -30,7 +35,12 @@ public class ProjectActivityTypesController : BaseApiController
     [Authorize(Roles = AppRoles.SystemAdministrator)]
     public async Task<ActionResult<ProjectActivityTypeDto>> UpdateProjectActivityType(int id, UpsertProjectActivityTypeRequest request)
     {
-        var result = await Mediator.Send(new UpdateProjectActivityType.Command { Id = id, ActivityType = request });
+        var result = await Mediator.Send(new UpdateProjectActivityType.Command
+        {
+            Id = id,
+            ActivityType = request,
+            RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+        });
         return HandleResult(result);
     }
 
