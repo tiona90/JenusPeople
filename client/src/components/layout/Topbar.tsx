@@ -5,6 +5,8 @@ import { observer } from 'mobx-react-lite'
 import CircleRoundedIcon from '@mui/icons-material/CircleRounded'
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded'
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded'
+import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
+import PersonRoundedIcon from '@mui/icons-material/PersonRounded'
 import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded'
 import SettingsBrightnessRoundedIcon from '@mui/icons-material/SettingsBrightnessRounded'
 import Badge from '@mui/material/Badge'
@@ -22,6 +24,7 @@ import Typography from '@mui/material/Typography'
 import { getOpenAnnualLeaves, getRecentLeaveStatusHistories, getSystemErrors, getOpenTimesheets, getRecentTimesheetStatusHistories, getWorkTasks } from '../../lib/api'
 import { canDecide, isTimesheetWithManager, statusPhrase } from '../../lib/approval-stage'
 import { useStore } from '../../lib/mobx'
+import { managerViewForPath } from '../../lib/manager-view'
 import { isAdministrator, isHrAdministrator, isSystemAdministrator } from '../../lib/roles'
 import { formatServerDateTime as formatChangedAt, parseServerDate } from '../../lib/server-date'
 import { shortExceptionType, systemErrorRowId } from '../../lib/system-errors'
@@ -458,6 +461,16 @@ const Topbar = observer(function Topbar() {
         else pageTitle = 'Administration'
     }
 
+    // Only a Manager who is not also an administrator gets the two-half dashboard.
+    const showDashboardSwitch = isManagerUser && !isAdminUser
+    const shownView = managerViewForPath(path, uiStore.dashboardView)
+    const pickView = (v: 'mine' | 'team') => {
+        uiStore.setDashboardView(v)
+        // Off the dashboard the page would keep its own half showing, so go where the choice leads.
+        if (!path.startsWith('/dashboard')) uiStore.navigateToDashboard()
+    }
+    const teamWaiting = managerPendingRequests.length + managerPendingTimesheets.length
+
     return (
         <Box
             component="header"
@@ -476,9 +489,41 @@ const Topbar = observer(function Topbar() {
                 flexShrink: 0,
             }}
         >
-            <Typography sx={{ fontSize: 16, fontWeight: 600, color: 'text.primary' }}>
-                {pageTitle}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, minWidth: 0 }}>
+                <Typography sx={{ fontSize: 16, fontWeight: 600, color: 'text.primary' }}>
+                    {pageTitle}
+                </Typography>
+                {/* A Manager's world has two halves (their own work, their team's); the switch sits beside the title on every page. */}
+                {showDashboardSwitch && (
+                    <ToggleButtonGroup
+                        exclusive
+                        size="small"
+                        value={shownView}
+                        onChange={(_, v) => { if (v) pickView(v) }}
+                        aria-label="Dashboard view"
+                        sx={{
+                            bgcolor: 'action.hover', p: '3px', borderRadius: 999, gap: '2px',
+                            '& .MuiToggleButtonGroup-grouped': {
+                                border: 0, borderRadius: '999px !important', px: 1.75, py: 0.5, gap: 0.75,
+                                textTransform: 'none', fontSize: 13, fontWeight: 600, color: 'text.secondary',
+                                '&.Mui-selected': { bgcolor: 'background.paper', color: 'primary.main', boxShadow: 1, '&:hover': { bgcolor: 'background.paper' } },
+                            },
+                        }}
+                    >
+                        <ToggleButton value="mine" aria-label="My work">
+                            <PersonRoundedIcon sx={{ fontSize: 18 }} /> My work
+                        </ToggleButton>
+                        <ToggleButton value="team" aria-label="My team">
+                            <GroupsRoundedIcon sx={{ fontSize: 18 }} /> My team
+                            {teamWaiting > 0 && (
+                                <Box component="span" sx={{ ml: 0.25, minWidth: 18, height: 18, px: '5px', borderRadius: 9, display: 'inline-grid', placeItems: 'center', fontSize: 11, fontWeight: 800, color: '#fff', bgcolor: 'warning.main' }}>
+                                    {teamWaiting}
+                                </Box>
+                            )}
+                        </ToggleButton>
+                    </ToggleButtonGroup>
+                )}
+            </Box>
 
             {/* Personal controls — grouped as one cluster and set off from the page
                 title (which reflects navigation) with a divider and a pill container. */}

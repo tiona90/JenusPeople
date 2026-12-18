@@ -334,7 +334,6 @@ describe('TasksPage', () => {
         expect(screen.queryByTestId('stat-open')).toBeNull()
         expect(screen.queryByTestId('stat-overdue')).toBeNull()
         expect(screen.queryByTestId('stat-done')).toBeNull()
-        expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull()
         expect(screen.getByTestId('stat-summary')).toBeInTheDocument()
     })
 
@@ -352,11 +351,10 @@ describe('TasksPage', () => {
         expect(screen.getByTestId('stat-summary')).toHaveTextContent('No open tasks')
     })
 
-    it('keeps the tiles and the layout toggle for a Manager', async () => {
+    it('keeps the tiles for a Manager', async () => {
         renderPage()
         await cards()
         expect(screen.getByTestId('stat-open')).toBeInTheDocument()
-        expect(screen.getByRole('group', { name: 'Layout' })).toBeInTheDocument()
         expect(screen.queryByTestId('stat-summary')).toBeNull()
     })
 
@@ -541,7 +539,7 @@ describe('TasksPage task settings', () => {
     })
 })
 
-describe('TasksPage layouts', () => {
+describe('TasksPage groups', () => {
     it('shows an empty group as one line with a way to fill it, below the groups with work in them', async () => {
         const hr = ['HR Administrator']
         api.getWorkTasks.mockResolvedValue([TASKS[0], TASKS[2]])
@@ -568,22 +566,6 @@ describe('TasksPage layouts', () => {
         expect(JSON.parse(window.localStorage.getItem('tasks-collapsed-sections:me')!)).toEqual(['Created by you'])
     })
 
-    it('lays the groups out as rows in the list view, with the same moves', async () => {
-        renderPage()
-        await cards()
-        fireEvent.click(screen.getByRole('button', { name: /List/ }))
-
-        const assigned = screen.getByRole('region', { name: 'Assigned to you' })
-        const row = within(assigned).getByTestId('task-row')
-        expect(within(row).getByText('Mine to do')).toBeInTheDocument()
-        expect(screen.queryAllByTestId('task-card')).toHaveLength(0)
-        expect(window.localStorage.getItem('tasks-layout')).toBe('list')
-
-        api.updateWorkTaskStatus.mockResolvedValue(undefined as never)
-        fireEvent.click(within(row).getByRole('button', { name: /Start/ }))
-        await waitFor(() => expect(api.updateWorkTaskStatus).toHaveBeenCalledWith(1, 'InProgress'))
-    })
-
     it('offers no "Awaiting confirmation" pick in the status filter', async () => {
         renderPage()
         await cards()
@@ -591,43 +573,6 @@ describe('TasksPage layouts', () => {
         expect(options).toEqual(['Open', 'To do', 'In progress', 'Done', 'Cancelled', 'Everything'])
     })
 
-    it('lays every task out by status on the board, one column per open status', async () => {
-        api.getWorkTasks.mockResolvedValue([TASKS[0], { ...TASKS[1], status: 'InProgress' }])
-        renderPage()
-        await cards()
-        fireEvent.click(screen.getByRole('button', { name: /Board/ }))
-
-        const todo = screen.getByRole('region', { name: 'To do' })
-        const doing = screen.getByRole('region', { name: 'In progress' })
-        expect(within(todo).getByText('Mine to do')).toBeInTheDocument()
-        expect(within(doing).getByText('I asked for this')).toBeInTheDocument()
-        expect(screen.getByRole('region', { name: 'Awaiting confirmation' })).toBeInTheDocument()
-        expect(screen.queryByRole('region', { name: 'Done' })).toBeNull()
-        // The board is about where tasks stand, not whose they are.
-        expect(screen.queryByRole('region', { name: 'Assigned to you' })).toBeNull()
-    })
-
-    it('shows an Employee cards whatever layout the browser remembers, and leaves the memory alone', async () => {
-        window.localStorage.setItem('tasks-layout', 'board')
-        renderPage(['Employee'])
-        expect(await cards()).toHaveLength(3)
-        expect(screen.queryByRole('region', { name: 'To do' })).toBeNull()
-        expect(screen.getByRole('region', { name: 'From your manager & HR' })).toBeInTheDocument()
-        expect(window.localStorage.getItem('tasks-layout')).toBe('board')
-    })
-
-    it('keeps the Completed fact, and no Created one, on a finished board card', async () => {
-        api.getWorkTasks.mockResolvedValue([TASKS[0], { ...base, id: 8, title: 'Shipped', status: 'Done', completedAtUtc: '2026-09-15T08:00:00' }])
-        renderPage()
-        await cards()
-        fireEvent.change(screen.getByRole('combobox', { name: 'Status filter' }), { target: { value: 'any' } })
-        fireEvent.click(screen.getByRole('button', { name: /Board/ }))
-
-        const doneColumn = screen.getByRole('region', { name: 'Done' })
-        expect(within(doneColumn).getByText('Shipped')).toBeInTheDocument()
-        expect(within(doneColumn).getByText('Completed')).toBeInTheDocument()
-        expect(within(doneColumn).queryByText('Created')).toBeNull()
-    })
 })
 
 describe('TasksPage log time', () => {

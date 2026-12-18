@@ -10,6 +10,13 @@ export type ThemePreference = 'light' | 'system' | 'dark'
 
 const THEME_MODE_KEY = 'worktrack:themeMode'
 
+export type DashboardView = 'mine' | 'team'
+const DASHBOARD_VIEW_KEY = 'manager-dashboard-view'
+
+function readStoredDashboardView(): DashboardView {
+    try { return window.localStorage.getItem(DASHBOARD_VIEW_KEY) === 'team' ? 'team' : 'mine' } catch { return 'mine' }
+}
+
 function readStoredThemePreference(): ThemePreference {
     try {
         const stored = window.localStorage.getItem(THEME_MODE_KEY)
@@ -36,6 +43,13 @@ class UiStore {
     isCreateDrawerOpen = false
     pendingWeekStart: string | null = null
     themePreference: ThemePreference = readStoredThemePreference()
+    /** Which half of a Manager's dashboard is drawn; the switch lives in the topbar. */
+    dashboardView: DashboardView = readStoredDashboardView()
+
+    setDashboardView(v: DashboardView) {
+        this.dashboardView = v
+        try { window.localStorage.setItem(DASHBOARD_VIEW_KEY, v) } catch { /* nothing to keep it in */ }
+    }
 
     private _navigate: Navigate | null = null
     private _navigationGuard: ((path: string) => boolean) | null = null

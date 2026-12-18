@@ -51,6 +51,7 @@ import { updateProfile, uploadProfileImage } from '../../lib/api'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { useStore } from '../../lib/mobx'
+import { managerViewForPath } from '../../lib/manager-view'
 import {
     EMAIL_INVALID_MESSAGE, PHONE_INVALID_MESSAGE, PHONE_MAX_LENGTH,
     PHONE_PATTERN, PHONE_TOO_LONG_MESSAGE, dateOfBirthError, latestAllowedDateOfBirth,
@@ -231,6 +232,8 @@ const Sidebar = observer(function Sidebar() {
     // The Tasks page, labelled Approved Projects: Managers and HR Administrators hand
     // tasks out, so it sits with their team pages. An Employee has no such page — they
     // log time against their tasks from the timesheet editor's Task column.
+    // Marks where the manager's own pages end and their team's begin; never rendered.
+    const MANAGER_TEAM_MARK: NavEntry = { kind: 'section', label: '' }
     const approvedProjectsEntry: NavEntry = { kind: 'item', label: 'Approved Projects', icon: <TaskAltRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTasks(), active: onPage('/approved-projects') }
 
     let navEntries: NavEntry[]
@@ -295,14 +298,25 @@ const Sidebar = observer(function Sidebar() {
             // One entry for the week and its history: the page opens on the current week,
             // and the editor is a step from it, not a sibling in the menu.
             { kind: 'item', label: 'Timesheets', icon: <AccessTimeRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTimesheets(), active: onPage('/timesheets', '/new-timesheet') },
+            MANAGER_TEAM_MARK,
             { kind: 'section', label: 'My Team' },
-            { kind: 'item', label: 'Leave Management', icon: <GroupRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamLeave(), active: onPage('/leave-management') },
+            { kind: 'item', label: 'Team Leave', icon: <GroupRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamLeave(), active: onPage('/leave-management') },
             { kind: 'item', label: 'Team Attendance', icon: <VisibilityRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamAttendance(), active: onPage('/team-attendance') },
-            // Not GroupRounded like Leave Management above: two entries in the same
+            // Not GroupRounded like Team Leave above: two entries in the same
             // section reading as the same icon is what made them hard to tell apart.
             { kind: 'item', label: 'Approve Timesheets', icon: <FactCheckRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamTimesheets(), active: onPage('/timesheets-management') },
             approvedProjectsEntry,
         ]
+        // The topbar's My work / My team switch decides which half of the menu is drawn;
+        // the Overview group (Dashboard) stays either way.
+        const split = navEntries.indexOf(MANAGER_TEAM_MARK)
+        const mine = navEntries.slice(0, split)
+        const team = navEntries.slice(split + 1)
+        // A page of one half keeps its own half showing, whatever the switch last said.
+        const showTeam = managerViewForPath(path, uiStore.dashboardView) === 'team'
+        navEntries = showTeam
+            ? [...mine.slice(0, 2), ...team]
+            : mine
     } else {
         navEntries = [
             { kind: 'section', label: 'Overview' },

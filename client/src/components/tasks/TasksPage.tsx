@@ -16,18 +16,16 @@ import { useWorkTaskSettings } from '../../lib/task-settings-query'
 import { softBg } from '../../lib/theme-tokens'
 import type { LogTaskTimeResult, WorkTask, WorkTaskPriority, WorkTaskStatus } from '../../lib/types'
 import {
-    PRIORITY_LABELS, STATUS_LABELS, boardStatuses, describeLoggedTime, employeeSummary, filterTasks, taskStats, tasksToCsv, todayIso,
-    type StatusFilter, type TaskLayout,
+    PRIORITY_LABELS, STATUS_LABELS, describeLoggedTime, employeeSummary, filterTasks, taskStats, tasksToCsv, todayIso,
+    type StatusFilter,
 } from '../../lib/work-tasks'
 import { StatCard, StatGrid, SweetAlert } from '../ui'
 import { SelectFilter } from '../ui/CardKit'
 import IdlePeoplePanel from './IdlePeoplePanel'
 import SendBackDialog from './SendBackDialog'
-import TaskBoard from './TaskBoard'
 import { TaskCard, type TaskItemProps } from './TaskCard'
 import TaskDetailsDialog from './TaskDetailsDialog'
 import TaskDialog from './TaskDialog'
-import TaskList from './TaskList'
 import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded'
 import PendingActionsRoundedIcon from '@mui/icons-material/PendingActionsRounded'
 import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
@@ -52,10 +50,9 @@ interface Section {
 
 /* ─── helpers ────────────────────────────────────────────────────────────── */
 
-// Per-viewer conveniences, so a reload keeps the layout and the folded groups. Storage
+// Per-viewer conveniences, so a reload keeps the folded groups. Storage
 // can be missing or throw (a private window, blocked site data): the page then just
 // opens on the defaults.
-const LAYOUT_KEY = 'tasks-layout'
 const collapsedKey = (userId: string) => `tasks-collapsed-sections:${userId}`
 
 function readStored<T>(key: string, parse: (raw: string) => T | null, fallback: T): T {
@@ -71,7 +68,6 @@ function writeStored(key: string, value: string) {
     try { window.localStorage.setItem(key, value) } catch { /* nothing to keep it in */ }
 }
 
-const parseLayout = (raw: string): TaskLayout | null => (raw === 'cards' || raw === 'list' || raw === 'board' ? raw : null)
 const parseTitles = (raw: string): string[] | null => {
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string') : null
@@ -207,12 +203,6 @@ const TasksPage = observer(function TasksPage() {
         [all, visible, userId, manages, isHr],
     )
 
-    const [layout, setLayoutState] = useState<TaskLayout>(() => readStored(LAYOUT_KEY, parseLayout, 'cards'))
-    const setLayout = (next: TaskLayout) => { setLayoutState(next); writeStored(LAYOUT_KEY, next) }
-    // An Employee has few tasks and no toggle: always cards. The stored choice is kept
-    // for the day they have the toggle again.
-    // An HR Administrator likewise stays on cards, as on the other pages.
-    const effectiveLayout: TaskLayout = manages && !isHr ? layout : 'cards'
     // Folded groups, by title, per viewer.
     const [collapsed, setCollapsed] = useState<string[]>(() => readStored(collapsedKey(userId), parseTitles, []))
     const toggleSection = (title: string) => {
@@ -220,10 +210,6 @@ const TasksPage = observer(function TasksPage() {
         setCollapsed(next)
         writeStored(collapsedKey(userId), JSON.stringify(next))
     }
-    const columns = useMemo(
-        () => boardStatuses(status, settings.requireCompletionConfirmation, visible),
-        [status, settings.requireCompletionConfirmation, visible],
-    )
 
     const confirmDelete = async (task: WorkTask) => {
         const result = await SweetAlert.fire({
@@ -390,7 +376,6 @@ const TasksPage = observer(function TasksPage() {
                     />
                 )}
                 <Box sx={{ flex: 1 }} />
-                {manages && !isHr && <LayoutToggle value={layout} onChange={setLayout} />}
                 {/* HR reports on the tasks they run; the file is what the filters show. */}
                 {isHr && (
                     <Box
@@ -427,13 +412,10 @@ const TasksPage = observer(function TasksPage() {
 
             {manages && <IdlePeoplePanel departmentId={departmentId} />}
 
-            {/* The board lays every visible task out by status; the cards and the list
-                keep the groups: an Employee's work handed to them and their own; a
+            {/* Cards only, in groups: an Employee's work handed to them and their own; a
                 Manager's work on their plate, what they handed out, and the rest of their
                 departments; an HR Administrator's own tasks and everybody else's. */}
-            {effectiveLayout === 'board' ? (
-                <TaskBoard tasks={visible} statuses={columns} renderProps={itemProps} />
-            ) : sections.map((section) => {
+            {sections.map((section) => {
                 const isCollapsed = collapsed.includes(section.title)
                 return (
                     <TaskSection
@@ -451,8 +433,6 @@ const TasksPage = observer(function TasksPage() {
                             >
                                 {section.empty}
                             </SectionEmpty>
-                        ) : effectiveLayout === 'list' ? (
-                            <TaskList tasks={section.tasks} settings={settings} renderProps={itemProps} />
                         ) : (
                             <CardGrid>
                                 {section.tasks.map((task) => <TaskCard key={task.id} {...itemProps(task)} />)}
@@ -517,43 +497,6 @@ const TasksPage = observer(function TasksPage() {
 })
 
 export default TasksPage
-
-/** Cards, list or board: three buttons, the current one pressed. */
-function LayoutToggle({ value, onChange }: { value: TaskLayout; onChange: (next: TaskLayout) => void }) {
-    const options: { value: TaskLayout; label: string; icon: string }[] = [
-        { value: 'cards', label: 'Cards', icon: '▦' },
-        { value: 'list', label: 'List', icon: '☰' },
-        { value: 'board', label: 'Board', icon: '▥' },
-    ]
-    return (
-        <Box role="group" aria-label="Layout" sx={{ display: 'inline-flex', border: '1px solid', borderColor: 'divider', borderRadius: '6px', overflow: 'hidden' }}>
-            {options.map((o, i) => {
-                const pressed = o.value === value
-                return (
-                    <Box
-                        key={o.value}
-                        component="button"
-                        type="button"
-                        aria-pressed={pressed}
-                        title={`${o.label} view`}
-                        onClick={() => onChange(o.value)}
-                        sx={{
-                            display: 'inline-flex', alignItems: 'center', gap: '5px',
-                            px: '10px', py: '6px', border: 'none', fontFamily: 'inherit', fontSize: 12, cursor: 'pointer',
-                            borderLeft: i === 0 ? 'none' : '1px solid', borderLeftColor: 'divider',
-                            bgcolor: pressed ? softBg('primary') : 'background.paper',
-                            color: pressed ? 'primary.main' : 'text.secondary', fontWeight: pressed ? 700 : 500,
-                            '&:hover': { color: 'primary.main' },
-                        }}
-                    >
-                        <Box component="span" aria-hidden sx={{ fontSize: 13, lineHeight: 1 }}>{o.icon}</Box>
-                        {o.label}
-                    </Box>
-                )
-            })}
-        </Box>
-    )
-}
 
 /** The grid's last cell in a group the viewer runs: sized like the cards beside it, not taller. */
 function AddCard({ onClick, personal = false }: { onClick: () => void; personal?: boolean }) {

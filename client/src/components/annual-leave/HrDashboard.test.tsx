@@ -123,8 +123,8 @@ beforeEach(() => {
     ])
 })
 
-function renderAs(user: UserInfo) {
-    mobx.useStore.mockReturnValue({ authStore: { user }, uiStore: {} } as never)
+function renderAs(user: UserInfo, dashboardView: 'mine' | 'team' = 'mine') {
+    mobx.useStore.mockReturnValue({ authStore: { user }, uiStore: { dashboardView } } as never)
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
         <MemoryRouter initialEntries={['/dashboard']}>
@@ -323,7 +323,7 @@ describe("The manager's dashboard queue", () => {
         api.getAnnualLeaves.mockResolvedValue([
             leave({ id: 'l-mgr', employeeId: 'u-1', employeeName: 'Maria Ioannou', status: 'Pending', startDate: iso(5), endDate: iso(5) }),
         ])
-        renderAs(MANAGER)
+        renderAs(MANAGER, 'team')
         await screen.findByText('Maria Ioannou · Annual Leave')
 
         fireEvent.click(screen.getByRole('button', { name: 'Return' }))
@@ -334,7 +334,7 @@ describe("The manager's dashboard queue", () => {
         api.getAnnualLeaves.mockResolvedValue([
             leave({ id: 'l-hr', employeeId: 'u-1', employeeName: 'Maria Ioannou', status: 'AwaitingHrApproval', startDate: iso(5), endDate: iso(5) }),
         ])
-        renderAs(MANAGER)
+        renderAs(MANAGER, 'team')
         await screen.findByText('Approval queue')
 
         expect(screen.queryByRole('button', { name: 'Return' })).not.toBeInTheDocument()
