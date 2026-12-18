@@ -54,10 +54,10 @@ it('shows who created and last updated an activity, and when', async () => {
     expect(trailOf('Development')).toHaveTextContent('Updated5 Mar 2026, 10:00 · Sam Admin')
 })
 
-it('reads "—" for an unknown creation date and "Never" for an activity not yet edited', async () => {
+it('reads "Not recorded" for an unknown creation date and "Never" for an activity not yet edited', async () => {
     api.getProjectActivityTypes.mockResolvedValue([activity(1, 'Development')])
     await renderPanel()
 
-    expect(trailOf('Development')).toHaveTextContent('Created—')
+    expect(trailOf('Development')).toHaveTextContent('CreatedNot recorded')
     expect(trailOf('Development')).toHaveTextContent('UpdatedNever')
 })
