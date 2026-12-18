@@ -106,13 +106,13 @@ it('reports how many projects declare each component', async () => {
 
     // Cards are sorted by name: DM, jDocs, Lasernet. Lasernet's single project
     // is there for the singular.
-    const usage = screen.getAllByText(/Declared by/)
+    const usage = screen.getAllByText(/Used by/)
         .map((el) => el.textContent?.replace(/\s+/g, ' ').trim())
 
     expect(usage).toEqual([
-        'Declared by 3 projects',
-        'Declared by 0 projects',
-        'Declared by 1 project',
+        'Used by 3 projects',
+        'Used by 0 projects',
+        'Used by 1 project',
     ])
 })
 
