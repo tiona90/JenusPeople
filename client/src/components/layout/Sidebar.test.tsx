@@ -180,8 +180,8 @@ describe('Navigation offered to each administrator role', () => {
     })
 })
 
-function renderSidebarAs(user: UserInfo, path = '/dashboard') {
-    mobx.useStore.mockReturnValue({ authStore: { user }, uiStore: { sidebarMode: 'light' } } as never)
+function renderSidebarAs(user: UserInfo, path = '/dashboard', dashboardView: 'mine' | 'team' = 'team') {
+    mobx.useStore.mockReturnValue({ authStore: { user }, uiStore: { sidebarMode: 'light', dashboardView } } as never)
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
         <MemoryRouter initialEntries={[path]}>
@@ -225,7 +225,7 @@ describe('One Timesheets entry for the people who keep one', () => {
     const HR: UserInfo = { ...EMPLOYEE, departmentId: null, roles: ['HR Administrator'] }
 
     it.each([['Employee', EMPLOYEE], ['Manager', MANAGER]])('gives a %s one Timesheets entry and no Submit Timesheet', (_role, user) => {
-        renderSidebarAs(user)
+        renderSidebarAs(user, '/dashboard', 'mine')
         expect(screen.getAllByText('Timesheets')).toHaveLength(1)
         expect(screen.queryByText('Submit Timesheet')).toBeNull()
         expect(screen.queryByText('My Timesheets')).toBeNull()
@@ -234,13 +234,15 @@ describe('One Timesheets entry for the people who keep one', () => {
     it.each([['/timesheets'], ['/new-timesheet']])('highlights Timesheets on %s', (path) => {
         renderSidebarAs(MANAGER, path)
         expect(screen.getByText('Timesheets').closest('[aria-current]')).toHaveAttribute('aria-current', 'page')
-        expect(screen.getByText('Approve Timesheets').closest('[aria-current]')).toBeNull()
+        // The own-pages half is showing, so the team's entry is not drawn at all.
+        expect(screen.queryByText('Approve Timesheets')).toBeNull()
     })
 
     it("does not highlight Timesheets on a Manager's Approve Timesheets", () => {
         renderSidebarAs(MANAGER, '/timesheets-management')
         expect(screen.getByText('Approve Timesheets').closest('[aria-current]')).toHaveAttribute('aria-current', 'page')
-        expect(screen.getByText('Timesheets').closest('[aria-current]')).toBeNull()
+        // The team half is showing, so the manager's own Timesheets entry is not drawn.
+        expect(screen.queryByText('Timesheets')).toBeNull()
     })
 
     it("leaves an HR Administrator's navigation as it was", () => {
@@ -249,5 +251,31 @@ describe('One Timesheets entry for the people who keep one', () => {
         expect(screen.queryByText('My Timesheets')).toBeNull()
         // HR's own entry under Leave & Time is "Approve Timesheets" (the review page), and nothing else.
         expect(screen.getAllByText(/Timesheets/)).toHaveLength(1)
+    })
+})
+
+describe("A Manager's menu follows the dashboard switch", () => {
+    const MANAGER: UserInfo = { ...EMPLOYEE, roles: ['Manager'] }
+
+    it('shows only their own pages on My work', () => {
+        renderSidebarAs(MANAGER, '/dashboard', 'mine')
+        expect(screen.getByText('My Leave')).toBeInTheDocument()
+        expect(screen.getByText('Timesheets')).toBeInTheDocument()
+        expect(screen.queryByText('Team Leave')).toBeNull()
+        expect(screen.queryByText('Approved Projects')).toBeNull()
+        expect(screen.getByText('Dashboard')).toBeInTheDocument()
+    })
+
+    it("shows only their team's pages on My team", () => {
+        renderSidebarAs(MANAGER, '/dashboard', 'team')
+        expect(screen.getByText('Team Leave')).toBeInTheDocument()
+        expect(screen.getByText('Approved Projects')).toBeInTheDocument()
+        expect(screen.queryByText('My Leave')).toBeNull()
+        expect(screen.getByText('Dashboard')).toBeInTheDocument()
+    })
+
+    it('keeps the half a page belongs to, whatever the switch says', () => {
+        renderSidebarAs(MANAGER, '/team-attendance', 'mine')
+        expect(screen.getByText('Team Attendance').closest('[aria-current]')).toHaveAttribute('aria-current', 'page')
     })
 })

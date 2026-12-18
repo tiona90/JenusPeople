@@ -13,12 +13,11 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { alpha, useTheme, type Theme } from '@mui/material/styles'
-import { LineChart } from '@mui/x-charts/LineChart'
 import {
     approveTimesheet, getAdminUsers, getAnnualLeaves, getAppSettings, getAttendanceHistory,
     getCompanyAttendance, getDepartments, getEmployeeProfiles, getLeaveTypes,
     getMyTimesheets, getProjectActivityTypes, getProjectComponents, getProjects, getProjectTypes,
-    getSystemLogSummary, getTeamAttendance, getTeamAttendanceHistory, getTimesheets, rejectTimesheet, updateLeaveStatus,
+    getSystemLogSummary, getTeamAttendance, getTimesheets, rejectTimesheet, updateLeaveStatus,
 } from '../../lib/api'
 import { approveButtonLabel, approveOutcome, canDecide, canReturn, isHeldForEmployee, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
 import ReturnLeaveDialog from './ReturnLeaveDialog'
@@ -39,7 +38,7 @@ import { useBackAtWork } from '../../lib/use-back-at-work'
 import { ActivityTypesPanel, AdminUsersPanel, AppSettingsPanel, ComponentsPanel, DepartmentsPanel, LeaveTypesPanel, OrgSettingsPanel, ProjectsPanel, ProjectTypesPanel, SystemLogPanel, TaskSettingsPanel } from '..'
 import type {
     AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceHistoryDay, AttendanceIssue, CompanyAttendance, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
-    TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
+    TeamAttendance, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
 } from '../../lib/types'
 import { DonutChart, StatCard, StatGrid } from '../ui'
 import { DONUT_SERIES } from '../../lib/chart-colors'
@@ -487,7 +486,7 @@ function joinParts(parts: React.ReactNode[]) {
 /* MANAGER                                                                  */
 /* ════════════════════════════════════════════════════════════════════════ */
 
-function ManagerDashboard({ user }: { user: UserInfo }) {
+const ManagerDashboard = observer(function ManagerDashboard({ user }: { user: UserInfo }) {
     const { uiStore } = useStore()
     const queryClient = useQueryClient()
     const today = useMemo(() => new Date(), [])
@@ -497,10 +496,12 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
     const { data: leaveTypes = [] } = useQuery({ queryKey: ['leaveTypes'], queryFn: getLeaveTypes })
     const { data: profiles = [] } = useQuery({ queryKey: ['employeeProfiles'], queryFn: getEmployeeProfiles })
     const { data: team } = useQuery({ queryKey: ['attendance', 'team'], queryFn: getTeamAttendance })
-    const { data: teamHistory } = useQuery({ queryKey: ['attendance', 'team', 'history', 30], queryFn: () => getTeamAttendanceHistory(30) })
     const { data: settings } = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings })
 
     const leaveTypeById = useMemo(() => new Map(leaveTypes.map((lt) => [lt.id, lt])), [leaveTypes])
+
+    // Which half is drawn is picked in the topbar.
+    const view = uiStore.dashboardView
 
     // The manager's own EmployeeProfile id. AnnualLeave.employeeId is an Identity
     // user id, but TimesheetDto.employeeId is an EmployeeProfile id, so excluding
@@ -572,9 +573,6 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
 
     // Build queue: merge leaves + timesheets, sort by age
     const now = useNow(60_000)
-    // The manager fills in their own week too: today's hours, and any week left unsubmitted.
-    const timesheetAttention = useTimesheetAttention(user, now)
-    const myAttentionItems = useMemo(() => timesheetAttentionRows(timesheetAttention, uiStore), [timesheetAttention, uiStore])
     const { forSheet } = useWeekTarget()
     const queue = useMemo(
         () => buildApprovalQueue(pendingLeaves, pendingTs, leaveTypeById, conflictMap, now, { isHrAdministrator: false }, (t) => forSheet(t).hours),
@@ -639,6 +637,9 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
         [profiles, user.id, day0, settings?.leaveYearStartMonth],
     )
 
+    // "My work" is the employee's own dashboard, hero and all.
+    if (view === 'mine') return <EmployeeDashboard user={user} />
+
     if (lLoading || tLoading) return <CenterSpinner />
 
     const lateTs = pendingTs.filter((t) => {
@@ -669,12 +670,6 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                     { l: 'On leave', v: team ? `${team.members.filter((m) => m.status === 'leave').length}` : '—' },
                 ]}
             />
-
-            {myAttentionItems.length > 0 && (
-                <ActionCard title="Things needing your attention" icon="⚡" countLabel={`${myAttentionItems.length} item${myAttentionItems.length === 1 ? '' : 's'}`} countTone={myAttentionItems.some((a) => a.tone === 'urgent') ? 'urgent' : 'normal'}>
-                    {myAttentionItems.map((item, i) => <AttentionRow key={i} item={item} />)}
-                </ActionCard>
-            )}
 
             {/* A tile takes its colour only while its count is above zero, as on the HR dashboard. */}
             <StatGrid columns={4}>
@@ -754,15 +749,6 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                 } : undefined}
             />
 
-            <TeamHealthCard leaves={leaves} teamHistory={teamHistory ?? null} />
-
-            <ActionCard title="Quick actions" icon="⚡">
-                <QuickActions tiles={[
-                    { icon: '📝', label: 'My timesheet', sub: 'For this week', onClick: () => uiStore.navigateToNewTimesheet() },
-                    { icon: '🌴', label: 'Apply leave', sub: 'For yourself', onClick: () => uiStore.navigateToApplyLeave() },
-                ]} />
-            </ActionCard>
-
             <RejectDialog
                 target={rejectTarget}
                 onClose={() => setRejectTarget(null)}
@@ -772,7 +758,7 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
             <ReturnLeaveDialog leave={returnTarget} onClose={() => setReturnTarget(null)} />
         </Box>
     )
-}
+})
 
 function buildManagerSummary({ pendingLeaves, pendingTs, urgent, conflicts }: {
     pendingLeaves: number; pendingTs: number; urgent: number; conflicts: number
@@ -2603,136 +2589,6 @@ function TeamSubmissionsCard({ submitted, total, missing }: {
                 </>
             )}
         </ActionCard>
-    )
-}
-
-function TeamHealthCard({ leaves, teamHistory }: {
-    leaves: AnnualLeave[]
-    teamHistory: TeamHistory | null
-}) {
-    const theme = useTheme()
-    const deptPalette = [
-        theme.palette.primary.main,
-        theme.palette.success.main,
-        theme.palette.warning.main,
-        theme.palette.info.main,
-        theme.palette.secondary.main,
-        theme.palette.error.main,
-    ]
-    // Bar chart: total approved leave days per department over the last 6 months.
-    const leaveByDept = useMemo(() => {
-        const cutoff = new Date()
-        cutoff.setMonth(cutoff.getMonth() - 6)
-        cutoff.setHours(0, 0, 0, 0)
-        const map = new Map<string, number>()
-        for (const l of leaves) {
-            if (l.status !== 'Approved') continue
-            if (new Date(l.startDate) < cutoff) continue
-            const dept = l.departmentName || 'Unassigned'
-            map.set(dept, (map.get(dept) ?? 0) + l.totalDays)
-        }
-        return [...map.entries()]
-            .map(([name, days]) => ({ name, days }))
-            .sort((a, b) => b.days - a.days)
-    }, [leaves])
-
-    // Line chart: per-member check-in hour over last 30 days. Each member
-    // gets a series; null check-in days (weekend / leave / absent) render as
-    // gaps so a "drift later" pattern is easy to spot visually.
-    const lineSeries = useMemo(() => {
-        if (!teamHistory?.members?.length) return { dates: [], series: [] }
-        const dates = teamHistory.members[0]?.days.map((d) => d.date) ?? []
-        const series = teamHistory.members.map((m) => ({
-            label: m.employeeName,
-            data: m.days.map((d) => d.checkInMinutesFromMidnight),
-            showMark: false,
-            connectNulls: false,
-        }))
-        return { dates, series }
-    }, [teamHistory])
-
-    const noLeaveData = leaveByDept.length === 0
-    const noCheckInData = lineSeries.series.length === 0
-        || lineSeries.series.every((s) => s.data.every((v) => v == null))
-
-    // y-axis bounds for the check-in chart. A fixed 06:00–12:00 window silently
-    // dropped anyone checking in outside it — the line vanished while the axis
-    // and legend still drew — so bracket the real values to the whole hour
-    // either side, with a two-hour floor on the span so a tight cluster of
-    // check-ins still gets a readable axis.
-    const checkInBounds = useMemo(() => {
-        const values = lineSeries.series
-            .flatMap((s) => s.data)
-            .filter((v): v is number => v != null)
-        if (values.length === 0) return { min: 6 * 60, max: 12 * 60 }
-        let min = Math.max(0, (Math.floor(Math.min(...values) / 60) - 1) * 60)
-        let max = Math.min(24 * 60, (Math.ceil(Math.max(...values) / 60) + 1) * 60)
-        if (max - min < 120) {
-            max = Math.min(24 * 60, min + 120)
-            min = Math.max(0, max - 120)
-        }
-        return { min, max }
-    }, [lineSeries])
-
-    // y-axis tick labels for the line chart: minutes-from-midnight → "HH:mm".
-    const formatMinutes = (mins: number | null) => {
-        if (mins == null) return ''
-        const h = Math.floor(mins / 60)
-        const m = Math.floor(mins % 60)
-        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-    }
-
-    const shortDate = (iso: string) => {
-        const d = new Date(iso)
-        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-    }
-
-    const leaveSlices = leaveByDept.map((d, i) => ({ label: d.name, value: d.days, color: deptPalette[i % deptPalette.length] }))
-    const totalDays = leaveByDept.reduce((n, d) => n + d.days, 0)
-
-    return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: '14px', mb: '14px' }}>
-            <ActionCard title="Leave taken by department" icon="🏖️" countLabel="last 6 months">
-                {noLeaveData ? (
-                    <Box sx={{ fontSize: 12, color: 'text.disabled', textAlign: 'center', py: '40px' }}>
-                        No approved leave in the last 6 months.
-                    </Box>
-                ) : (
-                    <DonutChart
-                        centerLabel="days"
-                        ariaLabel={`${totalDays} days of leave: ${leaveByDept.map((d) => `${d.days} ${d.name}`).join(', ')}`}
-                        slices={leaveSlices}
-                    />
-                )}
-            </ActionCard>
-
-            <Box sx={{ gridColumn: { lg: 'span 2' }, display: 'grid' }}>
-                <ActionCard title="Check-in time per member" icon="⏰" countLabel="last 30 days">
-                    {noCheckInData ? (
-                        <Box sx={{ fontSize: 12, color: 'text.disabled', textAlign: 'center', py: '40px' }}>
-                            Not enough attendance data yet.
-                        </Box>
-                    ) : (
-                        <LineChart
-                            height={200}
-                            xAxis={[{
-                                scaleType: 'point',
-                                data: lineSeries.dates,
-                                valueFormatter: shortDate,
-                            }]}
-                            yAxis={[{
-                                min: checkInBounds.min,
-                                max: checkInBounds.max,
-                                valueFormatter: (v: number) => formatMinutes(v),
-                                label: 'Check-in',
-                            }]}
-                            series={lineSeries.series}
-                            margin={{ top: 12, bottom: 40, left: 56, right: 12 }}
-                        />
-                    )}
-                </ActionCard>
-            </Box>
-        </Box>
     )
 }
 
