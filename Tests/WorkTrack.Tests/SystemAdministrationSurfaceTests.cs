@@ -64,6 +64,10 @@ public class SystemAdministrationSurfaceTests
     // Also a read: the faults the system hit, which the System Administrator's bell
     // lists. Keeping the system running is theirs alone.
     [InlineData(typeof(SystemErrorsController), nameof(SystemErrorsController.GetSystemErrors))]
+    [InlineData(typeof(SystemErrorsController), nameof(SystemErrorsController.ClearLog))]
+    // Also a read: the server log, whose lines carry user ids and exception text.
+    [InlineData(typeof(SystemLogController), nameof(SystemLogController.GetLog))]
+    [InlineData(typeof(SystemLogController), nameof(SystemLogController.GetLogSummary))]
     public void Configuration_writes_are_System_Administrator_only(Type controller, string action)
     {
         var gates = GatesOn(controller, action).ToList();

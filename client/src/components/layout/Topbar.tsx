@@ -155,7 +155,7 @@ const Topbar = observer(function Topbar() {
 
     const { data: systemErrors, isLoading: isLoadingSystemErrors } = useQuery({
         queryKey: ['systemErrors'],
-        queryFn: getSystemErrors,
+        queryFn: () => getSystemErrors(),
         enabled: authStore.isAuthenticated && shouldUseSystemNotifications,
         refetchInterval: authStore.isAuthenticated && shouldUseSystemNotifications ? notificationRefreshMs : false,
     })

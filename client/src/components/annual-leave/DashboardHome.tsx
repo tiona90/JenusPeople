@@ -19,7 +19,7 @@ import {
     approveTimesheet, getAdminUsers, getAnnualLeaves, getAppSettings,
     getCompanyAttendance, getDepartments, getEmployeeProfiles, getLeaveTypes,
     getMyTimesheets, getProjectActivityTypes, getProjectComponents, getProjects, getProjectTypes,
-    getTeamAttendance, getTeamAttendanceHistory, getTimesheets, rejectTimesheet, updateLeaveStatus,
+    getSystemLogSummary, getTeamAttendance, getTeamAttendanceHistory, getTimesheets, rejectTimesheet, updateLeaveStatus,
 } from '../../lib/api'
 import { approveButtonLabel, approveOutcome, canDecide, canReturn, isHeldForEmployee, isOpenStatus, isReturned, isTimesheetWithManager, isWithManager, type ApprovalViewer } from '../../lib/approval-stage'
 import ReturnLeaveDialog from './ReturnLeaveDialog'
@@ -46,11 +46,16 @@ import type {
     AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceIssue, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
     RecentActivity, TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
 } from '../../lib/types'
-import { StatCard, StatGrid } from '../ui'
+import { DonutChart, StatCard, StatGrid } from '../ui'
+import { DONUT_SERIES } from '../../lib/chart-colors'
 import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
+import SpeedRoundedIcon from '@mui/icons-material/SpeedRounded'
+import SyncAltRoundedIcon from '@mui/icons-material/SyncAltRounded'
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
+import BugReportRoundedIcon from '@mui/icons-material/BugReportRounded'
 import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
@@ -740,6 +745,8 @@ function AdminDashboard({ user: _user }: { user: UserInfo }) {
                 />
             </StatGrid>
 
+            <SystemHealth />
+
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
                 <ActionCard
                     title="People by department"
@@ -824,7 +831,157 @@ function AdminDashboard({ user: _user }: { user: UserInfo }) {
                     )}
                 </ActionCard>
             </Box>
+
+            <SystemCharts roles={workspace.roles} />
         </Box>
+    )
+}
+
+/**
+ * How the API has behaved today, from the server log (`GET /api/systemlog/summary`):
+ * traffic, failures, response times, the slowest routes and the newest errors. The
+ * rest of this dashboard is about the workspace's data; this is about the system
+ * running it. Refreshes every 30 seconds, and says nothing rather than zeros when the
+ * summary cannot be read.
+ */
+function SystemHealth() {
+    const { uiStore } = useStore()
+    const { data } = useQuery({ queryKey: ['systemLog', 'summary'], queryFn: getSystemLogSummary, refetchInterval: 30000 })
+    if (!data) return null
+
+    const failedShare = data.requests > 0 ? (data.serverErrors / data.requests) * 100 : 0
+    const slow = data.p95Ms > 1000
+
+    return (
+        <>
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<SyncAltRoundedIcon />} tone="primary"
+                    label="API requests"
+                    value={data.requests.toLocaleString()}
+                    sub={data.date ? `on ${data.date} · ${data.clientErrors.toLocaleString()} rejected (4xx)` : 'no log file yet'}
+                />
+                <StatCard
+                    icon={<SpeedRoundedIcon />} tone={slow ? 'warning' : 'success'}
+                    label="Response time"
+                    value={`${Math.round(data.averageMs)} ms`}
+                    sub={`average · 95% under ${Math.round(data.p95Ms)} ms`}
+                />
+                <StatCard
+                    icon={<ErrorOutlineRoundedIcon />} tone={data.serverErrors > 0 ? 'error' : 'neutral'}
+                    label="Failed requests"
+                    value={data.serverErrors.toLocaleString()}
+                    sub={data.serverErrors === 0 ? 'no server errors (5xx)' : `${failedShare.toFixed(1)}% of requests ended in a 5xx`}
+                />
+                <StatCard
+                    icon={<BugReportRoundedIcon />} tone={data.errorCount > 0 ? 'error' : 'neutral'}
+                    label="Errors logged"
+                    value={data.errorCount.toLocaleString()}
+                    sub={`${data.warningCount.toLocaleString()} warning${data.warningCount === 1 ? '' : 's'}`}
+                    onClick={() => uiStore.navigateToAdminSection('system-log')}
+                />
+            </StatGrid>
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
+                <ActionCard title="Slowest endpoints" icon="🐢" countLabel={data.slowest.length > 0 ? 'by average time' : undefined}>
+                    {data.slowest.length === 0 ? (
+                        <Box sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: '12px' }}>No API requests logged yet.</Box>
+                    ) : data.slowest.map((e, i) => (
+                        <Box key={e.endpoint} sx={{
+                            display: 'grid', gridTemplateColumns: '1fr auto', gap: '10px', alignItems: 'center',
+                            py: '8px', borderBottom: i === data.slowest.length - 1 ? 'none' : '1px solid', borderColor: 'divider',
+                        }}>
+                            <Box sx={{ minWidth: 0 }}>
+                                <Box sx={{ fontSize: 12, fontFamily: 'monospace', color: 'text.primary', wordBreak: 'break-all' }}>{e.endpoint}</Box>
+                                <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '2px' }}>
+                                    {e.requests.toLocaleString()} request{e.requests === 1 ? '' : 's'} · slowest {Math.round(e.maxMs)} ms
+                                </Box>
+                            </Box>
+                            <Box sx={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', color: e.averageMs > 1000 ? 'warning.dark' : 'text.primary' }}>
+                                {Math.round(e.averageMs)} ms
+                            </Box>
+                        </Box>
+                    ))}
+                </ActionCard>
+
+                <ActionCard
+                    title="Recent errors"
+                    icon="🐞"
+                    countLabel={data.errorCount > 0 ? `${data.errorCount.toLocaleString()} today` : undefined}
+                    countTone="urgent"
+                    action={<OutlineBtn onClick={() => uiStore.navigateToAdminSection('system-log')}>System Log</OutlineBtn>}
+                >
+                    {data.recentErrors.length === 0 ? (
+                        <Box sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: '12px' }}>✓ No errors logged{data.date ? ` on ${data.date}` : ''}.</Box>
+                    ) : data.recentErrors.map((e, i) => (
+                        <Box key={`${e.timestampUtc}-${i}`} sx={{
+                            py: '8px', borderBottom: i === data.recentErrors.length - 1 ? 'none' : '1px solid', borderColor: 'divider',
+                        }}>
+                            <Box sx={{ fontSize: 12, color: 'text.primary', wordBreak: 'break-word' }}>{e.message}</Box>
+                            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '2px' }}>
+                                {new Date(e.timestampUtc.endsWith('Z') ? e.timestampUtc : `${e.timestampUtc}Z`).toLocaleTimeString([], { hour12: false })}
+                                {e.correlationId ? ` · ${e.correlationId}` : ''}
+                            </Box>
+                        </Box>
+                    ))}
+                </ActionCard>
+            </Box>
+        </>
+    )
+}
+
+/**
+ * The rings that close the System Administrator's dashboard: how today's requests ended,
+ * what the log is made of, and who the accounts are. They read the same summary as
+ * `SystemHealth` (one shared query), and say nothing until it arrives.
+ */
+function SystemCharts({ roles }: { roles: WorkspaceOverview['roles'] }) {
+    const theme = useTheme()
+    const series = DONUT_SERIES[theme.palette.mode]
+    const { data } = useQuery({ queryKey: ['systemLog', 'summary'], queryFn: getSystemLogSummary, refetchInterval: 30000 })
+    if (!data) return null
+
+    // Everything that was not rejected or failed (a redirect is not a failure).
+    const okRequests = Math.max(data.requests - data.clientErrors - data.serverErrors, 0)
+    const infoLines = Math.max(data.totalLines - data.warningCount - data.errorCount, 0)
+
+    return (
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: '14px', mb: '14px' }}>
+                <ActionCard title="Requests by outcome" icon="🔁">
+                    <DonutChart
+                        centerLabel="requests"
+                        ariaLabel={`${data.requests} requests: ${okRequests} succeeded, ${data.clientErrors} rejected, ${data.serverErrors} failed`}
+                        slices={[
+                            { label: 'Succeeded', value: okRequests, color: theme.palette.success.main },
+                            { label: 'Rejected (4xx)', value: data.clientErrors, color: theme.palette.warning.main },
+                            { label: 'Failed (5xx)', value: data.serverErrors, color: theme.palette.error.main },
+                        ]}
+                    />
+                </ActionCard>
+                <ActionCard title="Log lines by level" icon="📜">
+                    <DonutChart
+                        centerLabel="lines"
+                        ariaLabel={`${data.totalLines} log lines: ${infoLines} information, ${data.warningCount} warnings, ${data.errorCount} errors`}
+                        slices={[
+                            { label: 'Information', value: infoLines, color: theme.palette.info.main },
+                            { label: 'Warnings', value: data.warningCount, color: theme.palette.warning.main },
+                            { label: 'Errors', value: data.errorCount, color: theme.palette.error.main },
+                        ]}
+                    />
+                </ActionCard>
+                <ActionCard title="Accounts by role" icon="🪪">
+                    <DonutChart
+                        centerLabel="accounts"
+                        ariaLabel={`${roles.employees} employees, ${roles.managers} managers, ${roles.hrAdmins} HR administrators, ${roles.systemAdmins} system administrators`}
+                        slices={[
+                            { label: 'Employees', value: roles.employees, color: series[0] },
+                            { label: 'Managers', value: roles.managers, color: series[1] },
+                            { label: 'HR administrators', value: roles.hrAdmins, color: series[2] },
+                            { label: 'System administrators', value: roles.systemAdmins, color: series[3] },
+                        ]}
+                    />
+                </ActionCard>
+            </Box>
     )
 }
 

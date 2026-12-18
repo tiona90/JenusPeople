@@ -1,3 +1,4 @@
+using Application.SystemErrors.Commands;
 using Application.SystemErrors.DTOs;
 using Application.SystemErrors.Queries;
 using Asp.Versioning;
@@ -19,5 +20,13 @@ public class SystemErrorsController : BaseApiController
     public async Task<ActionResult<List<SystemErrorDto>>> GetSystemErrors([FromQuery] int take = GetSystemErrorList.DefaultTake)
     {
         return await Mediator.Send(new GetSystemErrorList.Query { Take = take });
+    }
+
+    // Empties the System Log. System Administrator only, like the read.
+    [HttpDelete]
+    [Authorize(Roles = AppRoles.SystemAdministrator)]
+    public async Task<ActionResult> ClearLog()
+    {
+        return HandleResult(await Mediator.Send(new ClearSystemErrors.Command()));
     }
 }
