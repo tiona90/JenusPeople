@@ -46,6 +46,15 @@ import type {
     AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceIssue, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
     RecentActivity, TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
 } from '../../lib/types'
+import { StatCard, StatGrid } from '../ui'
+import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
+import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
+import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
+import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
+import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded'
 
 
 // Soft semantic-tint backgrounds used for status pills, alerts, and hover states.
@@ -699,40 +708,37 @@ function AdminDashboard({ user: _user }: { user: UserInfo }) {
                 ]}
             />
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' }, gap: '12px', mb: '14px' }}>
-                <Gauge
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<ManageAccountsRoundedIcon />} tone="primary"
                     label="Accounts"
-                    big={`${workspace.active.length}`}
-                    bigColor="primary.main"
+                    value={`${workspace.active.length}`}
                     sub={`${workspace.deactivated.length} deactivated · ${workspace.invitesPending.length} invite${workspace.invitesPending.length === 1 ? '' : 's'} pending`}
-                    barColor="primary.main"
-                    barPct={users.length > 0 ? (workspace.active.length / users.length) * 100 : 0}
+                    progress={users.length > 0 ? (workspace.active.length / users.length) * 100 : 0}
                 />
-                <Gauge
+                <StatCard
+                    icon={<GroupsRoundedIcon />} tone="success"
                     label="People"
-                    big={`${workspace.roles.employees}`}
-                    bigColor="success.main"
+                    value={`${workspace.roles.employees}`}
                     sub={`employees · ${workspace.roles.managers} manager${workspace.roles.managers === 1 ? '' : 's'} · ${workspace.roles.hrAdmins} HR · ${workspace.roles.systemAdmins} system`}
-                    barColor="success.main"
-                    barPct={workspace.active.length > 0 ? (workspace.roles.employees / workspace.active.length) * 100 : 0}
+                    progress={workspace.active.length > 0 ? (workspace.roles.employees / workspace.active.length) * 100 : 0}
                 />
-                <Gauge
+                <StatCard
+                    icon={<ApartmentRoundedIcon />}
+                    tone={workspace.withoutManager.length > 0 ? 'warning' : 'success'}
                     label="Departments"
-                    big={`${workspace.activeDepartments.length}`}
-                    bigColor={workspace.withoutManager.length > 0 ? 'warning.main' : 'text.primary'}
+                    value={`${workspace.activeDepartments.length}`}
                     sub={`${workspace.withoutManager.length} without a manager · ${workspace.emptyDepartments.length} empty`}
-                    barColor="warning.main"
-                    barPct={workspace.activeDepartments.length > 0 ? ((workspace.activeDepartments.length - workspace.withoutManager.length) / workspace.activeDepartments.length) * 100 : 0}
+                    progress={workspace.activeDepartments.length > 0 ? ((workspace.activeDepartments.length - workspace.withoutManager.length) / workspace.activeDepartments.length) * 100 : 0}
                 />
-                <Gauge
+                <StatCard
+                    icon={<TuneRoundedIcon />} tone="secondary"
                     label="Configuration"
-                    big={`${activeProjects}`}
-                    bigColor="secondary.main"
+                    value={`${activeProjects}`}
                     sub={`projects · ${activeLeaveTypes} leave types · ${activeActivities} activities · ${activeComponents} components · ${activeProjectTypes} project types`}
-                    barColor="secondary.main"
-                    barPct={projects.length > 0 ? (activeProjects / projects.length) * 100 : 0}
+                    progress={projects.length > 0 ? (activeProjects / projects.length) * 100 : 0}
                 />
-            </Box>
+            </StatGrid>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
                 <ActionCard
@@ -1054,40 +1060,35 @@ function HrDashboard({ user }: { user: UserInfo }) {
                 ]}
             />
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' }, gap: '12px', mb: '14px' }}>
-                <Gauge
+            {/* A tile takes its colour only while its count is above zero, as on Leave Management. */}
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<HourglassEmptyRoundedIcon />} tone={pendingLeaves.length > 0 ? 'warning' : 'neutral'}
                     label="Leave awaiting decision"
-                    big={`${pendingLeaves.length}`}
-                    bigColor={pendingLeaves.length > 0 ? 'warning.main' : 'success.main'}
+                    value={`${pendingLeaves.length}`}
                     sub={pendingLeaves.length === 0 ? 'Nothing waiting' : `${awaitingDocument} need a document · oldest ${oldestPending ? formatRelativeAge(new Date(oldestPending)) : '—'}`}
-                    barColor="warning.main"
-                    barPct={Math.min(100, pendingLeaves.length * 10)}
                 />
-                <Gauge
+                <StatCard
+                    icon={<FactCheckRoundedIcon />} tone={pendingTs.length > 0 ? 'primary' : 'neutral'}
                     label="Timesheets to review"
-                    big={`${pendingTs.length}`}
-                    bigColor={pendingTs.length > 0 ? 'primary.main' : 'success.main'}
+                    value={`${pendingTs.length}`}
                     sub={pendingTs.length === 0 ? 'Nothing waiting' : `${lateTs} submitted late`}
-                    barColor="primary.main"
-                    barPct={Math.min(100, pendingTs.length * 10)}
                 />
-                <Gauge
+                <StatCard
+                    icon={<BeachAccessRoundedIcon />} tone={awayToday > 0 ? 'info' : 'neutral'}
                     label="Away today"
-                    big={`${awayToday}`}
-                    bigColor="success.main"
+                    value={`${awayToday}`}
                     sub={tracked > 0 ? `of ${tracked} employees · ${startingThisWeek} more start in the next 7 days` : `${startingThisWeek} more start in the next 7 days`}
-                    barColor="success.main"
-                    barPct={tracked > 0 ? (awayToday / tracked) * 100 : 0}
+                    progress={tracked > 0 ? (awayToday / tracked) * 100 : 0}
                 />
-                <Gauge
+                <StatCard
+                    icon={<AccountBalanceWalletRoundedIcon />} tone={balanceWatch.length > 0 ? 'error' : 'neutral'}
                     label="Balances to watch"
-                    big={`${balanceWatch.length}`}
-                    bigColor={balanceWatch.length > 0 ? 'error.main' : 'success.main'}
+                    value={`${balanceWatch.length}`}
                     sub={balanceWatch.length === 0 ? 'Everyone on track' : `${balanceWatch.filter((b) => b.flag === 'low').length} running low · ${balanceWatch.filter((b) => b.flag === 'unused').length} barely used`}
-                    barColor="error.main"
-                    barPct={tracked > 0 ? (balanceWatch.length / tracked) * 100 : 0}
+                    progress={tracked > 0 ? (balanceWatch.length / tracked) * 100 : 0}
                 />
-            </Box>
+            </StatGrid>
 
             <ApprovalQueueCard
                 queue={queue.slice(0, 6)}
@@ -2407,25 +2408,6 @@ function TeamHealthCard({ leaves, teamHistory }: {
 }
 
 /* ── System Administrator-only ───────────────────────────────────────────────────────── */
-
-function Gauge({ label, big, bigColor, sub, barColor, barPct }: {
-    label: string; big: string; bigColor?: string; sub: string; barColor: string; barPct: number
-}) {
-    return (
-        <Box sx={{
-            bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px',
-        }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: 26, fontWeight: 700, color: bigColor ?? 'text.primary', lineHeight: 1, mb: '6px' }}>{big}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mb: '8px' }}>{sub}</Box>
-            <Box sx={{ height: 4, bgcolor: 'action.hover', borderRadius: '2px', overflow: 'hidden' }}>
-                <Box sx={{ height: '100%', bgcolor: barColor, borderRadius: '2px', width: `${Math.min(100, barPct)}%` }} />
-            </Box>
-        </Box>
-    )
-}
 
 function DepartmentHealthCard({ departments, leaves, timesheets, onLive }: {
     departments: DepartmentAttendance[]

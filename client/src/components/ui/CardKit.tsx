@@ -15,22 +15,8 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
     )
 }
 
-export function StatCard({ label, value, sub, valueColor }: {
-    label: string
-    value: string
-    sub: string
-    valueColor?: string
-}) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: 26, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
-        </Box>
-    )
-}
+/** The page-level summary tile now lives in `./StatCard`, shared by every page. */
+export { StatCard } from './StatCard'
 
 /** One cell of the three-up strip near the foot of a card. */
 export function CardStat({ label, value, sub, valueColor }: {

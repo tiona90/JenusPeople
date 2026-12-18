@@ -34,7 +34,7 @@ import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import type {
     AnnualLeave, EmployeeProfile, LeaveStatusHistory, LeaveType, UserInfo,
 } from '../../lib/types'
-import { ActionBtn, RejectReasonDialog } from '../ui'
+import { ActionBtn, RejectReasonDialog, StatCard, StatGrid } from '../ui'
 import ReturnLeaveDialog from './ReturnLeaveDialog'
 import Heatmap from './Heatmap'
 import DeptBreakdown from './DeptBreakdown'
@@ -621,21 +621,18 @@ const AllLeaveAdminPage = observer(function AllLeaveAdminPage({ user }: { user: 
                     : `${toDecide} leave ${toDecide === 1 ? 'request is' : 'requests are'} waiting for your decision. Click a row to see the reason, cover and history.`}
             </Box>
 
-            {/* Summary stats */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
-                <StatCard label="Awaiting review" value={String(counts.pending)} tone="warning"
+            {/* Summary stats. A tile takes its colour only while its count is above
+                zero: a 0 in red reads as an alarm about nothing. */}
+            <StatGrid columns={4}>
+                <StatCard label="Awaiting review" value={String(counts.pending)} tone={counts.pending > 0 ? 'warning' : 'neutral'}
                           icon={<HourglassEmptyRoundedIcon />} sub={counts.pending === 1 ? 'request pending' : 'requests pending'} />
-                <StatCard label="Need attention" value={String(counts.attention)} tone="error"
+                <StatCard label="Need attention" value={String(counts.attention)} tone={counts.attention > 0 ? 'error' : 'neutral'}
                           icon={<WarningAmberRoundedIcon />} sub={`${counts.urgent} urgent · ${counts.conflict} conflicts`} />
-                <StatCard label="Days off this month" value={String(daysOffThisMonth)} tone="primary"
+                <StatCard label="Days off this month" value={String(daysOffThisMonth)} tone={daysOffThisMonth > 0 ? 'primary' : 'neutral'}
                           icon={<EventRoundedIcon />} sub="approved, all departments" />
-                <StatCard label="On leave today" value={String(onLeaveToday)} tone="success"
+                <StatCard label="On leave today" value={String(onLeaveToday)} tone={onLeaveToday > 0 ? 'info' : 'neutral'}
                           icon={<BeachAccessRoundedIcon />} sub={onLeaveToday === 1 ? 'person out today' : 'people out today'} />
-            </Box>
+            </StatGrid>
 
             {/* Dept breakdown */}
             <DeptBreakdown stats={deptStats} totalUsed={totalUsed} totalAllowance={totalAllowance} onFilter={(d) => setDeptFilter(d)} />
@@ -894,37 +891,6 @@ export default AllLeaveAdminPage
 /* ═══════════════════════════════════════════════════════════════════════ */
 /* Subcomponents                                                            */
 /* ═══════════════════════════════════════════════════════════════════════ */
-
-/* Label, value, caption — three children, in that order (the tests read a card by
-   that shape). The tone colours the value and the icon chip only while the value is
-   above zero: a 0 in red reads as an alarm about nothing. */
-function StatCard({ label, value, sub, tone, icon }: {
-    label: string
-    value: string
-    sub: string
-    tone: SemanticPalette
-    icon: React.ReactNode
-}) {
-    const lit = Number(value) > 0
-    return (
-        <Box sx={{
-            bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider',
-            borderRadius: '10px', p: '14px 16px',
-        }}>
-            <Box sx={{ fontSize: 11.5, fontWeight: 600, color: 'text.secondary', mb: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Box component="span" aria-hidden sx={{
-                    width: 24, height: 24, borderRadius: '7px', flexShrink: 0,
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    bgcolor: lit ? softBg(tone) : 'action.hover', color: lit ? `${tone}.dark` : 'text.disabled',
-                    '& svg': { fontSize: 15 },
-                }}>{icon}</Box>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: 24, fontWeight: 700, color: lit ? `${tone}.dark` : 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11.5, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
-        </Box>
-    )
-}
 
 function BulkBar({ count, onClear, onApprove, onReject, disabled }: {
     count: number; onClear: () => void; onApprove: () => void; onReject: () => void; disabled: boolean

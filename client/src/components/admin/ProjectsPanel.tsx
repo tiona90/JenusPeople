@@ -15,7 +15,7 @@ import {
     AppDialogTitle,
     cancelBtnSx,
     saveBtnSx,
-    SweetAlert,
+    SweetAlert, StatCard, StatGrid,
 } from '../ui'
 import {
     createProject,
@@ -29,7 +29,7 @@ import {
 } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { softBg } from '../../lib/theme-tokens'
-import { CardStat, OutlineBtn, SelectFilter, StatCard } from '../ui/CardKit'
+import { CardStat, OutlineBtn, SelectFilter } from '../ui/CardKit'
 import { CODE_COLORS, avatarBg, initials } from '../../lib/card-kit'
 import type {
     Department,
@@ -40,6 +40,11 @@ import type {
     ProjectType,
     UpsertProjectRequest,
 } from '../../lib/types'
+import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 
 /* ─── tokens ─────────────────────────────────────────────────────────────── */
 
@@ -174,39 +179,37 @@ function ProjectsPanel() {
             )}
 
             {/* Stats row */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
+            <StatGrid columns={4}>
                 <StatCard
-                    label="📁 Active Projects"
+                    icon={<FolderRoundedIcon />} tone="primary"
+                    label="Active projects"
                     value={String(counts.active)}
                     sub={`of ${projects.length} total · ${counts.onHold} on hold · ${counts.inactive} archived`}
                 />
                 <StatCard
-                    label="⏱ Hours Logged YTD"
+                    icon={<ScheduleRoundedIcon />} tone="info"
+                    label="Hours logged YTD"
                     value={counts.totalHoursYTD.toLocaleString()}
-                    valueColor={'primary.main'}
                     sub={`across all projects${counts.active > 0
                         ? ` · avg ${Math.round(counts.totalHoursYTD / counts.active)} per active`
                         : ''}`}
                 />
                 <StatCard
-                    label="👥 Team Members"
+                    icon={<GroupsRoundedIcon />} tone="success"
+                    label="Team members"
                     value={String(counts.members)}
-                    valueColor={'success.main'}
                     sub="contributing across all projects"
                 />
                 <StatCard
-                    label="⚠️ Low Activity"
+                    icon={counts.lowActivity > 0 ? <WarningAmberRoundedIcon /> : <CheckCircleRoundedIcon />}
+                    tone={counts.lowActivity > 0 ? 'warning' : 'success'}
+                    label="Low activity"
                     value={String(counts.lowActivity)}
-                    valueColor={counts.lowActivity > 0 ? 'warning.main' : 'success.main'}
                     sub={counts.lowActivity === 0
                         ? 'all projects on track'
                         : `active project${counts.lowActivity === 1 ? '' : 's'} with no hours ${period === 'week' ? 'this week' : 'this month'}`}
                 />
-            </Box>
+            </StatGrid>
 
             {/* Toolbar */}
             <Box sx={{

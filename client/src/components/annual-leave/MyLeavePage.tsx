@@ -35,9 +35,13 @@ import { buildLeaveBalanceRows } from '../../lib/leave-balance-rows'
 import { useStore } from '../../lib/mobx'
 import type { AnnualLeave, AnnualLeaveStatus, ChildLeaveEntitlement, LeaveStatusHistory, UserInfo } from '../../lib/types'
 import AnnualLeaveForm from './AnnualLeaveForm'
-import { SweetAlert } from '../ui'
+import { SweetAlert, StatCard, StatGrid } from '../ui'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { useBackAtWork } from '../../lib/use-back-at-work'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
+import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
+import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 
 type StatusFilter = 'All' | 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
 
@@ -336,20 +340,21 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
             )}
 
             {/* Mini stats */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
-                <MiniStat label="🌴 Days remaining" value={String(remainingAnnual)} valueColor={'primary.main'}
-                          sub={`of ${entitlement} annual leave${carriedOverLabel(myProfile)}`} />
-                <MiniStat label="⏳ Pending" value={String(tabCounts.Pending)} valueColor="#F59E0B"
+            <StatGrid columns={4}>
+                <StatCard icon={<BeachAccessRoundedIcon />} tone="primary"
+                          label="Days remaining" value={String(remainingAnnual)}
+                          sub={`of ${entitlement} annual leave${carriedOverLabel(myProfile)}`}
+                          progress={entitlement > 0 ? (remainingAnnual / entitlement) * 100 : 0} />
+                <StatCard icon={<HourglassEmptyRoundedIcon />} tone={tabCounts.Pending > 0 ? 'warning' : 'neutral'}
+                          label="Pending" value={String(tabCounts.Pending)}
                           sub={`request${tabCounts.Pending === 1 ? '' : 's'} awaiting approval`} />
-                <MiniStat label={`✓ Taken in ${currentYear}`} value={String(daysTakenThisYear)} valueColor="#22C47A"
+                <StatCard icon={<TaskAltRoundedIcon />} tone="success"
+                          label={`Taken in ${currentYear}`} value={String(daysTakenThisYear)}
                           sub="days · across all types" />
-                <MiniStat label="📅 Until year-end" value={String(yearEndDays)}
+                <StatCard icon={<CalendarMonthRoundedIcon />} tone="info"
+                          label="Until year-end" value={String(yearEndDays)}
                           sub="days left to book" />
-            </Box>
+            </StatGrid>
 
             {/* Hero */}
             <Box sx={{
@@ -612,22 +617,6 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
  */
 function awaitsSomeone(status: AnnualLeaveStatus): boolean {
     return isOpenStatus(status) || isReturned(status)
-}
-
-function MiniStat({ label, value, sub, valueColor }: {
-    label: string; value: string; sub: string; valueColor?: string
-}) {
-    return (
-        <Box sx={{
-            bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px',
-        }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: 22, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>{sub}</Box>
-        </Box>
-    )
 }
 
 function UpcomingCard({ leave, leaveTypeName, today }: {

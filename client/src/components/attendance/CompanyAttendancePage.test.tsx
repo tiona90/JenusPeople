@@ -180,8 +180,10 @@ describe('not-checked-in reads the same on the dashboard and on Company Attendan
     it('states the not-checked-in count without prescribing a follow-up', async () => {
         renderCompanyPage()
 
-        expect(await screen.findByText('Not Checked In')).toBeInTheDocument()
-        expect(screen.getByText('no check-in recorded yet')).toBeInTheDocument()
+        // The tile's label also names a Recent Activity filter option, so reach the
+        // tile through its caption and read the label off the same tile.
+        const caption = await screen.findByText('no check-in recorded yet')
+        expect(caption.parentElement).toHaveTextContent('Not checked in')
         expect(screen.queryByText(/requires follow-up/i)).not.toBeInTheDocument()
     })
 })

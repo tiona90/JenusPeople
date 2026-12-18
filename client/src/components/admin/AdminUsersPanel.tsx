@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { SweetAlert, AppDialog, AppDialogTitle, AppDialogContent, AppDialogActions, cancelBtnSx, saveBtnSx } from '../ui'
+import { SweetAlert, AppDialog, AppDialogTitle, AppDialogContent, AppDialogActions, cancelBtnSx, saveBtnSx, StatCard, StatGrid } from '../ui'
 import { statusPhrase } from '../../lib/approval-stage'
 import Alert from '@mui/material/Alert'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -44,6 +44,9 @@ import type {
     TimesheetStatusHistory, UpsertChildRequest, UserRole,
 } from '../../lib/types'
 import { isAdministrator, isAdministratorRole } from '../../lib/roles'
+import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded'
+import SupervisorAccountRoundedIcon from '@mui/icons-material/SupervisorAccountRounded'
 
 const PROTECTED_ADMIN_EMAIL = 'systemadmin@annualleave.com'
 const ALL_ROLES: UserRole[] = ['System Administrator', 'HR Administrator', 'Manager', 'Employee']
@@ -845,36 +848,32 @@ function AdminUsersPanel() {
             )}
 
             {/* Stats row */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(3, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
-                <Box sx={statCardSx}>
-                    <Box sx={statLabelSx}>👥 Total Users</Box>
-                    <Box sx={{ fontSize: 22, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>{counts.all}</Box>
-                    <Box sx={{ display: 'flex', gap: '12px', mt: '8px', fontSize: 11, color: 'text.secondary', flexWrap: 'wrap' }}>
-                        <RoleDot color="#FEE2E2" label={`${counts.systemAdmins} system admin${counts.systemAdmins === 1 ? '' : 's'}`} />
-                        <RoleDot color="#FEE2E2" label={`${counts.hrAdmins} HR admin${counts.hrAdmins === 1 ? '' : 's'}`} />
-                        <RoleDot color="#FEF3C7" label={`${counts.managers} manager${counts.managers === 1 ? '' : 's'}`} />
-                        <RoleDot color="#DBEAFE" label={`${counts.employees} employee${counts.employees === 1 ? '' : 's'}`} />
-                    </Box>
-                </Box>
-                <Box sx={statCardSx}>
-                    <Box sx={statLabelSx}>📋 With Profile</Box>
-                    <Box sx={{ fontSize: 22, fontWeight: 700, color: 'primary.main', lineHeight: 1 }}>{counts.withProfile}</Box>
-                    <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>
-                        of {counts.all} users have an employee profile
-                    </Box>
-                </Box>
-                <Box sx={statCardSx}>
-                    <Box sx={statLabelSx}>📊 Manager Ratio</Box>
-                    <Box sx={{ fontSize: 22, fontWeight: 700, color: 'primary.main', lineHeight: 1 }}>{managerRatio}</Box>
-                    <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>
-                        {counts.managers} manager{counts.managers === 1 ? '' : 's'} for {counts.employees} employee{counts.employees === 1 ? '' : 's'}
-                    </Box>
-                </Box>
-            </Box>
+            <StatGrid columns={3}>
+                <StatCard
+                    icon={<GroupsRoundedIcon />} tone="primary"
+                    label="Total users"
+                    value={counts.all}
+                    sub={[
+                        `${counts.systemAdmins} system admin${counts.systemAdmins === 1 ? '' : 's'}`,
+                        `${counts.hrAdmins} HR admin${counts.hrAdmins === 1 ? '' : 's'}`,
+                        `${counts.managers} manager${counts.managers === 1 ? '' : 's'}`,
+                        `${counts.employees} employee${counts.employees === 1 ? '' : 's'}`,
+                    ].join(' · ')}
+                />
+                <StatCard
+                    icon={<BadgeRoundedIcon />} tone="info"
+                    label="With profile"
+                    value={counts.withProfile}
+                    sub={`of ${counts.all} users have an employee profile`}
+                    progress={counts.all > 0 ? (counts.withProfile / counts.all) * 100 : 0}
+                />
+                <StatCard
+                    icon={<SupervisorAccountRoundedIcon />} tone="success"
+                    label="Manager ratio"
+                    value={managerRatio}
+                    sub={`${counts.managers} manager${counts.managers === 1 ? '' : 's'} for ${counts.employees} employee${counts.employees === 1 ? '' : 's'}`}
+                />
+            </StatGrid>
 
             {/* Toolbar */}
             <Box sx={{
@@ -1562,24 +1561,6 @@ function HrReach({ user, users, profiles, departments }: {
 /* ════════════════════════════════════════════════════════════════════════ */
 /* Small UI bits                                                            */
 /* ════════════════════════════════════════════════════════════════════════ */
-
-const statCardSx = {
-    bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px',
-} as const
-
-const statLabelSx = {
-    fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em',
-    mb: '6px', display: 'flex', alignItems: 'center', gap: '6px',
-} as const
-
-function RoleDot({ color, label }: { color: string; label: string }) {
-    return (
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color }} />
-            {label}
-        </Box>
-    )
-}
 
 function SelectFilter({ value, onChange, options }: {
     value: string

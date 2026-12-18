@@ -19,8 +19,8 @@ import {
     PRIORITY_LABELS, STATUS_LABELS, boardStatuses, describeLoggedTime, employeeSummary, filterTasks, taskStats, tasksToCsv, todayIso,
     type StatusFilter, type TaskLayout,
 } from '../../lib/work-tasks'
-import { SweetAlert } from '../ui'
-import { SelectFilter, StatCard } from '../ui/CardKit'
+import { StatCard, StatGrid, SweetAlert } from '../ui'
+import { SelectFilter } from '../ui/CardKit'
 import IdlePeoplePanel from './IdlePeoplePanel'
 import SendBackDialog from './SendBackDialog'
 import TaskBoard from './TaskBoard'
@@ -28,6 +28,12 @@ import { TaskCard, type TaskItemProps } from './TaskCard'
 import TaskDetailsDialog from './TaskDetailsDialog'
 import TaskDialog from './TaskDialog'
 import TaskList from './TaskList'
+import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded'
+import PendingActionsRoundedIcon from '@mui/icons-material/PendingActionsRounded'
+import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
+import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded'
 
 /* ─── tokens ─────────────────────────────────────────────────────────────── */
 
@@ -274,54 +280,50 @@ const TasksPage = observer(function TasksPage() {
             )}
 
             {/* Stats row — Managers and HR. An Employee gets one line in the toolbar instead. */}
-            {manages && <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: {
-                    xs: '1fr 1fr',
-                    md: `repeat(${(isHr ? 3 : 4) - (showOverdueTile ? 0 : 1) + (manages && settings.requireCompletionConfirmation ? 1 : 0)}, 1fr)`,
-                },
-                gap: '12px', mb: '14px',
-            }}>
+            {manages && <StatGrid columns={(isHr ? 3 : 4) - (showOverdueTile ? 0 : 1) + (settings.requireCompletionConfirmation ? 1 : 0)}>
                 <Box data-testid="stat-open">
                     <StatCard
-                        label="📋 Open Projects"
+                        icon={<AssignmentRoundedIcon />} tone="primary"
+                        label="Open tasks"
                         value={String(stats.open)}
                         sub={`of ${stats.total} total · ${stats.inProgress} in progress`}
                     />
                 </Box>
-                {manages && settings.requireCompletionConfirmation && <Box data-testid="stat-confirm">
+                {settings.requireCompletionConfirmation && <Box data-testid="stat-confirm">
                     <StatCard
-                        label="🕓 To Confirm"
+                        icon={<PendingActionsRoundedIcon />}
+                        tone={stats.awaitingMyConfirmation > 0 ? 'warning' : 'neutral'}
+                        label="To confirm"
                         value={String(stats.awaitingMyConfirmation)}
-                        valueColor={stats.awaitingMyConfirmation > 0 ? 'warning.main' : undefined}
                         sub="done, waiting for you"
                     />
                 </Box>}
                 {showOverdueTile && <Box data-testid="stat-overdue">
                     <StatCard
-                        label="⏰ Overdue"
+                        icon={stats.overdue > 0 ? <EventBusyRoundedIcon /> : <CheckCircleRoundedIcon />}
+                        tone={stats.overdue > 0 ? 'error' : 'success'}
+                        label="Overdue"
                         value={String(stats.overdue)}
-                        valueColor={stats.overdue > 0 ? 'warning.main' : 'success.main'}
                         sub={stats.overdue === 0 ? 'all on schedule' : `${stats.overdue === 1 ? 'task' : 'tasks'} past the due date`}
                     />
                 </Box>}
                 <Box data-testid="stat-done">
                     <StatCard
-                        label="✅ Done This Month"
+                        icon={<TaskAltRoundedIcon />} tone="success"
+                        label="Done this month"
                         value={String(stats.doneThisMonth)}
-                        valueColor="success.main"
                         sub="completed since the 1st"
                     />
                 </Box>
                 {!isHr && <Box data-testid="stat-mine">
                     <StatCard
-                        label="👤 Assigned To Me"
+                        icon={<PersonOutlineRoundedIcon />} tone="info"
+                        label="Assigned to me"
                         value={String(stats.assignedToMeOpen)}
-                        valueColor="primary.main"
                         sub="open tasks on your plate"
                     />
                 </Box>}
-            </Box>}
+            </StatGrid>}
 
             {/* Toolbar */}
             <Box sx={{

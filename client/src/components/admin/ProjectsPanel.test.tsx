@@ -454,7 +454,7 @@ describe('ProjectsPanel — hours period', () => {
 
     /** The stat tile flagging active projects with no hours in the period. */
     function lowActivityTile() {
-        return screen.getByText('⚠️ Low Activity').parentElement as HTMLElement
+        return screen.getByText('Low activity').parentElement as HTMLElement
     }
 
     it('reports the weekly window until another is chosen', async () => {

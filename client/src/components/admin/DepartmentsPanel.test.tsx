@@ -12,11 +12,8 @@ import DepartmentsPanel from './DepartmentsPanel'
 vi.mock('../../lib/api', () => ({
     getAppSettings: vi.fn(),
     getDepartments: vi.fn(),
-    getLeaveTypes: vi.fn(),
     getEmployeeProfiles: vi.fn(),
     getAdminUsers: vi.fn(),
-    getAnnualLeaves: vi.fn(),
-    getTimesheets: vi.fn(),
     createDepartment: vi.fn(),
     updateDepartment: vi.fn(),
     deleteDepartment: vi.fn(),
@@ -65,9 +62,6 @@ beforeEach(() => {
     api.getDepartments.mockResolvedValue([ENGINEERING, FINANCE, HR, MARKETING, OPERATIONS])
     api.getEmployeeProfiles.mockResolvedValue(PROFILES)
     api.getAdminUsers.mockResolvedValue(USERS)
-    api.getAnnualLeaves.mockResolvedValue([])
-    api.getTimesheets.mockResolvedValue([])
-    api.getLeaveTypes.mockResolvedValue([])
     api.getAppSettings.mockResolvedValue({} as never)
 })
 
@@ -86,10 +80,7 @@ async function renderPanel() {
 
 /** The card for one department, found from its name heading. */
 function card(name: string) {
-    // name → text column → header row → header → card root
-    let el = screen.getByText(name)
-    for (let i = 0; i < 4; i++) el = el.parentElement!
-    return el
+    return screen.getByText(name).closest<HTMLElement>('[data-testid="dept-card"]')!
 }
 
 /** The value and caption of a stat card. */
@@ -116,7 +107,7 @@ function statusOptions() {
 
 /** Switches to the table view and reads each row's name and status pill. */
 function tableStatuses() {
-    fireEvent.click(screen.getByText('☰ Table'))
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }))
     return screen.getAllByRole('row').slice(1).map((row) => {
         const cells = row.querySelectorAll('td')
         const status = Array.from(cells).map((c) => c.textContent!.trim())
@@ -157,26 +148,32 @@ describe('DepartmentsPanel — department status', () => {
     })
 
     // The page is the System Administrator's, who configures the workspace and does
-    // not watch check-ins — attendance is Leave & Time. Nobody being checked in used to
-    // flag a department, banner it and fill a "Right now" bar and an "In today" tile.
-    it('shows no attendance and does not ask for it', async () => {
+    // not watch check-ins, leave or timesheets — that is Leave & Time. Nobody being
+    // checked in used to flag a department, banner it and fill a "Right now" bar and
+    // an "In today" tile; "Leave used" and "Pending" tiles quoted leave and timesheets.
+    it('shows no attendance, leave or timesheet figures and does not ask for them', async () => {
         await renderPanel()
+
+        expect(screen.queryByText('Leave used')).not.toBeInTheDocument()
+        expect(screen.queryByText('Pending')).not.toBeInTheDocument()
+        expect(screen.queryByText(/Pending Approvals/)).not.toBeInTheDocument()
 
         expect(screen.queryByText(/not checked in/)).not.toBeInTheDocument()
         expect(screen.queryByText('Right now')).not.toBeInTheDocument()
         expect(screen.queryByText('In today')).not.toBeInTheDocument()
         expect(screen.queryByText(/Report/)).not.toBeInTheDocument()
-        expect(statCard('👥 Total Headcount').sub).toBe('1 per dept')
-        fireEvent.click(screen.getByText('☰ Table'))
+        expect(statCard('Total headcount').sub).toBe('1 per dept')
+        fireEvent.click(screen.getByRole('button', { name: 'Table' }))
         expect(screen.queryByText('In today')).not.toBeInTheDocument()
+        expect(screen.queryByText('Pending')).not.toBeInTheDocument()
     })
 
     it('breaks the department count into the buckets the filter offers', async () => {
         await renderPanel()
 
         // Accounts for all five, and "active" means what the dashboard means by it.
-        expect(statCard('🏢 Departments')).toEqual({ value: '5', sub: '5 active · 0 inactive' })
-        expect(statCard('⚠️ Need Attention')).toEqual({ value: '1', sub: 'department flagged · 3 not set up yet' })
+        expect(statCard('Departments')).toEqual({ value: '5', sub: '5 active · 0 inactive' })
+        expect(statCard('Need attention')).toEqual({ value: '1', sub: 'department flagged · 3 not set up yet' })
         expect(statusOptions().labels).toEqual([
             'All statuses (5)',
             'Active (5)',
@@ -208,7 +205,7 @@ describe('DepartmentsPanel — department status', () => {
         ])
         await renderPanel()
 
-        expect(statCard('🏢 Departments')).toEqual({ value: '5', sub: '4 active · 1 inactive' })
+        expect(statCard('Departments')).toEqual({ value: '5', sub: '4 active · 1 inactive' })
         expect(statusOptions().labels).toContain('Active (4)')
         expect(statusOptions().labels).toContain('Inactive (1)')
         // An archived department is inactive, not "not set up yet".
@@ -258,6 +255,6 @@ describe('DepartmentsPanel — an admin belongs to no department', () => {
     it('leaves the admin out of the company headcount', async () => {
         await renderPanel()
 
-        expect(statCard('👥 Total Headcount').value).toBe('6')
+        expect(statCard('Total headcount').value).toBe('6')
     })
 })

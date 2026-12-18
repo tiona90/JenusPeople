@@ -22,7 +22,7 @@ import {
     AppDialogContent,
     AppDialogActions,
     cancelBtnSx,
-    saveBtnSx,
+    saveBtnSx, StatCard, StatGrid,
 } from '../ui'
 import {
     createLeaveType,
@@ -36,7 +36,7 @@ import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { approvalRule, isOpenStatus } from '../../lib/approval-stage'
 import { describeAllowance, resolvePerChildTotals } from '../../lib/leave-allowance'
 import { fixedAvailability, resolveAvailability } from '../../lib/parental-leave'
-import { softBg, type SemanticPalette } from '../../lib/theme-tokens'
+import { softBg } from '../../lib/theme-tokens'
 import { EmptyQueue } from '../ui/ReviewQueue'
 import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded'
@@ -351,11 +351,7 @@ function LeaveTypesPanel() {
             </Box>
 
             {/* Stats row */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
+            <StatGrid columns={4}>
                 <StatCard
                     label="Active types"
                     tone="primary"
@@ -382,12 +378,11 @@ function LeaveTypesPanel() {
                     tone="warning"
                     icon={<StarRoundedIcon />}
                     value={mostUsed ? `${mostUsed.type.icon} ${mostUsed.type.name.replace(' Leave', '').replace(' Days', '')}` : '—'}
-                    valueSize={18}
                     sub={mostUsed && totalRequestsYTD > 0
                         ? `${mostUsed.requestsYTD} requests · ${Math.round((mostUsed.requestsYTD / totalRequestsYTD) * 100)}% of all`
                         : 'no usage this year'}
                 />
-            </Box>
+            </StatGrid>
 
             {/* Toolbar */}
             <Box sx={{
@@ -907,31 +902,6 @@ function AddCard({ onClick }: { onClick: () => void }) {
 /* ════════════════════════════════════════════════════════════════════════ */
 /* Small UI bits                                                             */
 /* ════════════════════════════════════════════════════════════════════════ */
-
-function StatCard({ label, value, sub, tone, icon, valueSize = 26 }: {
-    label: string
-    value: string
-    sub: string
-    tone: SemanticPalette
-    icon: React.ReactNode
-    valueSize?: number
-}) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Box component="span" sx={{
-                    width: 24, height: 24, borderRadius: '7px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    bgcolor: softBg(tone), color: `${tone}.main`, '& svg': { fontSize: 15 },
-                }}>
-                    {icon}
-                </Box>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: valueSize, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
-        </Box>
-    )
-}
 
 function SelectFilter({ value, onChange, options }: {
     value: string

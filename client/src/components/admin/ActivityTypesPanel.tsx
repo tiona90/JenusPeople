@@ -16,7 +16,7 @@ import {
     AppDialogContent,
     AppDialogActions,
     cancelBtnSx,
-    saveBtnSx,
+    saveBtnSx, StatCard, StatGrid,
 } from '../ui'
 import {
     createProjectActivityType,
@@ -28,6 +28,10 @@ import {
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { softBg } from '../../lib/theme-tokens'
 import type { ProjectActivityType } from '../../lib/types'
+import InterestsRoundedIcon from '@mui/icons-material/InterestsRounded'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
+import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded'
 
 /* ─── tokens ─────────────────────────────────────────────────────────────── */
 
@@ -139,35 +143,32 @@ function ActivityTypesPanel() {
             )}
 
             {/* Stats row */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
+            <StatGrid columns={4}>
                 <StatCard
-                    label="🏷️ Activity Types"
+                    icon={<InterestsRoundedIcon />} tone="primary"
+                    label="Activity types"
                     value={String(totalActive)}
                     sub={`of ${activityTypes.length} configured · ${activityTypes.length - totalActive} disabled`}
                 />
                 <StatCard
-                    label="⏱ Hours Logged YTD"
+                    icon={<ScheduleRoundedIcon />} tone="info"
+                    label="Hours logged YTD"
                     value={totalHoursYTD.toLocaleString()}
-                    valueColor={'primary.main'}
                     sub="across all activity types"
                 />
                 <StatCard
-                    label="📊 Projects"
+                    icon={<FolderRoundedIcon />} tone="success"
+                    label="Projects"
                     value={String(totalProjects)}
-                    valueColor={'success.main'}
                     sub="tracking activities"
                 />
                 <StatCard
-                    label="📈 Most Used"
+                    icon={<TrendingUpRoundedIcon />} tone="warning"
+                    label="Most used"
                     value={mostUsed && totalHoursYTD > 0 ? `${mostUsed.icon} ${mostUsed.name}` : '—'}
-                    valueSize={18}
                     sub={mostUsed && totalHoursYTD > 0 ? `${mostUsed.hoursYtd} hours` : 'no time logged yet'}
                 />
-            </Box>
+            </StatGrid>
 
             {/* Toolbar */}
             <Box sx={{
@@ -421,24 +422,6 @@ function AddCard({ onClick }: { onClick: () => void }) {
 /* ════════════════════════════════════════════════════════════════════════ */
 /* Small UI bits                                                             */
 /* ════════════════════════════════════════════════════════════════════════ */
-
-function StatCard({ label, value, sub, valueColor, valueSize = 26 }: {
-    label: string
-    value: string
-    sub: string
-    valueColor?: string
-    valueSize?: number
-}) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: valueSize, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
-        </Box>
-    )
-}
 
 function SelectFilter({ value, onChange, options }: {
     value: string
