@@ -26,7 +26,12 @@ import { breakSettingsError } from '../../lib/break-policy'
 import { annualCarryoverCap, annualLeaveAllowance, describeCarryoverCap, employeeAnnualEntitlement, splitAtCarryoverCap } from '../../lib/leave-allowance'
 import type { AppSettings, HolidayCountry } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
-import { timeZoneLabel } from '../../lib/working-week'
+import { describeWorkingDays, timeZoneLabel } from '../../lib/working-week'
+import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import PublicRoundedIcon from '@mui/icons-material/PublicRounded'
+import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded'
+import { StatCard, StatGrid } from '../ui'
 
 
 const TH = {
@@ -484,6 +489,9 @@ export default function AppSettingsPanel() {
        have unsaved edits that happen to be the defaults. */
     const atOrgDefaults = ORG_DEFAULT_KEYS.every((key) => form[key] === ORG_DEFAULTS[key])
 
+    const workingDayCount = form.workingDays === 'custom'
+        ? (form.workingDaysCustom ?? '').split(',').filter((d) => d.trim()).length
+        : form.workingDays === 'mon-fri' ? 5 : 6
     const nextReset = addDays(lyEnd, 1)
     const daysRemaining = Math.max(0, diffDays(now, lyEnd))
     const yearLabel = `${startYear}–${String(startYear + 1).slice(2)}`
@@ -563,6 +571,21 @@ export default function AppSettingsPanel() {
 
     return (
         <Stack spacing={2.5}>
+            <StatGrid columns={4} flush>
+                <StatCard icon={<CalendarMonthRoundedIcon />} tone="primary"
+                    label="Leave year" value={yearLabel}
+                    sub={`${daysRemaining} days left · starts ${MONTHS[form.leaveYearStartMonth - 1]}`}
+                    progress={yearProgress.pct} />
+                <StatCard icon={<EventAvailableRoundedIcon />} tone="info"
+                    label="Working week" value={describeWorkingDays(form.workingDays, form.workingDaysCustom)}
+                    sub={`${workingDayCount} working days a week`} />
+                <StatCard icon={<ScheduleRoundedIcon />} tone="success"
+                    label="Working hours" value={`${form.workingHoursStart}–${form.workingHoursEnd}`}
+                    sub={timeZoneLabel(form.timeZoneId)} />
+                <StatCard icon={<PublicRoundedIcon />} tone={form.holidayCountryName ? 'warning' : 'neutral'}
+                    label="Public holidays" value={form.holidayCountryName ?? 'Not set'}
+                    sub={form.holidayCountryName ? 'holiday calendar' : 'choose a country below'} />
+            </StatGrid>
             <Grid container spacing={2.5} alignItems="flex-start">
                 {/* ── Left: Configuration ─────────────────────────────────── */}
                 <Grid size={{ xs: 12, md: 7 }}>
