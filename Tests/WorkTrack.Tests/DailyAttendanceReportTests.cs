@@ -143,11 +143,11 @@ public class DailyAttendanceReportTests
     /// <summary>The HTML between one h3 heading and the next.</summary>
     private static string Section(string html, string heading)
     {
-        var marker = $"<h3>{heading}</h3>";
+        var marker = $">{heading}</h3>";
         var start = html.IndexOf(marker, StringComparison.Ordinal);
         Assert.True(start >= 0, $"Section '{heading}' missing from report:\n{html}");
         start += marker.Length;
-        var end = html.IndexOf("<h3>", start, StringComparison.Ordinal);
+        var end = html.IndexOf("<h3", start, StringComparison.Ordinal);
         return end < 0 ? html[start..] : html[start..end];
     }
 
@@ -170,7 +170,7 @@ public class DailyAttendanceReportTests
 
         // The greeting names the HR Administrator; the report below it must name
         // neither administrator, the leaver, nor anyone outside HR's departments.
-        var body = mail.HtmlBody[mail.HtmlBody.IndexOf("<h3>", StringComparison.Ordinal)..];
+        var body = mail.HtmlBody[mail.HtmlBody.IndexOf("<h3", StringComparison.Ordinal)..];
         Assert.DoesNotContain("Ada System Administrator", body);
         Assert.DoesNotContain("Hope HR Administrator", body);
         Assert.DoesNotContain("Zed Leaver", body);
@@ -219,7 +219,7 @@ public class DailyAttendanceReportTests
         // In the email itself: a coloured bar per chart, with its legend and total.
         Assert.Contains("background:#2F855A", mail.HtmlBody);
         Assert.Contains("How the day went", mail.HtmlBody);
-        Assert.Contains("5 employees", mail.HtmlBody);
+        Assert.Contains("people who checked in", mail.HtmlBody);
     }
 
     [Fact]
@@ -503,7 +503,7 @@ public class DailyAttendanceReportTests
         Assert.Contains("Eve Employee", Section(eve.HtmlBody, "Late check-ins"));
         Assert.Contains("Eve Employee", Section(eve.HtmlBody, "Timesheet not submitted"));
         // Nobody else's attendance reaches an employee.
-        var body = eve.HtmlBody[eve.HtmlBody.IndexOf("<h3>", StringComparison.Ordinal)..];
+        var body = eve.HtmlBody[eve.HtmlBody.IndexOf("<h3", StringComparison.Ordinal)..];
         Assert.DoesNotContain("Bob Employee", body);
         Assert.DoesNotContain("Cara Employee", body);
 

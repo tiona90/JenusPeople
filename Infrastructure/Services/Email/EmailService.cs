@@ -104,21 +104,30 @@ public class EmailService : IEmailService
     }
 
     /// <summary>
-    /// Every message gets a link back to the site, so a recipient told to "log in
+    /// Every message gets a button back to the site, so a recipient told to "log in
     /// and take action" can click straight through. Skipped when the body already
     /// carries the site's address (the invite and reset-password emails link to
     /// their own page there), so those are not given a second, vaguer link.
     /// </summary>
     private (string Html, string? Text) WithSiteLink(string htmlBody, string? textBody)
     {
+        var placed = htmlBody.Contains(EmailSiteLink.Placeholder, StringComparison.Ordinal);
         if (string.IsNullOrWhiteSpace(_siteUrl)
             || htmlBody.Contains(_siteUrl, StringComparison.OrdinalIgnoreCase))
         {
-            return (htmlBody, textBody);
+            // Nothing to add, but never let the marker reach a recipient's source.
+            return (placed ? htmlBody.Replace(EmailSiteLink.Placeholder, string.Empty, StringComparison.Ordinal) : htmlBody, textBody);
         }
 
         var safeUrl = System.Net.WebUtility.HtmlEncode(_siteUrl);
-        var html = $"{htmlBody}\n<p><a href=\"{safeUrl}\">Open Jenus People</a></p>";
+        // A button in a table cell with inline styles: the one shape Outlook, Gmail and
+        // Apple Mail all draw the same way.
+        var button = $"<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse\"><tr><td align=\"center\" style=\"padding:16px 0\">"
+            + $"<a href=\"{safeUrl}\" style=\"display:inline-block;background:#0F766E;color:#FFFFFF;font-family:Segoe UI,Arial,sans-serif;font-size:13px;font-weight:bold;text-decoration:none;padding:10px 24px;border-radius:8px\">Open Jenus People</a>"
+            + "</td></tr></table>";
+        var html = placed
+            ? htmlBody.Replace(EmailSiteLink.Placeholder, button, StringComparison.Ordinal)
+            : $"{htmlBody}\n{button}";
         var text = string.IsNullOrWhiteSpace(textBody) ? null : $"{textBody}\n\nOpen Jenus People: {_siteUrl}";
         return (html, text);
     }
