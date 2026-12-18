@@ -32,6 +32,12 @@ public class GetProjectComponentList
                     Icon = c.Icon,
                     ColorKey = c.ColorKey,
                     IsActive = c.IsActive,
+                    CreatedAt = c.CreatedAt,
+                    CreatedByName = context.Users.Where(u => u.Id == c.CreatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
+                    UpdatedAt = c.UpdatedAt,
+                    UpdatedByName = context.Users.Where(u => u.Id == c.UpdatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
                     UsedInProjects = c.ProjectAssignments.Count,
                 })
                 .ToListAsync(cancellationToken);

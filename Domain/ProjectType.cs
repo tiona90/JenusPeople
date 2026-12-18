@@ -27,6 +27,13 @@ public class ProjectType
     // catalogue but are hidden from pickers.
     public bool IsActive { get; set; } = true;
 
+    // Audit stamps. Plain ids with no foreign key onto User (see Department). All null
+    // on rows predating them — CreatedAt included, since the real date is unknown.
+    public DateTime? CreatedAt { get; set; }
+    public string? CreatedById { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedById { get; set; }
+
     // The projects classified as this type. Only ever read to count them, and the
     // reason a type in use cannot be deleted.
     public ICollection<ProjectTypeAssignment> ProjectAssignments { get; set; } = new List<ProjectTypeAssignment>();

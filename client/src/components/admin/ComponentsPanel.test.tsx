@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { StoreProvider } from '../../lib/mobx'
@@ -134,4 +134,29 @@ it('sends the rest of the component unchanged when toggling it off', async () =>
         colorKey: 'default',
         isActive: false,
     }))
+})
+
+function auditOf(name: string) {
+    // The card is the nearest ancestor that holds this name and an audit trail.
+    let el: HTMLElement | null = screen.getByText(name)
+    while (el && !within(el).queryByTestId('audit-trail')) el = el.parentElement
+    return within(el!).getByTestId('audit-trail')
+}
+
+it('shows who created and last updated an entry, and when', async () => {
+    api.getProjectComponents.mockResolvedValue([
+        { ...DM, createdAt: '2026-03-01T08:30:00', createdByName: 'Admin User', updatedAt: '2026-03-05T10:00:00', updatedByName: 'Sam Admin' },
+    ])
+    await renderPanel()
+
+    expect(auditOf('DM')).toHaveTextContent('Created1 Mar 2026, 08:30 · Admin User')
+    expect(auditOf('DM')).toHaveTextContent('Updated5 Mar 2026, 10:00 · Sam Admin')
+})
+
+it('reads "Not recorded" for an unknown creation date and "Never" for an entry not yet edited', async () => {
+    api.getProjectComponents.mockResolvedValue([DM])
+    await renderPanel()
+
+    expect(auditOf('DM')).toHaveTextContent('CreatedNot recorded')
+    expect(auditOf('DM')).toHaveTextContent('UpdatedNever')
 })

@@ -9,6 +9,11 @@ public class ProjectComponentDto
     public string ColorKey { get; set; } = "default";
     public bool IsActive { get; set; }
 
+    public DateTime? CreatedAt { get; set; }
+    public string? CreatedByName { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedByName { get; set; }
+
     // How many projects have declared this component.
     public int UsedInProjects { get; set; }
 }
