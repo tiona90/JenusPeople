@@ -45,6 +45,13 @@ public class GetProjectList
 
             var projectIds = projects.Select(p => p.Id).ToList();
 
+            var authorIds = projects.SelectMany(p => new[] { p.CreatedById, p.UpdatedById })
+                .Where(id => id != null).Distinct().ToList();
+            var authorNames = await context.Users.AsNoTracking()
+                .Where(u => authorIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.DisplayName ?? u.Email, cancellationToken);
+            string? AuthorName(string? id) => id != null && authorNames.TryGetValue(id, out var n) ? n : null;
+
             var departmentAssignments = await context.ProjectDepartments
                 .AsNoTracking()
                 .Where(a => projectIds.Contains(a.ProjectId))
@@ -157,6 +164,9 @@ public class GetProjectList
                     Departments = departmentAssignments.Where(a => a.ProjectId == p.Id).Select(a => a.Department).ToList(),
                     ColorKey = string.IsNullOrEmpty(p.ColorKey) ? "p1" : p.ColorKey,
                     CreatedAt = p.CreatedAt,
+                    CreatedByName = AuthorName(p.CreatedById),
+                    UpdatedAt = p.UpdatedAt,
+                    UpdatedByName = AuthorName(p.UpdatedById),
                     HoursThisWeek = weekly,
                     HoursThisMonth = monthly,
                     HoursYTD = ytd,

@@ -13,6 +13,7 @@ public class CreateProject
     public class Command : IRequest<Result<ProjectDto>>
     {
         public required UpsertProjectRequest Project { get; set; }
+        public string? RequestingUserId { get; set; }
     }
 
     public class Handler(AppDbContext context) : IRequestHandler<Command, Result<ProjectDto>>
@@ -55,7 +56,8 @@ public class CreateProject
                 Status = req.Status,
                 IsActive = req.Status != ProjectStatus.Inactive,
                 ColorKey = string.IsNullOrWhiteSpace(req.ColorKey) ? "p1" : req.ColorKey.Trim(),
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                CreatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId
             };
 
             foreach (var departmentId in departmentIds)
@@ -74,6 +76,7 @@ public class CreateProject
             await context.SaveChangesAsync(cancellationToken);
 
             var dto = ToDto(project);
+            dto.CreatedByName = await ProjectAudit.NameOfAsync(context, project.CreatedById, cancellationToken);
             dto.Departments = await ProjectDepartmentLookup.ForProjectAsync(context, project.Id, cancellationToken);
             dto.Activities = await ProjectActivityLookup.ForProjectAsync(context, project.Id, cancellationToken);
             dto.Components = await ProjectComponentLookup.ForProjectAsync(context, project.Id, cancellationToken);

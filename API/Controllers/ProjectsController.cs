@@ -29,7 +29,7 @@ public class ProjectsController : BaseApiController
     [Authorize(Roles = AppRoles.SystemAdministrator)]
     public async Task<ActionResult<ProjectDto>> CreateProject(UpsertProjectRequest request)
     {
-        var result = await Mediator.Send(new CreateProject.Command { Project = request });
+        var result = await Mediator.Send(new CreateProject.Command { Project = request, RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) });
         return HandleResult(result);
     }
 
@@ -37,7 +37,7 @@ public class ProjectsController : BaseApiController
     [Authorize(Roles = AppRoles.SystemAdministrator)]
     public async Task<ActionResult<ProjectDto>> UpdateProject(int id, UpsertProjectRequest request)
     {
-        var result = await Mediator.Send(new UpdateProject.Command { Id = id, Project = request });
+        var result = await Mediator.Send(new UpdateProject.Command { Id = id, Project = request, RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) });
         return HandleResult(result);
     }
 
