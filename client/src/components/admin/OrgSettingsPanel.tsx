@@ -158,12 +158,6 @@ export default function OrgSettingsPanel() {
 
     return (
         <Stack spacing={2}>
-            {/* Header */}
-            <Box>
-                <Typography sx={{ fontSize: 22, fontWeight: 700, color: 'text.primary' }}>🔔 Notification Settings</Typography>
-                <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>Configure reminders and notifications for your organization</Typography>
-            </Box>
-
             {showSaved && <Alert severity="success">Settings saved successfully.</Alert>}
             {mutation.isError && <Alert severity="error">{getApiErrorMessage(mutation.error, 'Failed to save settings.')}</Alert>}
 
