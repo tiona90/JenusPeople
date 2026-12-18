@@ -26,6 +26,12 @@ public class GetProjectActivityTypeList
                     Icon = a.Icon,
                     ColorKey = a.ColorKey,
                     IsActive = a.IsActive,
+                    CreatedAt = a.CreatedAt,
+                    CreatedByName = context.Users.Where(u => u.Id == a.CreatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
+                    UpdatedAt = a.UpdatedAt,
+                    UpdatedByName = context.Users.Where(u => u.Id == a.UpdatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
                     HoursYtd = 0,
                     UsedInProjects = a.ProjectAssignments.Count,
                 })

@@ -3,3 +3,4 @@ export { AppDialog, AppDialogTitle, AppDialogContent, AppDialogActions, cancelBt
 export { default as RejectReasonDialog } from './RejectReasonDialog'
 export { default as ActionBtn } from './ActionBtn'
 export { StatCard, StatGrid, type StatTone } from './StatCard'
+export { AuditTrail } from './AuditTrail'

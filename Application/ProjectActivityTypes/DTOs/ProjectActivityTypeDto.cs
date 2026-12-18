@@ -9,6 +9,11 @@ public class ProjectActivityTypeDto
     public string ColorKey { get; set; } = "default";
     public bool IsActive { get; set; }
 
+    public DateTime? CreatedAt { get; set; }
+    public string? CreatedByName { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedByName { get; set; }
+
     // Hours logged against this activity so far this year. Timesheet entries do
     // carry an ActivityTypeId, but nothing aggregates them yet — a placeholder (0)
     // that keeps the API shape stable for the management UI.
