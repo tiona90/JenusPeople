@@ -26,6 +26,11 @@ import type { Timesheet } from '../../lib/types/timesheet'
 import { softBg, type SemanticPalette, type SxColor } from '../../lib/theme-tokens'
 import { isAdministrator } from '../../lib/roles'
 import { currentReviewNote, isCancelledApproval, latestCommentByTimesheet, reviewNoteLabel } from '../../lib/timesheet-review-note'
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
+import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import { StatCard, StatGrid } from '../ui/StatCard'
 import StatusFilter from '../ui/StatusFilter'
 import { EmptyQueue, Initials } from '../ui/ReviewQueue'
 import { exactDateTime, relativeDayLabel, ROW_BTN } from '../../lib/review-queue'
@@ -352,6 +357,12 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
     // What this viewer can actually decide — their own sheet waits for someone else.
     const toReviewCount = timesheets.filter((t) => needsAction(t.status) && !isOwn(t)).length
 
+    const toReview = timesheets.filter((t) => needsAction(t.status) && !isOwn(t))
+    const toReviewHours = Math.round(toReview.reduce((sum, t) => sum + (t.totalHours ?? 0), 0) * 10) / 10
+    const approvedCount = timesheets.filter((t) => t.status === 'Approved').length
+    const rejectedCount = timesheets.filter((t) => t.status === 'Rejected').length
+    const mismatchCount = timesheets.filter((t) => (t.mismatchDayCount ?? 0) > 0).length
+
     const tabOrder: StatusTab[] = isAdmin
         ? ['all', 'pending', 'approved', 'rejected']
         : ['pending', 'approved', 'rejected', 'all']
@@ -374,15 +385,25 @@ const TeamTimesheetPage = observer(function TeamTimesheetPage({ user }: { user: 
 
     return (
         <Stack spacing={2}>
-            {/* The topbar already titles the page, so the card opens on what is
-                waiting rather than repeating the name. */}
-            <Box>
-                <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
-                    {toReviewCount === 0
-                        ? 'Nothing is waiting for your review — you are all caught up.'
-                        : `${toReviewCount} ${toReviewCount === 1 ? 'timesheet is' : 'timesheets are'} waiting for your review. Click a row to see the week day by day.`}
-                </Typography>
-            </Box>
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<FactCheckRoundedIcon />} tone={toReviewCount > 0 ? 'warning' : 'neutral'}
+                    label="Timesheets to review" value={String(toReviewCount)}
+                    sub={toReviewCount === 0 ? 'Nothing waiting' : `${toReviewHours}h submitted`}
+                />
+                <StatCard
+                    icon={<TaskAltRoundedIcon />} tone={approvedCount > 0 ? 'success' : 'neutral'}
+                    label="Approved" value={String(approvedCount)} sub="timesheets approved"
+                />
+                <StatCard
+                    icon={<ReplayRoundedIcon />} tone={rejectedCount > 0 ? 'error' : 'neutral'}
+                    label="Rejected" value={String(rejectedCount)} sub="waiting for the employee to resubmit"
+                />
+                <StatCard
+                    icon={<ScheduleRoundedIcon />} tone={mismatchCount > 0 ? 'info' : 'neutral'}
+                    label="Hours don't match" value={String(mismatchCount)} sub="timesheets differing from attendance"
+                />
+            </StatGrid>
 
             <Paper
                 elevation={0}
