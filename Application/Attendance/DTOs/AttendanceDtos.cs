@@ -37,7 +37,11 @@ public record DayHistoryDto(
     int? BreakVarianceMinutes = null,
     int? ShortByMinutes = null,
     bool OnLeave = false,
-    int? TargetMinutes = null);
+    int? TargetMinutes = null,
+    // Whether the check-in was past the start plus the late grace, judged by
+    // WorkingDaySchedule.IsLate whatever the day's status says — "short" outranks
+    // "late" there, and a day still open is never graded late at all.
+    bool CheckInLate = false);
 
 // BreakMinutes is the break taken so far today, a running break included
 // (WorkingDaySchedule.BreakMinutesTaken), so the board can quote it beside
