@@ -8,7 +8,6 @@ import { observer } from 'mobx-react-lite'
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded'
 import AccessAlarmRoundedIcon from '@mui/icons-material/AccessAlarmRounded'
 import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded'
-import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded'
@@ -291,8 +290,7 @@ const Sidebar = observer(function Sidebar() {
             { kind: 'section', label: 'Overview' },
             { kind: 'item', label: 'Dashboard', icon: <DashboardRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToDashboard(), active: onPage('/dashboard') },
             { kind: 'section', label: 'My Leave & Time' },
-            { kind: 'item', label: 'My Leave', icon: <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToMyLeave('requests'), active: onPage('/my-leave') },
-            { kind: 'item', label: 'Request Leave', icon: <AddCircleOutlineRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToApplyLeave(), active: onPage('/apply-leave') },
+            { kind: 'item', label: 'My Leave', icon: <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToMyLeave('requests'), active: onPage('/my-leave', '/apply-leave') },
             { kind: 'item', label: 'My Attendance', icon: <AccessAlarmRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAttendance(), active: onPage('/attendance') },
             // One entry for the week and its history: the page opens on the current week,
             // and the editor is a step from it, not a sibling in the menu.
@@ -310,8 +308,7 @@ const Sidebar = observer(function Sidebar() {
             { kind: 'section', label: 'Overview' },
             { kind: 'item', label: 'Dashboard', icon: <DashboardRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToDashboard(), active: onPage('/dashboard') },
             { kind: 'section', label: 'Leave' },
-            { kind: 'item', label: 'My Leave', icon: <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToMyLeave('requests'), active: onPage('/my-leave') },
-            { kind: 'item', label: 'Request Leave', icon: <AddCircleOutlineRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToApplyLeave(), active: onPage('/apply-leave') },
+            { kind: 'item', label: 'My Leave', icon: <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToMyLeave('requests'), active: onPage('/my-leave', '/apply-leave') },
             { kind: 'section', label: 'Time' },
             { kind: 'item', label: 'My Attendance', icon: <AccessAlarmRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAttendance(), active: onPage('/attendance') },
             // One entry for the week and its history: the page opens on the current week,

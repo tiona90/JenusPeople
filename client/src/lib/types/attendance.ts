@@ -39,7 +39,7 @@ export interface AttendanceToday {
     gapMinutes?: number
 }
 
-export type AttendanceHistoryStatus = 'complete' | 'in-progress' | 'late' | 'absent' | 'short' | 'leave' | 'off'
+export type AttendanceHistoryStatus = 'complete' | 'in-progress' | 'missing-checkout' | 'late' | 'absent' | 'short' | 'leave' | 'off'
 
 export interface AttendanceHistoryDay {
     date: string
@@ -60,6 +60,8 @@ export interface AttendanceHistoryDay {
     onLeave?: boolean
     /** The minutes the day asked for; null on leave, a day off, or with no schedule. */
     targetMinutes?: number | null
+    /** Checked in past the start plus the late grace, whatever the day's status (a short or still-open day can be late too). */
+    checkInLate?: boolean
 }
 
 export type TeamMemberStatus = 'in' | 'break' | 'out' | 'leave'

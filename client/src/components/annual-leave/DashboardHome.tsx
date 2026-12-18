@@ -294,7 +294,7 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
         ? <ThisWeekCard ts={currentTimesheet} targetHours={thisWeekTarget.hours} hoursRemaining={hoursRemaining} todayDow={today.getDay()} onContinue={() => uiStore.navigateToNewTimesheet()} />
         : <NoCurrentWeek onOpen={() => uiStore.navigateToNewTimesheet()} />
     const leaveCard = nextLeave
-        ? <NextLeaveCard leave={nextLeave} typeName={nextLeave.leaveTypeId != null ? leaveTypeById.get(nextLeave.leaveTypeId)?.name : undefined} today={today} />
+        ? <NextLeaveCard leave={nextLeave} typeName={nextLeave.leaveTypeId != null ? leaveTypeById.get(nextLeave.leaveTypeId)?.name : undefined} today={today} onRequest={() => uiStore.navigateToApplyLeave()} />
         : <EmptyNextLeave onApply={() => uiStore.navigateToApplyLeave()} />
 
     return (
@@ -2167,8 +2167,8 @@ function NoCurrentWeek({ onOpen }: { onOpen: () => void }) {
     )
 }
 
-function NextLeaveCard({ leave, typeName, today }: {
-    leave: AnnualLeave; typeName?: string; today: Date
+function NextLeaveCard({ leave, typeName, today, onRequest }: {
+    leave: AnnualLeave; typeName?: string; today: Date; onRequest: () => void
 }) {
     const backAtWork = useBackAtWork([leave.endDate])
     const start = new Date(leave.startDate); start.setHours(0, 0, 0, 0)
@@ -2215,6 +2215,21 @@ function NextLeaveCard({ leave, typeName, today }: {
                     <Box sx={{ opacity: 0.8, fontSize: 11 }}>Back at work</Box>
                     <Box sx={{ fontWeight: 600, mt: '2px' }}>{formatBackAtWork(backAtWork(leave.endDate))}</Box>
                 </Box>
+            </Box>
+            <Box
+                component="button"
+                type="button"
+                onClick={onRequest}
+                sx={{
+                    position: 'relative', zIndex: 1, mt: '18px',
+                    bgcolor: '#fff', color: 'primary.dark', border: 'none', borderRadius: '8px',
+                    px: '16px', py: '8px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    transition: 'background-color 120ms',
+                    '&:hover': { bgcolor: 'rgba(255,255,255,0.88)' },
+                    '&:focus-visible': { outline: '2px solid #fff', outlineOffset: 2 },
+                }}
+            >
+                + Request leave
             </Box>
         </Box>
     )

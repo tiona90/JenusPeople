@@ -36,6 +36,7 @@ import { useStore } from '../../lib/mobx'
 import type { AnnualLeave, AnnualLeaveStatus, ChildLeaveEntitlement, LeaveStatusHistory, UserInfo } from '../../lib/types'
 import AnnualLeaveForm from './AnnualLeaveForm'
 import { SweetAlert, StatCard, StatGrid } from '../ui'
+import StatusFilterTabs from '../ui/StatusFilter'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { useBackAtWork } from '../../lib/use-back-at-work'
 import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
@@ -363,15 +364,15 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                 gap: '14px', mb: '14px',
             }}>
                 {nextLeave
-                    ? <UpcomingCard leave={nextLeave} leaveTypeName={nextLeave.leaveTypeId != null ? leaveTypeById.get(nextLeave.leaveTypeId)?.name : undefined} today={today} />
+                    ? <UpcomingCard leave={nextLeave} leaveTypeName={nextLeave.leaveTypeId != null ? leaveTypeById.get(nextLeave.leaveTypeId)?.name : undefined} today={today} onRequest={isAdminUser ? undefined : () => uiStore.navigateToApplyLeave()} />
                     : <EmptyUpcoming onApply={() => uiStore.navigateToApplyLeave()} />}
 
-                <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '18px 20px' }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '14px' }}>
-                        <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>My Leave Balance</Box>
-                        <Box sx={{ fontSize: 11, color: 'text.secondary' }}>{currentYear}</Box>
+                <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', overflow: 'hidden' }}>
+                    <Box sx={{ px: '18px', py: '14px', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                        <Box sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>My Leave Balance</Box>
+                        <Box sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', bgcolor: 'action.hover', px: '9px', py: '3px', borderRadius: '12px' }}>{currentYear}</Box>
                     </Box>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', p: '16px 18px' }}>
                         {balanceByType.length === 0
                             ? <Box sx={{ fontSize: 12, color: 'text.secondary' }}>No active leave types.</Box>
                             : balanceByType.map((b) => (
@@ -392,9 +393,9 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
             ))}
 
             {/* Year usage timeline */}
-            <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '18px 20px', mb: '14px' }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '14px', flexWrap: 'wrap', gap: '8px' }}>
-                    <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+            <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', overflow: 'hidden', mb: '14px' }}>
+                <Box sx={{ px: '18px', py: '14px', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <Box sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
                         {currentYear} leave activity ·{' '}
                         <Box component="strong" sx={{ color: 'primary.main', fontSize: 15 }}>{daysLabel(approvedYearDays)}</Box>
                         {' '}approved
@@ -413,6 +414,7 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                         </Box>
                     )}
                 </Box>
+                <Box sx={{ p: '16px 18px' }}>
                 {!hasYearActivity ? (
                     <Box sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: '18px' }}>
                         No leave booked this year.
@@ -465,55 +467,18 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                         </Box>
                     </>
                 )}
+                </Box>
             </Box>
 
-            {/* Tabs + Apply */}
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: '18px', mx: '4px', mb: '10px' }}>
-                <Box sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>All requests</Box>
-                {!isAdminUser && (
-                    <Box
-                        component="button"
-                        onClick={() => uiStore.navigateToApplyLeave()}
-                        sx={{
-                            bgcolor: 'primary.main', color: '#fff', border: 'none', borderRadius: '6px',
-                            px: '14px', py: '6px', fontSize: 13, fontWeight: 500, cursor: 'pointer',
-                            fontFamily: 'inherit', transition: 'background 0.15s',
-                            '&:hover': { bgcolor: 'primary.dark' },
-                        }}
-                    >
-                        + Apply for leave
-                    </Box>
-                )}
-            </Box>
-
-            <Box sx={{ display: 'flex', gap: '2px', mb: '14px', borderBottom: '1px solid', borderColor: 'divider', px: '2px' }}>
-                {STATUS_TABS.map((tab) => {
-                    const active = statusFilter === tab
-                    const count = tabCounts[tab]
-                    return (
-                        <Box
-                            key={tab}
-                            component="button"
-                            onClick={() => setStatusFilter(tab)}
-                            sx={{
-                                p: '9px 16px', fontSize: 13, color: active ? 'primary.main' : 'text.secondary',
-                                cursor: 'pointer', borderBottom: active ? `2px solid ${'primary.main'}` : '2px solid transparent',
-                                mb: '-1px', display: 'flex', alignItems: 'center', gap: '6px',
-                                background: 'none', border: 'none', fontFamily: 'inherit',
-                                fontWeight: active ? 600 : 500,
-                                '&:hover': { color: active ? 'primary.main' : 'text.primary' },
-                            }}
-                        >
-                            {tab}
-                            <Box component="span" sx={{
-                                bgcolor: active ? softBg('primary') : 'action.hover',
-                                color: active ? 'primary.main' : 'text.secondary',
-                                fontSize: 10, fontWeight: 600,
-                                px: '7px', borderRadius: '10px',
-                            }}>{count}</Box>
-                        </Box>
-                    )
-                })}
+            {/* The same segmented filter Leave Management uses. */}
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', mt: '22px', mx: '4px', mb: '4px' }}>
+                <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary' }}>All requests</Box>
+                <StatusFilterTabs
+                    label="Filter requests by status"
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                    options={STATUS_TABS.map((tab) => ({ value: tab, label: tab, count: tabCounts[tab], urgent: tab === 'Pending' }))}
+                />
             </Box>
 
             {totalVisible === 0 ? (
@@ -521,9 +486,13 @@ const MyLeavePage = observer(function MyLeavePage({ user }: { user: UserInfo }) 
                     bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px',
                     py: 6, textAlign: 'center', color: 'text.secondary', fontSize: 13,
                 }}>
-                    {statusFilter === 'All'
-                        ? 'You have no leave requests yet.'
-                        : `No ${statusFilter.toLowerCase()} leave requests.`}
+                    <Box sx={{ fontSize: 28, mb: '6px' }}>🗂️</Box>
+                    <Box sx={{ fontWeight: 600, color: 'text.primary', mb: '2px' }}>
+                        {statusFilter === 'All' ? 'No leave requests yet' : `No ${statusFilter.toLowerCase()} requests`}
+                    </Box>
+                    <Box sx={{ fontSize: 12 }}>
+                        {statusFilter === 'All' ? 'Requests you file will appear here.' : 'Try another status to see the rest.'}
+                    </Box>
                 </Box>
             ) : (
                 <>
@@ -619,8 +588,10 @@ function awaitsSomeone(status: AnnualLeaveStatus): boolean {
     return isOpenStatus(status) || isReturned(status)
 }
 
-function UpcomingCard({ leave, leaveTypeName, today }: {
+function UpcomingCard({ leave, leaveTypeName, today, onRequest }: {
     leave: AnnualLeave; leaveTypeName?: string; today: Date
+    /** Opens the request form; absent for the administrators, who do not file leave from here. */
+    onRequest?: () => void
 }) {
     const backAtWork = useBackAtWork([leave.endDate])
     const start = new Date(leave.startDate)
@@ -661,6 +632,23 @@ function UpcomingCard({ leave, leaveTypeName, today }: {
                 <MetaItem label="Back at work" value={backAtWork(leave.endDate).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} />
                 {leave.evidenceUrl && <MetaItem label="Documents" value="📎 1" />}
             </Box>
+            {onRequest && (
+                <Box
+                    component="button"
+                    type="button"
+                    onClick={onRequest}
+                    sx={{
+                        position: 'relative', zIndex: 1, mt: '18px',
+                        bgcolor: '#fff', color: 'primary.dark', border: 'none', borderRadius: '8px',
+                        px: '16px', py: '8px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                        transition: 'background-color 120ms',
+                        '&:hover': { bgcolor: 'rgba(255,255,255,0.88)' },
+                        '&:focus-visible': { outline: '2px solid #fff', outlineOffset: 2 },
+                    }}
+                >
+                    + Request leave
+                </Box>
+            )}
         </Box>
     )
 }

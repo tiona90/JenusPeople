@@ -63,19 +63,34 @@ public class GetMyAttendanceHistory
                 byDay.TryGetValue(date, out var dayEvents);
                 var state = AttendanceDayStateCalculator.Calculate(dayEvents ?? [], now);
 
+                // A past day still open was never checked out of. The calculator runs an
+                // open session to "now", so one forgotten check-out used to read as days
+                // of work (367h over a month) and drag every total with it. Nobody can
+                // know when that day really ended, so it is measured only up to its last
+                // recorded event — no invented hours — and flagged for the employee.
+                var clock = now;
+                var missingCheckOut = false;
+                if (date < today && state.Status is AttendanceDayStatus.In or AttendanceDayStatus.Break)
+                {
+                    missingCheckOut = true;
+                    clock = dayEvents!.Max(e => e.At);
+                    state = AttendanceDayStateCalculator.Calculate(dayEvents!, clock);
+                }
+
                 var verdict = hours.Judge(profile.Id, DateOnly.FromDateTime(date), state);
 
                 result.Add(new DayHistoryDto(
                     date.ToString("yyyy-MM-dd"),
-                    HistoryStatus(state, schedule, verdict),
+                    HistoryStatus(state, schedule, verdict, missingCheckOut),
                     AttendanceDay.AsUtcNullable(state.CheckInAt),
                     AttendanceDay.AsUtcNullable(state.CheckOutAt),
                     state.TotalBreakMinutes,
                     state.WorkedMinutes,
-                    schedule.BreakVariance(state, now),
+                    schedule.BreakVariance(state, clock),
                     verdict.ShortByMinutes,
                     verdict.Kind == DayKind.Leave,
-                    verdict.TargetMinutes));
+                    verdict.TargetMinutes,
+                    state.CheckInAt.HasValue && schedule.IsLate(state.CheckInAt.Value)));
             }
 
             return Result<List<DayHistoryDto>>.Success(result);
@@ -85,15 +100,17 @@ public class GetMyAttendanceHistory
         /// The history strip has its own vocabulary. Approved leave reads as leave
         /// whatever else happened; a non-working day with nothing on it is off; a
         /// working day with nothing is absent; a day still open is in-progress; a
-        /// finished day under its target is short, and otherwise late or complete
+        /// finished day under its target is short, a past day never checked out of is
+        /// missing-checkout, and otherwise late or complete
         /// on its check-in against the org's working-hours start. Short outranks
         /// late: the check-in time is in its own column anyway.
         /// </summary>
-        private static string HistoryStatus(AttendanceDayState state, WorkingDaySchedule schedule, DailyHoursVerdict verdict)
+        private static string HistoryStatus(AttendanceDayState state, WorkingDaySchedule schedule, DailyHoursVerdict verdict, bool missingCheckOut)
         {
             if (verdict.Kind == DayKind.Leave) return "leave";
             if (state.Status == AttendanceDayStatus.Out)
                 return verdict.Kind == DayKind.NonWorking ? "off" : "absent";
+            if (missingCheckOut) return "missing-checkout";
             if (state.Status is AttendanceDayStatus.In or AttendanceDayStatus.Break) return "in-progress";
             if (verdict.ShortByMinutes is not null) return "short";
             return state.CheckInAt.HasValue && schedule.IsLate(state.CheckInAt.Value) ? "late" : "complete";

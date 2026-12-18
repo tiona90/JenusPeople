@@ -24,11 +24,13 @@ import {
     useAttendanceToday,
     useLiveElapsedMinutes,
 } from '../../lib/hooks/useAttendance'
-import type { AttendanceEvent, AttendanceEventType } from '../../lib/types'
+import type { AttendanceEvent, AttendanceEventType, AttendanceHistoryDay } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
-import { StatCard } from '../ui'
-import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
-import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
+import { StatCard, StatGrid } from '../ui'
+import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded'
+import RunningWithErrorsRoundedIcon from '@mui/icons-material/RunningWithErrorsRounded'
+import LoginRoundedIcon from '@mui/icons-material/LoginRounded'
+import TimerOffRoundedIcon from '@mui/icons-material/TimerOffRounded'
 
 const BLUE = 'primary.main'
 const GREEN = 'success.main'
@@ -183,11 +185,21 @@ export default function AttendancePage() {
         return map
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [holidayQueries.map((q) => q.dataUpdatedAt).join(',')])
-    const thisWeekMinutes = thisWeekDays.reduce((s, d) => s + d.workedMinutes, 0)
-    const daysLoggedThisWeek = thisWeekDays.filter((d) => d.workedMinutes > 0).length
-    const thisMonthMinutes = history.reduce((s, d) => s + d.workedMinutes, 0)
-    const monthDays = history.filter((d) => d.workedMinutes > 0).length
-    const monthAvg = monthDays > 0 ? thisMonthMinutes / monthDays : 0
+
+    /* The punctuality tiles read the same 30 days and the same server grades as the
+       history table, so a tile and a row cannot disagree. A day counts as attended once
+       it has a check-in; lateness is the server's verdict (`checkInLate`), which a short or still-open day carries too. */
+    const attendedDays = history.filter((d) => d.checkInAt)
+    const lateDays = history.filter((d) => d.checkInLate).length
+    const shortDays = history.filter((d) => d.status === 'short').length
+    const onTimePct = attendedDays.length > 0 ? Math.round(((attendedDays.length - lateDays) / attendedDays.length) * 100) : null
+    const avgCheckInMinutes = attendedDays.length > 0
+        ? Math.round(attendedDays.reduce((sum, d) => {
+            const t = new Date(d.checkInAt!)
+            return sum + t.getHours() * 60 + t.getMinutes()
+        }, 0) / attendedDays.length)
+        : null
+    const clockLabel = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
     const todayHeader = useMemo(
         () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -198,30 +210,76 @@ export default function AttendancePage() {
 
     return (
         <Stack spacing={2}>
-            {/* Top row: clock card + 2 stats */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.75 }}>
-                <Box sx={(theme) => ({
-                    gridColumn: 'span 2',
-                    background: theme.palette.mode === 'dark'
-                        ? 'linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)'
-                        : 'linear-gradient(135deg, #4F8EF7 0%, #3A7AE4 100%)',
-                    color: '#fff',
-                    borderRadius: '10px',
-                    p: '18px 20px',
-                })}>
-                    <Typography sx={{ fontSize: 12, opacity: 0.85, mb: 0.75 }}>
-                        {stateLabel}{!isOut && today?.checkInAt ? ` since ${formatTime(today.checkInAt)}` : ''}
-                    </Typography>
-                    <Typography sx={{ fontSize: 28, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-                        {isLoading && !today ? '—' : elapsedDisplay}
-                    </Typography>
-                    <Typography sx={{ fontSize: 11, opacity: 0.85, mt: 0.5 }}>
-                        {isOut
-                            ? (status === 'done' ? 'Day complete — back later? Check in again' : 'Click below to start your day')
-                            : isBreak
-                                ? 'On break — resume when ready'
-                                : 'Hours worked today (breaks excluded)'}
-                    </Typography>
+            {/* Punctuality over the same 30 days. A tile is coloured only while there is something to look at. */}
+            <StatGrid columns={4} flush>
+                <StatCard
+                    icon={<VerifiedRoundedIcon />} tone={onTimePct === null ? 'neutral' : onTimePct >= 90 ? 'success' : 'warning'}
+                    label="On-time rate"
+                    value={onTimePct === null ? '—' : `${onTimePct}%`}
+                    sub={onTimePct === null ? 'No check-ins yet' : `${attendedDays.length - lateDays} of ${attendedDays.length} days on time`}
+                    progress={onTimePct ?? undefined}
+                />
+                <StatCard
+                    icon={<RunningWithErrorsRoundedIcon />} tone={lateDays > 0 ? 'warning' : 'neutral'}
+                    label="Late check-ins" value={String(lateDays)}
+                    sub={lateDays === 0 ? 'None in the last 30 days' : `day${lateDays === 1 ? '' : 's'} in the last 30`}
+                />
+                <StatCard
+                    icon={<LoginRoundedIcon />} tone="info"
+                    label="Average check-in"
+                    value={avgCheckInMinutes === null ? '—' : clockLabel(avgCheckInMinutes)}
+                    sub={avgCheckInMinutes === null ? 'No check-ins yet' : `across ${attendedDays.length} day${attendedDays.length === 1 ? '' : 's'}`}
+                />
+                <StatCard
+                    icon={<TimerOffRoundedIcon />} tone={shortDays > 0 ? 'warning' : 'neutral'}
+                    label="Short days" value={String(shortDays)}
+                    sub={shortDays === 0 ? 'Every day met its target' : `under target in the last 30 days`}
+                />
+            </StatGrid>
+
+            {/* The clock card, with the last 30 days' outcomes beside it. */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 1.75 }}>
+                {/* The same dark card as the current week on My Timesheets: label and status tag on top, the figure in a lighter panel. */}
+                <Box sx={{
+                    gridColumn: { xs: '1 / -1', md: '1 / span 2' }, gridRow: { md: 1 },
+                    background: 'linear-gradient(135deg, #1A1A2E 0%, #2D2D4E 100%)',
+                    color: '#fff', borderRadius: '12px', p: '20px 22px', position: 'relative', overflow: 'hidden',
+                    '&::before': {
+                        content: '"⏱"', position: 'absolute', right: -10, bottom: -30,
+                        fontSize: 140, opacity: 0.08, transform: 'rotate(-12deg)',
+                    },
+                    '& > *': { position: 'relative', zIndex: 1 },
+                }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: '16px' }}>
+                        <Box>
+                            <Box sx={{ fontSize: 11, opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.08em', mb: '6px' }}>Today</Box>
+                            <Box sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.15 }}>{todayHeader}</Box>
+                            <Box sx={{ fontSize: 12, opacity: 0.75, mt: '4px' }}>
+                                {!isOut && today?.checkInAt ? `Checked in at ${formatTime(today.checkInAt)}` : 'Not checked in yet'}
+                            </Box>
+                        </Box>
+                        <Box component="span" sx={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px', px: '10px', py: '4px', borderRadius: '12px',
+                            fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap',
+                            bgcolor: isOut ? 'rgba(255,255,255,0.12)' : isBreak ? 'rgba(245,158,11,0.2)' : 'rgba(34,196,122,0.2)',
+                            color: isOut ? 'rgba(255,255,255,0.75)' : isBreak ? '#FCD34D' : '#6EE7B7',
+                        }}>
+                            <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isOut ? 'text.disabled' : isBreak ? 'warning.main' : 'success.main' }} />
+                            {stateLabel}
+                        </Box>
+                    </Box>
+                    <Box sx={{ bgcolor: 'rgba(255,255,255,0.08)', borderRadius: '10px', p: '14px 16px' }}>
+                        <Box sx={{ fontSize: 32, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
+                            {isLoading && !today ? '—' : elapsedDisplay}
+                        </Box>
+                        <Box sx={{ fontSize: 12, opacity: 0.7, mt: '6px' }}>
+                            {isOut
+                                ? (status === 'done' ? 'Day complete — back later? Check in again' : 'Click below to start your day')
+                                : isBreak
+                                    ? 'On break — resume when ready'
+                                    : 'Hours worked today (breaks excluded)'}
+                        </Box>
+                    </Box>
                     <Stack direction="row" spacing={1} sx={{ mt: 1.75 }}>
                         {status === 'out' && (
                             <ClockButton
@@ -291,23 +349,9 @@ export default function AttendancePage() {
                     </Stack>
                 </Box>
 
-                <StatCard
-                    icon={<ScheduleRoundedIcon />} tone="success"
-                    label="This week"
-                    value={formatElapsed(thisWeekMinutes)}
-                    sub={<>
-                        {`${daysLoggedThisWeek} day${daysLoggedThisWeek === 1 ? '' : 's'} logged`}
-                        <Box component="span" sx={{ display: 'block', color: 'text.disabled', mt: '4px', lineHeight: 1.4 }}>
-                            Time clocked in — separate from your logged timesheet hours
-                        </Box>
-                    </>}
-                />
-                <StatCard
-                    icon={<CalendarMonthRoundedIcon />} tone="info"
-                    label="Last 30 days"
-                    value={formatElapsed(thisMonthMinutes)}
-                    sub={monthDays > 0 ? `avg ${formatElapsed(Math.round(monthAvg))}/day` : 'no days yet'}
-                />
+                <Box sx={{ gridColumn: { xs: '1 / -1', md: '3 / span 2' }, gridRow: { md: 1 } }}>
+                    <AttendanceBreakdown history={history} />
+                </Box>
             </Box>
 
             {/* Two-up: today's sessions + this week's hours */}
@@ -519,7 +563,9 @@ export default function AttendancePage() {
                                         <TableCell sx={TD}>
                                             {d.status === 'in-progress'
                                                 ? <StatusPill kind="in">In progress</StatusPill>
-                                                : d.status === 'complete'
+                                                : d.status === 'missing-checkout'
+                                                    ? <StatusPill kind="late">No check-out</StatusPill>
+                                                    : d.status === 'complete'
                                                     ? <StatusPill kind="in">Complete</StatusPill>
                                                     : d.status === 'late'
                                                         ? <StatusPill kind="late">Late arrival</StatusPill>
@@ -541,6 +587,79 @@ export default function AttendancePage() {
                 </Box>
             </Card>
         </Stack>
+    )
+}
+
+/**
+ * The last 30 days at a glance: hours worked, and how the working days divided into
+ * on time, late, absent and on leave. Built from the same history rows and server
+ * grades as the table below, so the two cannot disagree. Weekends and public holidays
+ * ('off') are not working days and are left out; a day never checked out of is counted
+ * by what was recorded (nothing invented) and called out underneath.
+ */
+function AttendanceBreakdown({ history }: { history: AttendanceHistoryDay[] }) {
+    const attended = history.filter((d) => d.checkInAt)
+    const lateDays = attended.filter((d) => d.checkInLate).length
+    const slices = [
+        { label: 'On time', value: attended.length - lateDays, color: 'success.main' },
+        { label: 'Late', value: lateDays, color: 'warning.main' },
+        { label: 'Absent', value: history.filter((d) => d.status === 'absent').length, color: 'error.main' },
+        { label: 'On leave', value: history.filter((d) => d.status === 'leave').length, color: 'info.main' },
+    ]
+    const total = slices.reduce((n, x) => n + x.value, 0)
+    const workedMinutes = history.reduce((n, d) => n + d.workedMinutes, 0)
+    const missing = history.filter((d) => d.status === 'missing-checkout').length
+    const breakDays = history.filter((d) => d.totalBreakMinutes > 0)
+    const avgBreak = breakDays.length > 0 ? Math.round(breakDays.reduce((n, d) => n + d.totalBreakMinutes, 0) / breakDays.length) : null
+
+    return (
+        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '18px 20px', height: '100%', boxSizing: 'border-box' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '14px' }}>
+                <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>Last 30 days</Box>
+                <Box sx={{ fontSize: 11, color: 'text.secondary' }}>{total} working day{total === 1 ? '' : 's'}</Box>
+            </Box>
+            {total === 0 ? (
+                <Box sx={{ fontSize: 12, color: 'text.secondary' }}>No attendance recorded yet — check in to start.</Box>
+            ) : (
+                <>
+                    <Box sx={{ fontSize: 26, fontWeight: 700, color: 'text.primary', lineHeight: 1, mb: '14px' }}>
+                        {formatElapsed(workedMinutes)}
+                        <Box component="span" sx={{ fontSize: 13, fontWeight: 500, color: 'text.secondary', ml: '6px' }}>
+                            worked{attended.length > 0 ? ` · avg ${formatElapsed(Math.round(workedMinutes / attended.length))} a day` : ''}
+                        </Box>
+                    </Box>
+                    <Box sx={{ height: 12, bgcolor: 'action.hover', borderRadius: '6px', overflow: 'hidden', display: 'flex', mb: '14px' }}>
+                        {slices.filter((x) => x.value > 0).map((x) => (
+                            <Box key={x.label} title={`${x.label}: ${x.value}`} sx={{ height: '100%', bgcolor: x.color, width: `${(x.value / total) * 100}%` }} />
+                        ))}
+                    </Box>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        {slices.map((x) => (
+                            <Box key={x.label} sx={{ display: 'grid', gridTemplateColumns: '10px 1fr auto auto', gap: '10px', alignItems: 'center' }}>
+                                <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: x.color }} />
+                                <Box sx={{ fontSize: 12, color: 'text.primary', fontWeight: 500 }}>{x.label}</Box>
+                                <Box sx={{ fontSize: 12, color: 'text.primary', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                                    {x.value} day{x.value === 1 ? '' : 's'}
+                                </Box>
+                                <Box sx={{ fontSize: 11, color: 'text.secondary', minWidth: 38, textAlign: 'right' }}>
+                                    {Math.round((x.value / total) * 100)}%
+                                </Box>
+                            </Box>
+                        ))}
+                    </Box>
+                    {(avgBreak !== null || missing > 0) && (
+                        <Box sx={{ mt: '14px', pt: '12px', borderTop: '1px solid', borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: 11, color: 'text.secondary' }}>
+                            {avgBreak !== null && <Box>Average break {avgBreak} min a day</Box>}
+                            {missing > 0 && (
+                                <Box sx={{ color: 'warning.main', fontWeight: 600 }}>
+                                    {missing} day{missing === 1 ? '' : 's'} with no check-out — those hours were not counted
+                                </Box>
+                            )}
+                        </Box>
+                    )}
+                </>
+            )}
+        </Box>
     )
 }
 

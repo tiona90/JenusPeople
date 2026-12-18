@@ -15,6 +15,8 @@ import type { Timesheet, TimesheetStatus, TimesheetStatusHistory, UserInfo } fro
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { isCancelledApproval, latestCommentByTimesheet } from '../../lib/timesheet-review-note'
 import MismatchChip from './MismatchChip'
+import { ProjectBreakdown } from './ProjectBreakdown'
+import { projectColor, projectHoursForYear } from '../../lib/project-hours'
 import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
 import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded'
 import LocalFireDepartmentRoundedIcon from '@mui/icons-material/LocalFireDepartmentRounded'
@@ -23,7 +25,6 @@ import EditCalendarRoundedIcon from '@mui/icons-material/EditCalendarRounded'
 
 const MONTHLY_TARGET = 160
 
-const PROJECT_PALETTE = ['primary.main', 'success.main', 'warning.main', '#8B5CF6', 'error.main', '#06B6D4', '#EC4899', '#84CC16']
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
 
@@ -71,10 +72,6 @@ function dateInRange(d: Date, startIso: string, endIso: string) {
     const s = new Date(startIso); s.setHours(0, 0, 0, 0)
     const e = new Date(endIso); e.setHours(23, 59, 59, 999)
     return d >= s && d <= e
-}
-
-function projectColor(projectId: number) {
-    return PROJECT_PALETTE[projectId % PROJECT_PALETTE.length]
 }
 
 /* ─── Page ──────────────────────────────────────────────────────────────── */
@@ -125,20 +122,7 @@ export default function MyTimesheetPage({ user }: { user: UserInfo }) {
     const pendingCount = counts.Submitted + counts.Resubmitted
 
     /* Aggregate per-project hours YTD */
-    const projectTotals = useMemo(() => {
-        const map = new Map<number, { code: string; name: string; hours: number }>()
-        for (const t of timesheets) {
-            if (new Date(t.periodStart).getFullYear() !== currentYear) continue
-            for (const p of t.projectSummaries ?? []) {
-                const cur = map.get(p.projectId)
-                if (cur) cur.hours += Number(p.hours)
-                else map.set(p.projectId, { code: p.code, name: p.name, hours: Number(p.hours) })
-            }
-        }
-        return [...map.entries()]
-            .map(([id, v]) => ({ id, ...v }))
-            .sort((a, b) => b.hours - a.hours)
-    }, [timesheets, currentYear])
+    const projectTotals = useMemo(() => projectHoursForYear(timesheets, currentYear), [timesheets, currentYear])
 
     const totalProjectHours = projectTotals.reduce((a, p) => a + p.hours, 0)
 
@@ -555,64 +539,6 @@ function EmptyCurrentWeek({ onOpen }: { onOpen: () => void }) {
                 }}
             >
                 📝 Start this week
-            </Box>
-        </Box>
-    )
-}
-
-function ProjectBreakdown({ projects, total }: {
-    projects: { id: number; code: string; name: string; hours: number }[]
-    total: number
-}) {
-    if (projects.length === 0) {
-        return (
-            <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '18px 20px' }}>
-                <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary', mb: '4px' }}>Time by project</Box>
-                <Box sx={{ fontSize: 12, color: 'text.secondary' }}>No hours logged this year yet.</Box>
-            </Box>
-        )
-    }
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '18px 20px' }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '14px' }}>
-                <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>Time by project</Box>
-                <Box sx={{ fontSize: 11, color: 'text.secondary' }}>YTD · {total.toFixed(0)}h total</Box>
-            </Box>
-            <Box sx={{ fontSize: 26, fontWeight: 700, color: 'text.primary', lineHeight: 1, mb: '14px' }}>
-                {total.toFixed(0)}
-                <Box component="span" sx={{ fontSize: 13, fontWeight: 500, color: 'text.secondary', ml: '4px' }}>
-                    hours across {projects.length} project{projects.length === 1 ? '' : 's'}
-                </Box>
-            </Box>
-            <Box sx={{ height: 12, bgcolor: 'action.hover', borderRadius: '6px', overflow: 'hidden', display: 'flex', mb: '14px' }}>
-                {projects.map((p) => (
-                    <Box
-                        key={p.id}
-                        title={`${p.code}: ${p.hours.toFixed(1)}h`}
-                        sx={{
-                            height: '100%', bgcolor: projectColor(p.id),
-                            width: `${(p.hours / total) * 100}%`,
-                            transition: 'opacity 0.15s', '&:hover': { opacity: 0.8 },
-                        }}
-                    />
-                ))}
-            </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {projects.map((p) => (
-                    <Box key={p.id} sx={{ display: 'grid', gridTemplateColumns: '10px 1fr auto auto', gap: '10px', alignItems: 'center' }}>
-                        <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: projectColor(p.id) }} />
-                        <Box sx={{ fontSize: 12, color: 'text.primary', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            <Box component="strong" sx={{ fontWeight: 600 }}>{p.code}</Box>
-                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{` · ${p.name}`}</Box>
-                        </Box>
-                        <Box sx={{ fontSize: 12, color: 'text.primary', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                            {p.hours.toFixed(1)}h
-                        </Box>
-                        <Box sx={{ fontSize: 11, color: 'text.secondary', minWidth: 38, textAlign: 'right' }}>
-                            {Math.round((p.hours / total) * 100)}%
-                        </Box>
-                    </Box>
-                ))}
             </Box>
         </Box>
     )
