@@ -6,6 +6,11 @@ import {
 import { WORK_TASK_SETTINGS_KEY, getWorkTaskSettings, updateWorkTaskSettings } from '../../lib/api'
 import type { FieldRequirement, WorkTaskSettings } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
+import AssignmentTurnedInRoundedIcon from '@mui/icons-material/AssignmentTurnedInRounded'
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
+import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
+import FolderCopyRoundedIcon from '@mui/icons-material/FolderCopyRounded'
+import { StatCard, StatGrid } from '../ui'
 import { FIELD_OPTIONS, requirementOf, withRequirement, type TaskField } from '../../lib/task-settings'
 
 const FIELD_LABELS: Record<TaskField, string> = {
@@ -53,11 +58,32 @@ export default function TaskSettingsPanel() {
     if (isLoading || !draft) return isError ? <Alert severity="error">Could not load the task settings.</Alert> : null
     const error = settingsError(draft)
     const set = (patch: Partial<WorkTaskSettings>) => setDraft({ ...draft, ...patch })
+    const fields = Object.keys(FIELD_OPTIONS) as TaskField[]
+    const requiredCount = fields.filter((f) => requirementOf(draft, f) === 'Required').length
+    const hiddenCount = fields.filter((f) => requirementOf(draft, f) === 'Hidden').length
+    const kindCount = [draft.allowImages, draft.allowPdf, draft.allowWord, draft.allowExcel].filter(Boolean).length
 
     return (
         <Stack spacing={2}>
             {save.isError && <Alert severity="error">{getApiErrorMessage(save.error, 'The task settings could not be saved.')}</Alert>}
             {save.isSuccess && <Alert severity="success">Task settings saved.</Alert>}
+
+            <StatGrid columns={4} flush>
+                <StatCard icon={<AssignmentTurnedInRoundedIcon />} tone={requiredCount > 0 ? 'primary' : 'neutral'}
+                    label="Required fields" value={requiredCount}
+                    sub={`of ${fields.length} · ${hiddenCount} hidden`}
+                    progress={(requiredCount / fields.length) * 100} />
+                <StatCard icon={<FactCheckRoundedIcon />} tone={draft.requireCompletionConfirmation ? 'success' : 'neutral'}
+                    label="Completion" value={draft.requireCompletionConfirmation ? 'Confirmed' : 'Direct'}
+                    sub={draft.requireCompletionConfirmation ? 'Done waits for confirmation' : 'Done closes the task'} />
+                <StatCard icon={<AttachFileRoundedIcon />} tone="info"
+                    label="Files per task" value={draft.maxAttachmentsPerTask}
+                    sub={`up to ${draft.maxAttachmentSizeMb} MB each`} />
+                <StatCard icon={<FolderCopyRoundedIcon />} tone={kindCount > 0 ? 'warning' : 'neutral'}
+                    label="File kinds" value={`${kindCount} of 4`}
+                    sub="images · PDF · Word · Excel"
+                    progress={(kindCount / 4) * 100} />
+            </StatGrid>
 
             <Paper variant="outlined" sx={{ p: 2 }}>
                 <Typography sx={{ fontWeight: 600, mb: 1.5 }}>Fields</Typography>

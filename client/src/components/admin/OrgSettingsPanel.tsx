@@ -16,7 +16,11 @@ import { getApiErrorMessage } from '../../lib/api/error-utils'
 import type { AppSettings, ReminderFrequency, ReminderSetting } from '../../lib/types'
 import type { SxColor } from '../../lib/theme-tokens'
 import { describeReminderCalendar, reminderScheduleClause } from '../../lib/working-week'
-import { SweetAlert } from '../ui'
+import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded'
+import MarkEmailReadRoundedIcon from '@mui/icons-material/MarkEmailReadRounded'
+import EventRepeatRoundedIcon from '@mui/icons-material/EventRepeatRounded'
+import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
+import { SweetAlert, StatCard, StatGrid } from '../ui'
 
 // ── Static reminder catalogue (display metadata; configurable state comes from
 // the backend, keyed by the same id) ─────────────────────────────────────────
@@ -133,6 +137,10 @@ export default function OrgSettingsPanel() {
 
     const isDirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(saved), [form, saved])
     const enabledCount = form?.reminders.filter((r) => r.enabled).length ?? 0
+    const enabledReminders = form?.reminders.filter((r) => r.enabled) ?? []
+    const dailyCount = enabledReminders.filter((r) => r.frequency === 'daily').length
+    const weeklyCount = enabledReminders.filter((r) => r.frequency === 'weekly').length
+    const reminderTotal = form?.reminders.length ?? 0
 
     if (isLoading) {
         return <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={28} /></Box>
@@ -160,6 +168,26 @@ export default function OrgSettingsPanel() {
         <Stack spacing={2}>
             {showSaved && <Alert severity="success">Settings saved successfully.</Alert>}
             {mutation.isError && <Alert severity="error">{getApiErrorMessage(mutation.error, 'Failed to save settings.')}</Alert>}
+
+            <StatGrid columns={4} flush>
+                <StatCard icon={<NotificationsActiveRoundedIcon />} tone={enabledCount > 0 ? 'primary' : 'neutral'}
+                    label="Active reminders" value={enabledCount}
+                    sub={`of ${reminderTotal} reminders`}
+                    progress={reminderTotal > 0 ? (enabledCount / reminderTotal) * 100 : 0} />
+                <StatCard icon={<MarkEmailReadRoundedIcon />} tone={form.emailNotificationsEnabled ? 'success' : 'neutral'}
+                    label="Email delivery" value={form.emailNotificationsEnabled ? 'On' : 'Off'}
+                    sub={form.emailNotificationsEnabled
+                        ? (form.emailUrgentOnly ? 'urgent alerts only' : form.emailDailyDigest ? 'sent as a daily digest' : 'sent as they happen')
+                        : 'no emails are sent'} />
+                <StatCard icon={<EventRepeatRoundedIcon />} tone={enabledCount > 0 ? 'info' : 'neutral'}
+                    label="Schedule" value={`${dailyCount} daily`}
+                    sub={`${weeklyCount} weekly`} />
+                <StatCard icon={<EventBusyRoundedIcon />} tone={form.sendYearEndWarningEmails ? 'warning' : 'neutral'}
+                    label="Year-end warnings" value={form.sendYearEndWarningEmails ? 'On' : 'Off'}
+                    sub={form.sendYearEndWarningEmails
+                        ? (form.notifyManagersOfTeamExpiries ? 'managers copied' : 'employees only')
+                        : 'not sent'} />
+            </StatGrid>
 
             {/* Reminders */}
             <Card title="Reminders" icon="🔔" sub={`${enabledCount} of ${form.reminders.length} enabled`}>
