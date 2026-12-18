@@ -13,10 +13,9 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { alpha, useTheme, type Theme } from '@mui/material/styles'
-import { BarChart } from '@mui/x-charts/BarChart'
 import { LineChart } from '@mui/x-charts/LineChart'
 import {
-    approveTimesheet, getAdminUsers, getAnnualLeaves, getAppSettings,
+    approveTimesheet, getAdminUsers, getAnnualLeaves, getAppSettings, getAttendanceHistory,
     getCompanyAttendance, getDepartments, getEmployeeProfiles, getLeaveTypes,
     getMyTimesheets, getProjectActivityTypes, getProjectComponents, getProjects, getProjectTypes,
     getSystemLogSummary, getTeamAttendance, getTeamAttendanceHistory, getTimesheets, rejectTimesheet, updateLeaveStatus,
@@ -33,15 +32,13 @@ import { isAwaitingDocument } from '../../lib/attachment-policy'
 import { isAdministrator, isSystemAdministrator } from '../../lib/roles'
 import ShortDaysNote from '../attendance/ShortDaysNote'
 import IdlePeoplePanel from '../tasks/IdlePeoplePanel'
-import { useOfferedLeaveTypes } from '../../lib/hooks'
-import { buildLeaveBalanceRows, type LeaveBalanceRow } from '../../lib/leave-balance-rows'
+import { iconForLeaveType } from './leave-icons'
 import { useStore } from '../../lib/mobx'
 import { describeWorkingDays } from '../../lib/working-week'
-import { iconForLeaveType } from './leave-icons'
 import { useBackAtWork } from '../../lib/use-back-at-work'
 import { ActivityTypesPanel, AdminUsersPanel, AppSettingsPanel, ComponentsPanel, DepartmentsPanel, LeaveTypesPanel, OrgSettingsPanel, ProjectsPanel, ProjectTypesPanel, SystemLogPanel, TaskSettingsPanel } from '..'
 import type {
-    AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceIssue, CompanyAttendance, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
+    AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceHistoryDay, AttendanceIssue, CompanyAttendance, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
     TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
 } from '../../lib/types'
 import { DonutChart, StatCard, StatGrid } from '../ui'
@@ -58,6 +55,8 @@ import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded'
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded'
+import LocalFireDepartmentRoundedIcon from '@mui/icons-material/LocalFireDepartmentRounded'
 
 
 // Soft semantic-tint backgrounds used for status pills, alerts, and hover states.
@@ -187,6 +186,8 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
     const { data: leaveTypes = [] } = useQuery({ queryKey: ['leaveTypes'], queryFn: getLeaveTypes })
     const { data: timesheets = [], isLoading: isLoadingTs } = useQuery({ queryKey: ['timesheets', 'mine'], queryFn: () => getMyTimesheets() })
     const { data: settings } = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings })
+    // Same key as My Attendance, so opening either warms the other.
+    const { data: attendanceHistory = [] } = useQuery({ queryKey: ['attendance', 'history', 30], queryFn: () => getAttendanceHistory(30) })
 
     const isLoading = isLoadingLeaves || isLoadingTs
 
@@ -203,23 +204,6 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
         [leaves, user.id]
     )
     const myApprovedThisYear = useLeavesInLeaveYear(myApproved, today, settings?.leaveYearStartMonth ?? 1)
-
-    /* The balance card shows what the employee may actually request, measured
-       against whichever ledger the type keeps — the same two rules My Leave
-       applies, shared so the two cards cannot disagree. Listing every active type
-       against the pooled entitlement offered a woman paternity leave and reported
-       a per-child type as 0. */
-    const { offeredLeaveTypes, ledgerByTypeId } = useOfferedLeaveTypes(leaveTypes, user.gender, user.employmentStartDate)
-    const balanceRows = useMemo(
-        () => buildLeaveBalanceRows({
-            leaveTypes: offeredLeaveTypes,
-            approvedThisYear: myApprovedThisYear,
-            entitlement,
-            ledgerByTypeId,
-            firstYear: { employmentStartDate: myProfile?.employmentStartDate, leaveYearStartMonth: settings?.leaveYearStartMonth ?? 1 },
-        }),
-        [offeredLeaveTypes, myApprovedThisYear, entitlement, ledgerByTypeId, myProfile?.employmentStartDate, settings?.leaveYearStartMonth],
-    )
 
     const balanceUsed = useMemo(() =>
         myApprovedThisYear.reduce((s, l) => {
@@ -306,6 +290,13 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
         currentHours, targetHours: thisWeekTarget.hours, hoursRemaining, balanceRemaining, nextLeave, today, pendingCount: myPendingLeaves.length,
     })
 
+    const weekCard = currentTimesheet
+        ? <ThisWeekCard ts={currentTimesheet} targetHours={thisWeekTarget.hours} hoursRemaining={hoursRemaining} todayDow={today.getDay()} onContinue={() => uiStore.navigateToNewTimesheet()} />
+        : <NoCurrentWeek onOpen={() => uiStore.navigateToNewTimesheet()} />
+    const leaveCard = nextLeave
+        ? <NextLeaveCard leave={nextLeave} typeName={nextLeave.leaveTypeId != null ? leaveTypeById.get(nextLeave.leaveTypeId)?.name : undefined} today={today} />
+        : <EmptyNextLeave onApply={() => uiStore.navigateToApplyLeave()} />
+
     return (
         <Box>
             <GreetingHero
@@ -323,45 +314,139 @@ function EmployeeDashboard({ user }: { user: UserInfo }) {
                 ]}
             />
 
-            {attentionItems.length > 0 && (
-                <ActionCard title="Things needing your attention" icon="⚡" countLabel={`${attentionItems.length} item${attentionItems.length === 1 ? '' : 's'}`} countTone="urgent">
-                    {attentionItems.map((item, i) => (
-                        <AttentionRow key={i} item={item} />
-                    ))}
-                </ActionCard>
-            )}
+            {/* A tile takes its colour only while there is something to act on, as on the manager and HR dashboards. */}
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<AccountBalanceWalletRoundedIcon />}
+                    tone={entitlement > 0 && balanceRemaining <= 2 ? 'warning' : 'success'}
+                    label="Leave remaining"
+                    value={`${balanceRemaining} day${balanceRemaining === 1 ? '' : 's'}`}
+                    sub={`${balanceUsed} taken of ${entitlement} this leave year`}
+                    progress={entitlement > 0 ? (balanceRemaining / entitlement) * 100 : 0}
+                />
+                <StatCard
+                    icon={<AccessTimeRoundedIcon />}
+                    tone={hoursRemaining > 0 ? 'primary' : 'success'}
+                    label="Hours this week"
+                    value={`${currentHours.toFixed(1)}h`}
+                    sub={hoursRemaining > 0 ? `${hoursRemaining.toFixed(1)}h to go of ${thisWeekTarget.hours}h` : `On target (${thisWeekTarget.hours}h)`}
+                    progress={thisWeekTarget.hours > 0 ? (currentHours / thisWeekTarget.hours) * 100 : 0}
+                />
+                <StatCard
+                    icon={<HourglassEmptyRoundedIcon />}
+                    tone={myPendingLeaves.length + myRejectedTs.length > 0 ? 'warning' : 'neutral'}
+                    label="Waiting on you or approval"
+                    value={`${myPendingLeaves.length + myRejectedTs.length}`}
+                    sub={myPendingLeaves.length + myRejectedTs.length === 0
+                        ? 'Nothing waiting'
+                        : `${myPendingLeaves.length} leave request${myPendingLeaves.length === 1 ? '' : 's'} · ${myRejectedTs.length} rejected timesheet${myRejectedTs.length === 1 ? '' : 's'}`}
+                />
+                <StatCard
+                    icon={<LocalFireDepartmentRoundedIcon />}
+                    tone={streak > 0 ? 'error' : 'neutral'}
+                    label="On-time streak"
+                    value={`${streak} week${streak === 1 ? '' : 's'}`}
+                    sub={streak > 0 ? 'Approved timesheets submitted on time' : 'Submit on time to start a streak'}
+                />
+            </StatGrid>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
-                {currentTimesheet
-                    ? <ThisWeekCard ts={currentTimesheet} targetHours={thisWeekTarget.hours} hoursRemaining={hoursRemaining} todayDow={today.getDay()} onContinue={() => uiStore.navigateToNewTimesheet()} />
-                    : <NoCurrentWeek onOpen={() => uiStore.navigateToNewTimesheet()} />}
+            {/* With something to act on, the attention list takes the left and the week and next-leave cards stack beside it; otherwise those two sit side by side. */}
+            <Box sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: attentionItems.length > 0 ? '3fr 2fr' : '1fr 1fr' },
+                gap: '14px', mb: '14px', alignItems: 'stretch',
+                '& > div': { mb: 0 },
+            }}>
+                {attentionItems.length > 0 && (
+                    <ActionCard title="Things needing your attention" icon="⚡" countLabel={`${attentionItems.length} item${attentionItems.length === 1 ? '' : 's'}`} countTone="urgent">
+                        {attentionItems.map((item, i) => (
+                            <AttentionRow key={i} item={item} />
+                        ))}
+                    </ActionCard>
+                )}
 
-                {nextLeave
-                    ? <NextLeaveCard leave={nextLeave} typeName={nextLeave.leaveTypeId != null ? leaveTypeById.get(nextLeave.leaveTypeId)?.name : undefined} today={today} />
-                    : <EmptyNextLeave onApply={() => uiStore.navigateToApplyLeave()} />}
+                {attentionItems.length > 0 ? (
+                    <Box sx={{ display: 'grid', gap: '14px', gridTemplateRows: '1fr 1fr', '& > div': { mb: 0 } }}>
+                        {weekCard}
+                        {leaveCard}
+                    </Box>
+                ) : (
+                    <>
+                        {weekCard}
+                        {leaveCard}
+                    </>
+                )}
             </Box>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
-                <ActionCard
-                    title="Leave balance"
-                    icon="📅"
-                    action={<OutlineBtn onClick={() => uiStore.navigateToMyLeave('requests')}>View all</OutlineBtn>}
-                >
-                    <LeaveBalanceList rows={balanceRows} />
-                </ActionCard>
-
-                <ActionCard title="Quick actions" icon="⚡">
-                    <QuickActions tiles={[
-                        { icon: '📝', label: 'This week', sub: 'Log hours', onClick: () => uiStore.navigateToNewTimesheet() },
-                        { icon: '📅', label: 'My leave', sub: 'View history', onClick: () => uiStore.navigateToMyLeave('requests') },
-                        { icon: '🕐', label: 'My timesheets', sub: 'Past weeks', onClick: () => uiStore.navigateToTimesheets() },
-                    ]} />
-                </ActionCard>
-            </Box>
+            <EmployeeCharts leaves={leaves.filter((l) => l.employeeId === user.id)} timesheets={timesheets} attendance={attendanceHistory} />
 
             <Box sx={{ fontSize: 11, color: 'text.disabled', textAlign: 'center', mt: '8px' }}>
                 {yearEndDays} days left in this leave year.
             </Box>
+        </Box>
+    )
+}
+
+/**
+ * The rings that close the employee's dashboard: where their own leave requests and
+ * timesheets stand, all time. Statuses use the status colours; a returned request is
+ * still waiting on someone (the employee), so it reads with the open ones, and a
+ * resubmitted timesheet with the submitted ones. Nothing here is a new query.
+ */
+function EmployeeCharts({ leaves, timesheets, attendance }: { leaves: AnnualLeave[]; timesheets: Timesheet[]; attendance: AttendanceHistoryDay[] }) {
+    const { palette } = useTheme()
+    const { success, warning, error } = palette
+    const grey = palette.grey[500]
+
+    const leaveCount = (...s: string[]) => leaves.filter((l) => s.includes(l.status)).length
+    const leaveSlices = [
+        { label: 'Awaiting decision', value: leaveCount('Pending', 'AwaitingHrApproval', 'Returned'), color: warning.main },
+        { label: 'Approved', value: leaveCount('Approved'), color: success.main },
+        { label: 'Rejected', value: leaveCount('Rejected'), color: error.main },
+        { label: 'Cancelled', value: leaveCount('Cancelled'), color: grey },
+    ]
+    const sheetCount = (...s: string[]) => timesheets.filter((t) => s.includes(t.status)).length
+    const sheetSlices = [
+        { label: 'Draft', value: sheetCount('Draft'), color: grey },
+        { label: 'Awaiting review', value: sheetCount('Submitted', 'Resubmitted'), color: warning.main },
+        { label: 'Approved', value: sheetCount('Approved'), color: success.main },
+        { label: 'Rejected', value: sheetCount('Rejected'), color: error.main },
+    ]
+    // The last 30 days as My Attendance grades them; weekends and public holidays ('off') are not days anyone was expected in.
+    const dayCount = (...s: string[]) => attendance.filter((d) => s.includes(d.status)).length
+    const attendanceSlices = [
+        { label: 'On time', value: dayCount('complete', 'in-progress'), color: success.main },
+        { label: 'Late', value: dayCount('late'), color: warning.main },
+        { label: 'Short day', value: dayCount('short'), color: palette.info.main },
+        { label: 'Absent', value: dayCount('absent'), color: error.main },
+        { label: 'On leave', value: dayCount('leave'), color: grey },
+    ]
+    const sum = (slices: { value: number }[]) => slices.reduce((n, x) => n + x.value, 0)
+    const describe = (slices: { label: string; value: number }[]) => slices.map((x) => `${x.value} ${x.label.toLowerCase()}`).join(', ')
+
+    return (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', xl: 'repeat(3, 1fr)' }, gap: '14px', mb: '14px', '& > div': { mb: 0 } }}>
+            <ActionCard title="My leave requests by status" icon="🏖️">
+                <DonutChart
+                    centerLabel="requests"
+                    ariaLabel={`${sum(leaveSlices)} leave requests: ${describe(leaveSlices)}`}
+                    slices={leaveSlices}
+                />
+            </ActionCard>
+            <ActionCard title="My timesheets by status" icon="🗓️">
+                <DonutChart
+                    centerLabel="timesheets"
+                    ariaLabel={`${sum(sheetSlices)} timesheets: ${describe(sheetSlices)}`}
+                    slices={sheetSlices}
+                />
+            </ActionCard>
+            <ActionCard title="My attendance · last 30 days" icon="📍">
+                <DonutChart
+                    centerLabel="days"
+                    ariaLabel={`${sum(attendanceSlices)} working days: ${describe(attendanceSlices)}`}
+                    slices={attendanceSlices}
+                />
+            </ActionCard>
         </Box>
     )
 }
@@ -413,6 +498,7 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
     const { data: profiles = [] } = useQuery({ queryKey: ['employeeProfiles'], queryFn: getEmployeeProfiles })
     const { data: team } = useQuery({ queryKey: ['attendance', 'team'], queryFn: getTeamAttendance })
     const { data: teamHistory } = useQuery({ queryKey: ['attendance', 'team', 'history', 30], queryFn: () => getTeamAttendanceHistory(30) })
+    const { data: settings } = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings })
 
     const leaveTypeById = useMemo(() => new Map(leaveTypes.map((lt) => [lt.id, lt])), [leaveTypes])
 
@@ -533,7 +619,36 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
         return { submitted: submittedCount, total: teammates.length, missing: missing.slice(0, 5) }
     }, [team, timesheets, today])
 
+    // Who is away: approved absences touching today or the next fourteen days (the manager's own included — it is the team's calendar).
+    const day0 = useMemo(() => { const d = new Date(today); d.setHours(0, 0, 0, 0); return d }, [today])
+    const upcoming = useMemo(() => {
+        const horizon = new Date(day0); horizon.setDate(horizon.getDate() + 14)
+        return leaves
+            .filter((l) => l.status === 'Approved')
+            .map((l) => ({ leave: l, start: startOfDay(l.startDate), end: startOfDay(l.endDate) }))
+            .filter(({ start, end }) => end >= day0 && start <= horizon)
+            .sort((a, b) => a.start.getTime() - b.start.getTime() || a.leave.employeeName.localeCompare(b.leave.employeeName))
+    }, [leaves, day0])
+    const awayToday = new Set(upcoming.filter(({ start, end }) => start <= day0 && end >= day0).map(({ leave }) => leave.employeeId)).size
+    const startingThisWeek = useMemo(() => {
+        const week = new Date(day0); week.setDate(week.getDate() + 7)
+        return new Set(upcoming.filter(({ start }) => start > day0 && start <= week).map(({ leave }) => leave.employeeId)).size
+    }, [upcoming, day0])
+    const balanceWatch = useMemo(
+        () => buildBalanceWatch(profiles.filter((p) => p.userId !== user.id), day0, settings?.leaveYearStartMonth ?? 1),
+        [profiles, user.id, day0, settings?.leaveYearStartMonth],
+    )
+
     if (lLoading || tLoading) return <CenterSpinner />
+
+    const lateTs = pendingTs.filter((t) => {
+        if (!t.submittedAt) return false
+        const end = new Date(t.periodEnd); end.setHours(23, 59, 59, 999)
+        return new Date(t.submittedAt) > end
+    }).length
+    const awaitingDocument = queue.filter((q) => q.blocked).length
+    const oldestPending = queue.length > 0 ? Math.min(...queue.map((q) => new Date(q.createdAt).getTime())) : null
+    const teamSize = team?.members.length ?? 0
 
     const decidableLeaves = queue.filter((q) => q.kind === 'leave' && q.decidable).length
     const summary = buildManagerSummary({ pendingLeaves: decidableLeaves, pendingTs: pendingTs.length, urgent: queue.filter((q) => q.urgent).length, conflicts: conflictMap.size })
@@ -561,20 +676,63 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                 </ActionCard>
             )}
 
-            <ApprovalQueueCard
-                queue={queue.slice(0, 5)}
-                totalQueue={queue.length}
-                onApprove={(item) => item.kind === 'leave' ? approveLeaveMut.mutate(item.id) : approveTsMut.mutate(item.id)}
-                onReject={(item) => setRejectTarget({ kind: item.kind, id: item.id, label: item.title })}
-                canReturnItem={(item) => returnableLeave(item) !== undefined}
-                onReturn={(item) => setReturnTarget(returnableLeave(item) ?? null)}
-                disabled={isMutating}
-                onViewAllLeave={() => uiStore.navigateToTeamLeave()}
-                onViewAllTs={() => uiStore.navigateToTeamTimesheets()}
-            />
+            {/* A tile takes its colour only while its count is above zero, as on the HR dashboard. */}
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<HourglassEmptyRoundedIcon />} tone={decidableLeaves > 0 ? 'warning' : 'neutral'}
+                    label="Leave awaiting decision"
+                    value={`${decidableLeaves}`}
+                    sub={decidableLeaves === 0 ? 'Nothing waiting' : `${awaitingDocument} need a document · oldest ${oldestPending ? formatRelativeAge(new Date(oldestPending)) : '—'}`}
+                />
+                <StatCard
+                    icon={<FactCheckRoundedIcon />} tone={pendingTs.length > 0 ? 'primary' : 'neutral'}
+                    label="Timesheets to review"
+                    value={`${pendingTs.length}`}
+                    sub={pendingTs.length === 0 ? 'Nothing waiting' : `${lateTs} submitted late`}
+                />
+                <StatCard
+                    icon={<BeachAccessRoundedIcon />} tone={awayToday > 0 ? 'info' : 'neutral'}
+                    label="Away today"
+                    value={`${awayToday}`}
+                    sub={teamSize > 0 ? `of ${teamSize} people · ${startingThisWeek} more start in the next 7 days` : `${startingThisWeek} more start in the next 7 days`}
+                    progress={teamSize > 0 ? (awayToday / teamSize) * 100 : 0}
+                />
+                <StatCard
+                    icon={<AccountBalanceWalletRoundedIcon />} tone={balanceWatch.length > 0 ? 'error' : 'neutral'}
+                    label="Balances to watch"
+                    value={`${balanceWatch.length}`}
+                    sub={balanceWatch.length === 0 ? 'Everyone on track' : `${balanceWatch.filter((b) => b.flag === 'low').length} running low · ${balanceWatch.filter((b) => b.flag === 'unused').length} barely used`}
+                    progress={teamSize > 0 ? (balanceWatch.length / teamSize) * 100 : 0}
+                />
+            </StatGrid>
 
-            {/* Who in the departments has no task In progress — the same list as on Tasks. */}
-            <IdlePeoplePanel onViewTasks={() => uiStore.navigateToTasks()} />
+            {/* Half each; both cards carry their own bottom margin. */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: '14px', alignItems: 'start' }}>
+                <ApprovalQueueCard
+                    queue={queue.slice(0, 6)}
+                    totalQueue={queue.length}
+                    onApprove={(item) => item.kind === 'leave' ? approveLeaveMut.mutate(item.id) : approveTsMut.mutate(item.id)}
+                    onReject={(item) => setRejectTarget({ kind: item.kind, id: item.id, label: item.title })}
+                    canReturnItem={(item) => returnableLeave(item) !== undefined}
+                    onReturn={(item) => setReturnTarget(returnableLeave(item) ?? null)}
+                    disabled={isMutating}
+                    onViewAllLeave={() => uiStore.navigateToTeamLeave()}
+                    onViewAllTs={() => uiStore.navigateToTeamTimesheets()}
+                />
+
+                {/* Who in the departments has no task In progress — the same list as on Tasks. */}
+                <IdlePeoplePanel onViewTasks={() => uiStore.navigateToTasks()} />
+            </Box>
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
+                <WhosAwayCard
+                    rows={upcoming}
+                    today={day0}
+                    leaveTypeById={leaveTypeById}
+                    onViewAll={() => uiStore.navigateToTeamLeave()}
+                />
+                <BalanceWatchCard rows={balanceWatch} onViewAll={() => uiStore.navigateToTeamLeave()} />
+            </Box>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
                 <TeamStatusNowCard team={team ?? null} />
@@ -584,6 +742,17 @@ function ManagerDashboard({ user }: { user: UserInfo }) {
                     missing={teamSubmissions.missing}
                 />
             </Box>
+
+            <HrCharts
+                leaves={leaves}
+                timesheets={timesheets.filter((t) => t.employeeId !== myProfileId)}
+                company={team ? {
+                    in: team.members.filter((m) => m.status === 'in').length,
+                    break: team.members.filter((m) => m.status === 'break').length,
+                    out: team.members.filter((m) => m.status === 'out').length,
+                    leave: team.members.filter((m) => m.status === 'leave').length,
+                } : undefined}
+            />
 
             <TeamHealthCard leaves={leaves} teamHistory={teamHistory ?? null} />
 
@@ -1300,7 +1469,7 @@ function HrDashboard({ user }: { user: UserInfo }) {
 function HrCharts({ leaves, timesheets, company }: {
     leaves: AnnualLeave[]
     timesheets: Timesheet[]
-    company: CompanyAttendance | undefined
+    company: Pick<CompanyAttendance, 'in' | 'break' | 'out' | 'leave'> | undefined
 }) {
     const theme = useTheme()
     const { success, warning, error, info } = theme.palette
@@ -2075,45 +2244,6 @@ function EmptyNextLeave({ onApply }: { onApply: () => void }) {
     )
 }
 
-function LeaveBalanceList({ rows }: { rows: LeaveBalanceRow[] }) {
-    if (rows.length === 0) {
-        return <Box sx={{ fontSize: 12, color: 'text.secondary', py: '8px' }}>No active leave types.</Box>
-    }
-
-    return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {rows.map((r) => {
-                const pct = r.total > 0 ? Math.min(100, (r.used / r.total) * 100) : 0
-                const fillColor = !r.tracked ? 'text.disabled' : pct >= 90 ? 'error.main' : pct >= 70 ? 'warning.main' : 'success.main'
-                return (
-                    <Box key={r.id} sx={{ display: 'grid', gridTemplateColumns: '28px 1fr auto', gap: '10px', alignItems: 'center' }}>
-                        <Box sx={{ fontSize: 18 }}>{iconForLeaveType(r.name, r.icon)}</Box>
-                        <Box>
-                            <Box sx={{ fontSize: 12, fontWeight: 500, color: 'text.primary' }}>{r.name}</Box>
-                            <Box sx={{ height: 5, bgcolor: 'action.hover', borderRadius: '3px', mt: '5px', overflow: 'hidden' }}>
-                                <Box sx={{ height: '100%', borderRadius: '3px', bgcolor: fillColor, width: `${pct}%` }} />
-                            </Box>
-                        </Box>
-                        <Box sx={{ fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', textAlign: 'right', minWidth: 90 }}>
-                            {r.tracked && r.total > 0 ? (
-                                <>
-                                    <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{r.used}</Box>
-                                    <Box component="span" sx={{ fontSize: 11 }}>{` of ${r.total} used`}</Box>
-                                </>
-                            ) : (
-                                <>
-                                    <Box component="strong" sx={{ fontSize: 14, color: 'text.primary', fontWeight: 700 }}>{r.used}</Box>
-                                    <Box component="span" sx={{ fontSize: 11 }}>{' used'}</Box>
-                                </>
-                            )}
-                        </Box>
-                    </Box>
-                )
-            })}
-        </Box>
-    )
-}
-
 function QuickActions({ tiles }: { tiles: { icon: string; label: string; sub: string; onClick: () => void }[] }) {
     return (
         <Box sx={{
@@ -2542,67 +2672,34 @@ function TeamHealthCard({ leaves, teamHistory }: {
         return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
     }
 
-    return (
-        <ActionCard title="Team Health" icon="📊">
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px' }}>
-                <Box>
-                    <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, mb: '4px' }}>
-                        Leave taken by department · last 6 months
-                    </Box>
-                    {noLeaveData ? (
-                        <Box sx={{ fontSize: 12, color: 'text.disabled', textAlign: 'center', py: '40px' }}>
-                            No approved leave in the last 6 months.
-                        </Box>
-                    ) : (
-                        <Box sx={{
-                            '& .MuiChartsAxis-tick, & .MuiChartsAxis-line': { stroke: theme.palette.divider },
-                            '& .MuiChartsAxis-tickLabel, & .MuiChartsAxis-label': { fill: theme.palette.text.secondary },
-                            '& .MuiBarLabel-root': { fill: theme.palette.text.primary, fontSize: 11, fontWeight: 600 },
-                        }}>
-                            <BarChart
-                                height={240}
-                                xAxis={[{
-                                    scaleType: 'band',
-                                    data: leaveByDept.map((d) => d.name),
-                                    categoryGapRatio: leaveByDept.length === 1 ? 0.7 : 0.4,
-                                    tickLabelStyle: { fontSize: 11 },
-                                }]}
-                                yAxis={[{
-                                    label: 'Days',
-                                    tickLabelStyle: { fontSize: 10 },
-                                    labelStyle: { fontSize: 11 },
-                                }]}
-                                series={[{
-                                    data: leaveByDept.map((d) => d.days),
-                                    label: 'Days taken',
-                                    valueFormatter: (v) => v == null ? '' : `${v} ${v === 1 ? 'day' : 'days'}`,
-                                }]}
-                                colors={deptPalette}
-                                borderRadius={6}
-                                barLabel={(item) => {
-                                    const v = item.value
-                                    return v == null || v === 0 ? '' : String(v)
-                                }}
-                                grid={{ horizontal: true }}
-                                margin={{ top: 16, bottom: 36, left: 44, right: 12 }}
-                                slotProps={{ legend: { sx: { display: 'none' } } }}
-                                sx={{ '& .MuiChartsGrid-line': { stroke: alpha(theme.palette.divider, 0.5), strokeDasharray: '3 3' } }}
-                            />
-                        </Box>
-                    )}
-                </Box>
+    const leaveSlices = leaveByDept.map((d, i) => ({ label: d.name, value: d.days, color: deptPalette[i % deptPalette.length] }))
+    const totalDays = leaveByDept.reduce((n, d) => n + d.days, 0)
 
-                <Box>
-                    <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, mb: '4px' }}>
-                        Check-in time per member · last 30 days
+    return (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: '14px', mb: '14px' }}>
+            <ActionCard title="Leave taken by department" icon="🏖️" countLabel="last 6 months">
+                {noLeaveData ? (
+                    <Box sx={{ fontSize: 12, color: 'text.disabled', textAlign: 'center', py: '40px' }}>
+                        No approved leave in the last 6 months.
                     </Box>
+                ) : (
+                    <DonutChart
+                        centerLabel="days"
+                        ariaLabel={`${totalDays} days of leave: ${leaveByDept.map((d) => `${d.days} ${d.name}`).join(', ')}`}
+                        slices={leaveSlices}
+                    />
+                )}
+            </ActionCard>
+
+            <Box sx={{ gridColumn: { lg: 'span 2' }, display: 'grid' }}>
+                <ActionCard title="Check-in time per member" icon="⏰" countLabel="last 30 days">
                     {noCheckInData ? (
                         <Box sx={{ fontSize: 12, color: 'text.disabled', textAlign: 'center', py: '40px' }}>
                             Not enough attendance data yet.
                         </Box>
                     ) : (
                         <LineChart
-                            height={240}
+                            height={200}
                             xAxis={[{
                                 scaleType: 'point',
                                 data: lineSeries.dates,
@@ -2618,9 +2715,9 @@ function TeamHealthCard({ leaves, teamHistory }: {
                             margin={{ top: 12, bottom: 40, left: 56, right: 12 }}
                         />
                     )}
-                </Box>
+                </ActionCard>
             </Box>
-        </ActionCard>
+        </Box>
     )
 }
 
