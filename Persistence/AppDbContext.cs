@@ -418,6 +418,7 @@ public class AppDbContext : IdentityDbContext<
             entity.Property(p => p.Description).HasMaxLength(500).HasDefaultValue(string.Empty);
             entity.Property(p => p.Status).HasDefaultValue(ProjectStatus.Active);
             entity.Property(p => p.ColorKey).HasMaxLength(8).HasDefaultValue("p1");
+            entity.Property(p => p.Icon).HasMaxLength(16).HasDefaultValue("📁");
             entity.Property(p => p.IsDeleted).HasDefaultValue(false).IsRequired();
             entity.HasQueryFilter(p => !p.IsDeleted);
         });

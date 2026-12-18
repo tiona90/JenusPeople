@@ -163,6 +163,7 @@ public class GetProjectList
                     Status = p.Status,
                     Departments = departmentAssignments.Where(a => a.ProjectId == p.Id).Select(a => a.Department).ToList(),
                     ColorKey = string.IsNullOrEmpty(p.ColorKey) ? "p1" : p.ColorKey,
+                    Icon = string.IsNullOrEmpty(p.Icon) ? "📁" : p.Icon,
                     CreatedAt = p.CreatedAt,
                     CreatedByName = AuthorName(p.CreatedById),
                     UpdatedAt = p.UpdatedAt,

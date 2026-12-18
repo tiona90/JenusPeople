@@ -29,6 +29,9 @@ public class UpsertProjectRequest
     [StringLength(8)]
     public string ColorKey { get; set; } = "p1";
 
+    [StringLength(16)]
+    public string Icon { get; set; } = "📁";
+
     /// <summary>
     /// The activity types this project logs time against. Empty means the project
     /// has not narrowed the catalogue, and every active activity type applies.

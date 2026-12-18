@@ -32,7 +32,6 @@ import {
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { softBg } from '../../lib/theme-tokens'
 import { SelectFilter } from '../ui/CardKit'
-import { CODE_COLORS } from '../../lib/card-kit'
 import type {
     Department,
     Project,
@@ -50,7 +49,36 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 
 /* ─── tokens ─────────────────────────────────────────────────────────────── */
 
-const COLOR_KEYS = Object.keys(CODE_COLORS)
+const HEADER_GRADIENTS: Record<string, string> = {
+    blue:    'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)',
+    green:   'linear-gradient(135deg, #DCFCE7 0%, #BBF7D0 100%)',
+    pink:    'linear-gradient(135deg, #FCE7F3 0%, #FBCFE8 100%)',
+    amber:   'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)',
+    purple:  'linear-gradient(135deg, #EDE9FE 0%, #DDD6FE 100%)',
+    red:     'linear-gradient(135deg, #FEE2E2 0%, #FECACA 100%)',
+    orange:  'linear-gradient(135deg, #FFEDD5 0%, #FED7AA 100%)',
+    cyan:    'linear-gradient(135deg, #CFFAFE 0%, #A5F3FC 100%)',
+    default: 'linear-gradient(135deg, #F1F5F9 0%, #E2E8F0 100%)',
+}
+
+const COLOR_KEYS = ['blue', 'green', 'pink', 'amber', 'purple', 'red', 'orange', 'cyan', 'default']
+
+// Projects were first coloured p1–p5 (a badge palette since retired). Rows that
+// still hold one read as the theme beside it rather than all falling to grey.
+const LEGACY_COLORS: Record<string, string> = {
+    p1: 'blue', p2: 'green', p3: 'amber', p4: 'purple', p5: 'red',
+}
+
+const DEFAULT_ICON = '📁'
+
+function themeKey(colorKey: string) {
+    const key = LEGACY_COLORS[colorKey] ?? colorKey
+    return key in HEADER_GRADIENTS ? key : 'default'
+}
+
+function gradientFor(colorKey: string) {
+    return HEADER_GRADIENTS[themeKey(colorKey)]
+}
 
 type StatusFilter = 'all' | ProjectStatus
 type DeptFilter = 'all' | number | 'cross'
@@ -151,7 +179,8 @@ function ProjectsPanel() {
             isActive: p.status === 'Inactive',
             status: p.status === 'Inactive' ? 'Active' : 'Inactive',
             departmentIds: p.departments.map((d) => d.id),
-            colorKey: p.colorKey,
+            colorKey: themeKey(p.colorKey),
+            icon: p.icon || DEFAULT_ICON,
             activityTypeIds: p.activities.map((a) => a.id),
             componentIds: p.components.map((c) => c.id),
             projectTypeIds: p.types.map((t) => t.id),
@@ -355,12 +384,28 @@ function ProjectCard({ project, onEdit, onToggle, onDelete }: {
         }}>
             {/* Header */}
             <Box sx={{
-                p: '16px 18px', borderBottom: '1px solid', borderBottomColor: 'divider',
-                display: 'flex', flexDirection: 'column', gap: '6px',
+                p: '18px 20px', borderBottom: '1px solid', borderBottomColor: 'divider',
+                background: isInactive ? '#E5E7EB' : gradientFor(p.colorKey),
             }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
-                    <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.3, minWidth: 0, overflowWrap: 'anywhere' }}>
-                        {p.name}
+                    <Box sx={{ minWidth: 0 }}>
+                        <Box sx={{
+                            fontSize: 32, lineHeight: 1, mb: '10px',
+                            filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.1))',
+                        }}>
+                            {p.icon || DEFAULT_ICON}
+                        </Box>
+                        <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                            {p.name}
+                        </Box>
+                        <Box sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary', letterSpacing: '0.04em', mt: '2px' }}>
+                            {p.code}
+                        </Box>
+                        {p.description && (
+                            <Box sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.5, mt: '4px', maxWidth: '95%' }}>
+                                {p.description}
+                            </Box>
+                        )}
                     </Box>
                     <Box sx={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                         <HeaderIconBtn title="Edit" onClick={onEdit}>✏️</HeaderIconBtn>
@@ -434,11 +479,12 @@ function HeaderIconBtn({ title, onClick, children }: {
             onClick={(e: React.MouseEvent) => { e.stopPropagation(); onClick() }}
             sx={{
                 width: 28, height: 28, borderRadius: '6px',
-                bgcolor: 'action.hover', border: 'none',
+                bgcolor: 'rgba(255,255,255,0.6)', border: 'none',
                 cursor: 'pointer', fontFamily: 'inherit',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 12, lineHeight: 1,
-                '&:hover': { bgcolor: 'action.selected' },
+                backdropFilter: 'blur(4px)',
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.9)' },
             }}
         >
             {children}
@@ -500,7 +546,8 @@ function ProjectFormDialog(props: {
     const [status, setStatus] = useState<ProjectStatus>(i?.status ?? 'Active')
     const [departmentIds, setDepartmentIds] = useState<number[]>(i?.departments.map((d) => d.id) ?? [])
     const [missingDepartment, setMissingDepartment] = useState(false)
-    const [colorKey, setColorKey] = useState<string>(i?.colorKey ?? 'p1')
+    const [colorKey, setColorKey] = useState<string>(i ? themeKey(i.colorKey) : 'blue')
+    const [icon, setIcon] = useState(i?.icon ?? DEFAULT_ICON)
     const [activityTypeIds, setActivityTypeIds] = useState<number[]>(i?.activities.map((a) => a.id) ?? [])
     const [componentIds, setComponentIds] = useState<number[]>(i?.components.map((c) => c.id) ?? [])
     const [projectTypeIds, setProjectTypeIds] = useState<number[]>(i?.types.map((t) => t.id) ?? [])
@@ -557,6 +604,7 @@ function ProjectFormDialog(props: {
             status,
             departmentIds,
             colorKey,
+            icon: icon.trim() || DEFAULT_ICON,
             activityTypeIds,
             componentIds,
             projectTypeIds,
@@ -569,6 +617,14 @@ function ProjectFormDialog(props: {
             <AppDialogContent>
                 <Stack spacing={2}>
                     <Stack direction="row" spacing={2}>
+                        <TextField
+                            label="Icon"
+                            value={icon}
+                            onChange={(e) => setIcon(e.target.value)}
+                            sx={{ width: 90 }}
+                            inputProps={{ maxLength: 8 }}
+                            helperText="emoji"
+                        />
                         <TextField
                             label="Name"
                             value={name}
@@ -612,15 +668,15 @@ function ProjectFormDialog(props: {
                         </TextField>
                         <TextField
                             select
-                            label="Color"
+                            label="Color theme"
                             value={colorKey}
                             onChange={(e) => setColorKey(e.target.value)}
-                            sx={{ width: 140 }}
+                            sx={{ width: 160 }}
                         >
                             {COLOR_KEYS.map((c) => (
                                 <MenuItem key={c} value={c}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Box sx={{ width: 12, height: 12, borderRadius: '3px', bgcolor: CODE_COLORS[c] }} />
+                                        <Box sx={{ width: 14, height: 14, borderRadius: '3px', background: HEADER_GRADIENTS[c], border: '1px solid rgba(0,0,0,0.12)' }} />
                                         {c}
                                     </Box>
                                 </MenuItem>

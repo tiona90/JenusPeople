@@ -21,6 +21,9 @@ public class Project : ISoftDeletable, IAuditable
     public ProjectStatus Status { get; set; } = ProjectStatus.Active;
     public string ColorKey { get; set; } = "p1";
 
+    // An emoji shown on the project's card, as on a project type. Rows predating it read the default.
+    public string Icon { get; set; } = "📁";
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     // Audit stamps. Plain ids with no foreign key onto User (see Department). Null on rows
