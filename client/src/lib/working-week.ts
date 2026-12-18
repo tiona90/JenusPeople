@@ -16,9 +16,13 @@ import type { AppSettings, ReminderSetting } from './types'
 // not know falls back to the bare id rather than throwing during render.
 export function timeZoneLabel(id: string): string {
     try {
-        const part = new Intl.DateTimeFormat('en-GB', { timeZone: id, timeZoneName: 'shortOffset' })
+        const raw = new Intl.DateTimeFormat('en-GB', { timeZone: id, timeZoneName: 'shortOffset' })
             .formatToParts(new Date())
             .find((p) => p.type === 'timeZoneName')?.value
+        // A zero offset reads "GMT" in some ICU builds and "GMT+0" in others (Node and
+        // Chromium disagree across versions); say "GMT" everywhere so the label does
+        // not depend on which engine rendered it.
+        const part = raw && /^GMT[+\u2212-]0(:00)?$/.test(raw) ? 'GMT' : raw
         return part ? `${id} (${part})` : id
     } catch {
         return id
