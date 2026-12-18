@@ -22,6 +22,12 @@ public class Project : ISoftDeletable, IAuditable
     public string ColorKey { get; set; } = "p1";
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Audit stamps. Plain ids with no foreign key onto User (see Department). Null on rows
+    // predating them; CreatedAt already existed, so only the authors and the update are new.
+    public string? CreatedById { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedById { get; set; }
     public bool IsDeleted { get; set; }
     public ICollection<TimesheetEntry> TimesheetEntries { get; set; } = new List<TimesheetEntry>();
     public ICollection<ProjectActivityAssignment> ActivityAssignments { get; set; } = new List<ProjectActivityAssignment>();

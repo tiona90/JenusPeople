@@ -53,6 +53,9 @@ export interface Project {
     department?: Department | null
     colorKey: string
     createdAt: string
+    createdByName?: string | null
+    updatedAt?: string | null
+    updatedByName?: string | null
 
     hoursThisWeek: number
     hoursThisMonth: number

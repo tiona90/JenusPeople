@@ -14,6 +14,7 @@ public class UpdateProject
     {
         public int Id { get; set; }
         public required UpsertProjectRequest Project { get; set; }
+        public string? RequestingUserId { get; set; }
     }
 
     public class Handler(AppDbContext context) : IRequestHandler<Command, Result<ProjectDto>>
@@ -60,6 +61,8 @@ public class UpdateProject
             project.Status = req.Status;
             project.IsActive = req.Status != ProjectStatus.Inactive;
             project.ColorKey = string.IsNullOrWhiteSpace(req.ColorKey) ? "p1" : req.ColorKey.Trim();
+            project.UpdatedAt = DateTime.UtcNow;
+            project.UpdatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId;
 
             // Every set is diffed rather than cleared and re-added, so an
             // unchanged selection produces no writes at all.
@@ -122,6 +125,9 @@ public class UpdateProject
                 Departments = await ProjectDepartmentLookup.ForProjectAsync(context, project.Id, cancellationToken),
                 ColorKey = project.ColorKey,
                 CreatedAt = project.CreatedAt,
+                CreatedByName = await ProjectAudit.NameOfAsync(context, project.CreatedById, cancellationToken),
+                UpdatedAt = project.UpdatedAt,
+                UpdatedByName = await ProjectAudit.NameOfAsync(context, project.UpdatedById, cancellationToken),
                 Activities = await ProjectActivityLookup.ForProjectAsync(context, project.Id, cancellationToken),
                 Components = await ProjectComponentLookup.ForProjectAsync(context, project.Id, cancellationToken),
                 Types = await ProjectTypeLookup.ForProjectAsync(context, project.Id, cancellationToken)

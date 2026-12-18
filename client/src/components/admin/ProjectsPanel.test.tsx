@@ -179,14 +179,14 @@ describe('ProjectsPanel — project activities', () => {
 
     it('preselects the activities a project already has when editing', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         expect(activitiesField()).toHaveTextContent('Testing')
     })
 
     it('keeps the existing selection when saving an edit untouched', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         fireEvent.click(within(screen.getByRole('dialog')).getByText('Save'))
 
@@ -230,14 +230,14 @@ describe('ProjectsPanel — project components', () => {
 
     it('preselects the components a project already has when editing', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         expect(componentsField()).toHaveTextContent('Lasernet')
     })
 
     it('keeps the existing selection when saving an edit untouched', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         save()
 
@@ -249,7 +249,7 @@ describe('ProjectsPanel — project components', () => {
     // API as an empty list rather than being dropped from the payload.
     it('sends an empty list when the selection is cleared', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         openComponentOptions()
         chooseComponent('Lasernet')
@@ -330,7 +330,7 @@ describe('ProjectsPanel — project types', () => {
 
     it('preselects the types a project already has when editing', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         expect(typeField()).toHaveTextContent('Implementation')
         expect(typeField()).toHaveTextContent('Support')
@@ -338,7 +338,7 @@ describe('ProjectsPanel — project types', () => {
 
     it('keeps the existing selection when saving an edit untouched', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         save()
 
@@ -352,7 +352,7 @@ describe('ProjectsPanel — project types', () => {
      */
     it('sends an empty list when the selection is cleared', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         openTypeOptions()
         chooseType('Implementation')
@@ -365,11 +365,12 @@ describe('ProjectsPanel — project types', () => {
         expect(api.updateProject.mock.calls[0][1].projectTypeIds).toEqual([])
     })
 
-    it('badges the project card with every type it carries', async () => {
+    it('keeps project types off the card: they are chosen in the dialog, not shown on it', async () => {
         await renderPanel()
+        await screen.findByText('Apollo')
 
-        expect(await screen.findByTitle('Project type: Support')).toBeInTheDocument()
-        expect(screen.getByTitle('Project type: Implementation')).toBeInTheDocument()
+        expect(screen.queryByTitle('Project type: Support')).toBeNull()
+        expect(screen.queryByTitle('Project type: Implementation')).toBeNull()
     })
 })
 
@@ -415,14 +416,14 @@ describe('ProjectsPanel — project departments', () => {
 
     it('preselects the departments a project already has when editing', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         expect(departmentsField()).toHaveTextContent('Engineering')
     })
 
     it('keeps the existing selection when saving an edit untouched', async () => {
         await renderPanel()
-        fireEvent.click(await screen.findByText('✏️ Edit'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
         save()
 
@@ -434,53 +435,23 @@ describe('ProjectsPanel — project departments', () => {
 // The query ships hours for both windows. One toolbar control decides which
 // window every card reports, so the cards and the low-activity tile always
 // agree on the period being looked at.
-describe('ProjectsPanel — hours period', () => {
-    const ORION: Project = {
-        ...APOLLO,
-        id: 8,
-        name: 'Orion',
-        code: 'ORI-001',
-        hoursThisWeek: 72,
-        hoursThisMonth: 288,
-    }
-
-    function periodSelect() {
-        return screen.getByLabelText('Hours period') as HTMLSelectElement
-    }
-
-    function choosePeriod(period: 'week' | 'month') {
-        fireEvent.change(periodSelect(), { target: { value: period } })
-    }
-
-    /** The stat tile flagging active projects with no hours in the period. */
-    function lowActivityTile() {
-        return screen.getByText('Low activity').parentElement as HTMLElement
-    }
-
-    it('reports the weekly window until another is chosen', async () => {
-        api.getProjects.mockResolvedValue([ORION])
+// A System Administrator configures the workspace; the hours, the team and the
+// attendance behind a project are Leave & Time, so the panel shows none of them.
+describe('ProjectsPanel — system view only', () => {
+    it('shows no hours, team or period picker', async () => {
         await renderPanel()
+        await screen.findByText('Apollo')
 
-        expect(periodSelect().value).toBe('week')
-        expect(await screen.findByText('72')).toBeTruthy()
-        expect(screen.getByText('This week')).toBeTruthy()
-    })
-
-    it('reports the monthly hours when the month is chosen', async () => {
-        api.getProjects.mockResolvedValue([ORION])
-        await renderPanel()
-        await screen.findByText('72')
-
-        choosePeriod('month')
-
-        expect(screen.getByText('288')).toBeTruthy()
-        expect(screen.getByText('This month')).toBeTruthy()
+        expect(screen.queryByLabelText('Hours period')).toBeNull()
+        expect(screen.queryByText(/hours logged/i)).toBeNull()
+        expect(screen.queryByText(/ytd hours/i)).toBeNull()
+        expect(screen.queryByText(/top contributors/i)).toBeNull()
+        expect(screen.queryByText('Low activity')).toBeNull()
     })
 
     it('offers no target or owner fields on the project dialog', async () => {
-        api.getProjects.mockResolvedValue([ORION])
         await renderPanel()
-        await screen.findByText('72')
+        await screen.findByText('Apollo')
 
         fireEvent.click(screen.getAllByRole('button', { name: /new project/i })[0])
 
@@ -489,17 +460,28 @@ describe('ProjectsPanel — hours period', () => {
         expect(screen.queryByLabelText(/target monthly hours/i)).toBeNull()
         expect(screen.queryByLabelText(/^owner/i)).toBeNull()
     })
+})
 
-    it('counts active projects with no hours in the chosen period as low activity', async () => {
-        api.getProjects.mockResolvedValue([{ ...ORION, hoursThisWeek: 0 }])
+describe('ProjectsPanel — enabled switch', () => {
+    it('archives an enabled project with its other settings untouched', async () => {
         await renderPanel()
-        await screen.findByText('Orion')
+        fireEvent.click(await screen.findByRole('checkbox', { name: 'Enabled' }))
 
-        expect(within(lowActivityTile()).getByText('1')).toBeTruthy()
-        expect(screen.getByText('No activity this week')).toBeTruthy()
+        await waitFor(() => expect(api.updateProject).toHaveBeenCalled())
+        const [id, payload] = api.updateProject.mock.calls[0]
+        expect(id).toBe(APOLLO.id)
+        expect(payload).toMatchObject({
+            name: APOLLO.name, code: APOLLO.code, status: 'Inactive', isActive: false,
+            departmentIds: APOLLO.departments.map((d) => d.id),
+        })
+    })
 
-        choosePeriod('month')
+    it('re-enables an inactive project as Active', async () => {
+        api.getProjects.mockResolvedValue([{ ...APOLLO, status: 'Inactive', isActive: false }])
+        await renderPanel()
+        fireEvent.click(await screen.findByRole('checkbox', { name: 'Enabled' }))
 
-        expect(within(lowActivityTile()).getByText('0')).toBeTruthy()
+        await waitFor(() => expect(api.updateProject).toHaveBeenCalled())
+        expect(api.updateProject.mock.calls[0][1]).toMatchObject({ status: 'Active', isActive: true })
     })
 })

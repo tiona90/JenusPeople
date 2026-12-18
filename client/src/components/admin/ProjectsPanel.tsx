@@ -7,8 +7,10 @@ import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
+import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import {
+    AuditTrail,
     AppDialog,
     AppDialogActions,
     AppDialogContent,
@@ -29,8 +31,8 @@ import {
 } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { softBg } from '../../lib/theme-tokens'
-import { CardStat, OutlineBtn, SelectFilter } from '../ui/CardKit'
-import { CODE_COLORS, avatarBg, initials } from '../../lib/card-kit'
+import { SelectFilter } from '../ui/CardKit'
+import { CODE_COLORS } from '../../lib/card-kit'
 import type {
     Department,
     Project,
@@ -41,8 +43,8 @@ import type {
     UpsertProjectRequest,
 } from '../../lib/types'
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
-import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
-import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
+import PauseCircleRoundedIcon from '@mui/icons-material/PauseCircleRounded'
+import ArchiveRoundedIcon from '@mui/icons-material/ArchiveRounded'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 
@@ -50,29 +52,9 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 
 const COLOR_KEYS = Object.keys(CODE_COLORS)
 
-const STATUS_COLORS = {
-    Active:   { bg: softBg('success'), fg: 'success.dark', dot: 'success.main' },
-    OnHold:   { bg: softBg('warning'), fg: 'warning.dark', dot: 'warning.main' },
-    Inactive: { bg: 'divider', fg: 'text.secondary', dot: 'text.disabled' },
-} as const
-
 type StatusFilter = 'all' | ProjectStatus
 type DeptFilter = 'all' | number | 'cross'
-/** Which window of logged hours the cards and the low-activity tile report on. */
-type HoursPeriod = 'week' | 'month'
-
-/** The hours logged in the chosen window, and how to name that window. */
-function hoursFor(p: Project, period: HoursPeriod) {
-    return period === 'week'
-        ? { logged: p.hoursThisWeek, noun: 'this week' }
-        : { logged: p.hoursThisMonth, noun: 'this month' }
-}
-
 /* ─── helpers ────────────────────────────────────────────────────────────── */
-
-function statusLabel(s: ProjectStatus) {
-    return s === 'Active' ? 'Active' : s === 'OnHold' ? 'On Hold' : 'Inactive'
-}
 
 function getErrorMessage(error: unknown) {
     return getApiErrorMessage(error, 'Something went wrong. Please try again.')
@@ -88,7 +70,6 @@ function ProjectsPanel() {
     const [searchText, setSearchText] = useState('')
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
     const [deptFilter, setDeptFilter] = useState<DeptFilter>('all')
-    const [period, setPeriod] = useState<HoursPeriod>('week')
 
     const { data: projects = [], isLoading, isError, error } = useQuery({
         queryKey: ['projects'],
@@ -135,14 +116,9 @@ function ProjectsPanel() {
         const active = projects.filter((p) => p.status === 'Active').length
         const onHold = projects.filter((p) => p.status === 'OnHold').length
         const inactive = projects.filter((p) => p.status === 'Inactive').length
-        const totalHoursYTD = projects.reduce((s, p) => s + p.hoursYTD, 0)
-        const allMemberIds = new Set<string>()
-        for (const p of projects) for (const t of p.team) allMemberIds.add(t.userId)
-        const lowActivity = projects.filter((p) => {
-            return p.status === 'Active' && hoursFor(p, period).logged === 0
-        }).length
-        return { active, onHold, inactive, totalHoursYTD, members: allMemberIds.size, lowActivity }
-    }, [projects, period])
+        const noDepartment = projects.filter((p) => p.departments.length === 0).length
+        return { active, onHold, inactive, noDepartment }
+    }, [projects])
 
     /* Mutations */
     const createMutation = useMutation({
@@ -165,6 +141,24 @@ function ProjectsPanel() {
         onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['projects'] }),
     })
 
+    // The endpoint upserts rather than patches, so the switch sends the whole
+    // project back with only its status flipped: off is Inactive, on is Active.
+    const toggleEnabled = (p: Project) => {
+        const payload: UpsertProjectRequest = {
+            name: p.name,
+            code: p.code,
+            description: p.description,
+            isActive: p.status === 'Inactive',
+            status: p.status === 'Inactive' ? 'Active' : 'Inactive',
+            departmentIds: p.departments.map((d) => d.id),
+            colorKey: p.colorKey,
+            activityTypeIds: p.activities.map((a) => a.id),
+            componentIds: p.components.map((c) => c.id),
+            projectTypeIds: p.types.map((t) => t.id),
+        }
+        updateMutation.mutate({ id: p.id, payload })
+    }
+
     if (isLoading) {
         return <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={28} /></Box>
     }
@@ -174,6 +168,9 @@ function ProjectsPanel() {
 
     return (
         <Box>
+            {updateMutation.isError && (
+                <Alert severity="error" sx={{ mb: 2 }}>{getErrorMessage(updateMutation.error)}</Alert>
+            )}
             {deleteMutation.isError && (
                 <Alert severity="error" sx={{ mb: 2 }}>{getErrorMessage(deleteMutation.error)}</Alert>
             )}
@@ -184,30 +181,26 @@ function ProjectsPanel() {
                     icon={<FolderRoundedIcon />} tone="primary"
                     label="Active projects"
                     value={String(counts.active)}
-                    sub={`of ${projects.length} total · ${counts.onHold} on hold · ${counts.inactive} archived`}
+                    sub={`of ${projects.length} total`}
                 />
                 <StatCard
-                    icon={<ScheduleRoundedIcon />} tone="info"
-                    label="Hours logged YTD"
-                    value={counts.totalHoursYTD.toLocaleString()}
-                    sub={`across all projects${counts.active > 0
-                        ? ` · avg ${Math.round(counts.totalHoursYTD / counts.active)} per active`
-                        : ''}`}
+                    icon={<PauseCircleRoundedIcon />} tone={counts.onHold > 0 ? 'warning' : 'neutral'}
+                    label="On hold"
+                    value={String(counts.onHold)}
+                    sub="paused, still visible to their departments"
                 />
                 <StatCard
-                    icon={<GroupsRoundedIcon />} tone="success"
-                    label="Team members"
-                    value={String(counts.members)}
-                    sub="contributing across all projects"
+                    icon={<ArchiveRoundedIcon />} tone="neutral"
+                    label="Archived"
+                    value={String(counts.inactive)}
+                    sub="inactive, hidden from timesheets"
                 />
                 <StatCard
-                    icon={counts.lowActivity > 0 ? <WarningAmberRoundedIcon /> : <CheckCircleRoundedIcon />}
-                    tone={counts.lowActivity > 0 ? 'warning' : 'success'}
-                    label="Low activity"
-                    value={String(counts.lowActivity)}
-                    sub={counts.lowActivity === 0
-                        ? 'all projects on track'
-                        : `active project${counts.lowActivity === 1 ? '' : 's'} with no hours ${period === 'week' ? 'this week' : 'this month'}`}
+                    icon={counts.noDepartment > 0 ? <WarningAmberRoundedIcon /> : <CheckCircleRoundedIcon />}
+                    tone={counts.noDepartment > 0 ? 'warning' : 'success'}
+                    label="No department"
+                    value={String(counts.noDepartment)}
+                    sub={counts.noDepartment === 0 ? 'every project is assigned' : 'only an administrator can see these'}
                 />
             </StatGrid>
 
@@ -252,15 +245,6 @@ function ProjectsPanel() {
                         { value: 'cross', label: 'No department' },
                     ]}
                 />
-                <SelectFilter
-                    ariaLabel="Hours period"
-                    value={period}
-                    onChange={(v) => setPeriod(v as HoursPeriod)}
-                    options={[
-                        { value: 'week', label: 'Hours: this week' },
-                        { value: 'month', label: 'Hours: this month' },
-                    ]}
-                />
                 <Box sx={{ flex: 1 }} />
                 <Box
                     component="button"
@@ -294,8 +278,8 @@ function ProjectsPanel() {
                         <ProjectCard
                             key={p.id}
                             project={p}
-                            period={period}
                             onEdit={() => setEditProject(p)}
+                            onToggle={() => toggleEnabled(p)}
                             onDelete={async () => {
                                 const result = await SweetAlert.fire({
                                     title: `Delete "${p.name}"?`,
@@ -350,26 +334,15 @@ function ProjectsPanel() {
 /* Card                                                                     */
 /* ════════════════════════════════════════════════════════════════════════ */
 
-function ProjectCard({ project, period, onEdit, onDelete }: {
+function ProjectCard({ project, onEdit, onToggle, onDelete }: {
     project: Project
-    period: HoursPeriod
     onEdit: () => void
+    onToggle: () => void
     onDelete: () => void
 }) {
     const p = project
-    const codeColor = p.status === 'Inactive' ? 'text.disabled' : (CODE_COLORS[p.colorKey] ?? CODE_COLORS.p1)
-    const status = STATUS_COLORS[p.status]
-    // Everything in the hours block reads off the chosen window; the team
-    // figures below it stay weekly, since that is the only per-member total.
-    const { logged, noun } = hoursFor(p, period)
-    const avgPerPerson = p.teamSize > 0 ? +(p.hoursThisWeek / p.teamSize).toFixed(1) : 0
-
-    const visibleTeam = p.team.slice(0, 6)
-    const remaining = p.teamSize - visibleTeam.length
-    const topContributors = p.team.slice(0, 3).filter((t) => t.hoursThisWeek > 0)
-    const deptName = p.departments.map((d) => d.name).join(', ') || 'No department'
-
     const isInactive = p.status === 'Inactive'
+    const isEnabled = !isInactive
 
     return (
         <Box sx={{
@@ -385,181 +358,90 @@ function ProjectCard({ project, period, onEdit, onDelete }: {
                 p: '16px 18px', borderBottom: '1px solid', borderBottomColor: 'divider',
                 display: 'flex', flexDirection: 'column', gap: '6px',
             }}>
-                {/* Code and status share the top row; the name and every chip
-                    get the card's full width below it, so a long department or
-                    several types wrap instead of squeezing the name. */}
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                    <Box sx={{
-                        display: 'inline-block', bgcolor: codeColor, color: '#fff',
-                        fontSize: 11, fontWeight: 700, px: '8px', py: '3px',
-                        borderRadius: '6px', letterSpacing: '0.02em',
-                        minWidth: 0, overflowWrap: 'anywhere',
-                    }}>{p.code}</Box>
-                    <Box sx={{
-                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                        px: '10px', py: '4px', borderRadius: '12px',
-                        fontSize: 11, fontWeight: 600,
-                        bgcolor: status.bg, color: status.fg, whiteSpace: 'nowrap',
-                    }}>
-                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: status.dot }} />
-                        {statusLabel(p.status)}
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                    <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.3, minWidth: 0, overflowWrap: 'anywhere' }}>
+                        {p.name}
+                    </Box>
+                    <Box sx={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                        <HeaderIconBtn title="Edit" onClick={onEdit}>✏️</HeaderIconBtn>
+                        <HeaderIconBtn title="Delete" onClick={onDelete}>🗑</HeaderIconBtn>
                     </Box>
                 </Box>
-                <Box sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.3 }}>
-                    {p.name}
+            </Box>
+
+            {/* Toggle row */}
+            <Box sx={{
+                display: 'flex', alignItems: 'center', gap: '8px',
+                p: '10px 20px', bgcolor: 'action.hover', borderBottom: '1px solid', borderBottomColor: 'divider',
+            }}>
+                <Switch
+                    size="small"
+                    checked={isEnabled}
+                    onChange={onToggle}
+                    slotProps={{ input: { 'aria-label': 'Enabled' } }}
+                    sx={{
+                        '& .MuiSwitch-switchBase.Mui-checked': { color: 'success.main' },
+                        '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: 'success.main' },
+                    }}
+                />
+                <Box sx={{ fontSize: 12, fontWeight: 500, color: 'text.primary' }}>
+                    {isEnabled ? 'Enabled' : 'Disabled'}
                 </Box>
-                <Box sx={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <Box sx={{
-                        fontSize: 11, px: '8px', py: '2px', borderRadius: '10px',
-                        bgcolor: 'action.hover', color: 'text.secondary', fontWeight: 500,
-                    }}>{deptName}</Box>
-                    {/* Absent rather than "Unclassified" when the project has no
-                        type: plenty are unclassified, and a badge on every one of
-                        them would say nothing. A project can be several kinds of
-                        engagement at once, so these wrap beside the department. */}
-                    {p.types.length > 0 && (
-                        <>
-                            {p.types.map((t) => (
-                                <Box
-                                    key={t.id}
-                                    title={`Project type: ${t.name}`}
-                                    sx={{
-                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                        px: '8px', py: '2px', borderRadius: '10px',
-                                        fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap',
-                                        bgcolor: 'action.hover', color: 'text.secondary',
-                                    }}
-                                >
-                                    <Box component="span" sx={{ fontSize: 12, lineHeight: 1 }}>{t.icon}</Box>
-                                    {t.name}
-                                </Box>
-                            ))}
-                        </>
+                <Box sx={{ fontSize: 11, color: 'text.secondary' }}>
+                    · {isEnabled ? (p.status === 'OnHold' ? 'on hold' : 'available in timesheets') : 'hidden from timesheets'}
+                </Box>
+            </Box>
+
+            {/* Departments */}
+            <Box sx={{ p: '12px 18px', borderBottom: '1px solid', borderBottomColor: 'divider' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '8px' }}>
+                    <Box sx={{ fontSize: 10, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
+                        {p.departments.length === 1 ? 'Department' : 'Departments'}
+                    </Box>
+                    {p.departments.length > 1 && (
+                        <Box sx={{ fontSize: 13, fontWeight: 700, color: 'text.primary' }}>{p.departments.length}</Box>
+                    )}
+                </Box>
+                <Box sx={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {p.departments.length > 0 ? p.departments.map((d) => (
+                        <Box key={d.id} sx={{
+                            fontSize: 12, px: '10px', py: '3px', borderRadius: '10px',
+                            bgcolor: 'action.hover', color: 'text.primary', fontWeight: 500,
+                        }}>{d.name}</Box>
+                    )) : (
+                        <Box sx={{ fontSize: 12, color: 'warning.dark' }}>⚠ No department</Box>
                     )}
                 </Box>
             </Box>
 
-            {/* Team */}
-            {p.teamSize > 0 ? (
-                <Box sx={{ p: '12px 18px', borderBottom: '1px solid', borderBottomColor: 'divider' }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '8px' }}>
-                        <Box sx={{ fontSize: 10, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
-                            Team
-                        </Box>
-                        <Box sx={{ fontSize: 13, fontWeight: 700, color: 'text.primary' }}>
-                            {p.teamSize}
-                            <Box component="span" sx={{ fontSize: 11, color: 'text.secondary', fontWeight: 500, ml: '4px' }}>
-                                {p.teamSize === 1 ? 'person' : 'people'}
-                            </Box>
-                        </Box>
-                    </Box>
-                    <Box sx={{ display: 'flex' }}>
-                        {visibleTeam.map((m) => (
-                            <Box
-                                key={m.userId}
-                                title={m.displayName}
-                                sx={{
-                                    width: 32, height: 32, borderRadius: '50%',
-                                    bgcolor: avatarBg(m.displayName || m.userId), color: '#fff',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    fontSize: 11, fontWeight: 600,
-                                    border: '2px solid', borderColor: 'background.paper',
-                                    marginLeft: '-6px', '&:first-of-type': { marginLeft: 0 },
-                                }}
-                            >{initials(m.displayName)}</Box>
-                        ))}
-                        {remaining > 0 && (
-                            <Box sx={{
-                                width: 32, height: 32, borderRadius: '50%',
-                                bgcolor: 'action.hover', color: 'text.secondary',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                fontSize: 10, fontWeight: 600,
-                                border: '2px solid', borderColor: 'background.paper', marginLeft: '-6px',
-                            }}>+{remaining}</Box>
-                        )}
-                    </Box>
-                </Box>
-            ) : (
-                <Box sx={{
-                    p: '12px 18px', borderBottom: '1px solid', borderBottomColor: 'divider',
-                    bgcolor: softBg('warning'), borderLeft: '3px solid', borderLeftColor: 'warning.main',
-                    fontSize: 11, color: 'warning.dark',
-                }}>
-                    ⚠ No team members assigned to this project
-                </Box>
-            )}
+            <AuditTrail
+                createdAt={p.createdAt} createdBy={p.createdByName}
+                updatedAt={p.updatedAt} updatedBy={p.updatedByName} />
+        </Box>
+    )
+}
 
-            {/* Hours */}
-            <Box sx={{ p: '14px 18px', borderBottom: '1px solid', borderBottomColor: 'divider' }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '8px' }}>
-                    <Box sx={{ fontSize: 10, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
-                        Hours logged
-                    </Box>
-                    <Box sx={{ fontSize: 11, color: 'text.secondary' }}>
-                        {period === 'week' ? 'This week' : 'This month'}
-                    </Box>
-                </Box>
-                <Box sx={{ fontSize: 26, fontWeight: 700, color: 'text.primary', lineHeight: 1, mb: '8px' }}>
-                    {logged}
-                    <Box component="span" sx={{ fontSize: 13, fontWeight: 500, color: 'text.secondary', ml: '4px' }}>
-                        h
-                    </Box>
-                </Box>
-                {logged === 0 && (
-                    <Box sx={{ fontSize: 11, color: 'text.disabled', fontStyle: 'italic' }}>
-                        No activity {noun}
-                    </Box>
-                )}
-            </Box>
-
-            {/* Top contributors */}
-            {topContributors.length > 0 && (
-                <Box sx={{ p: '12px 18px', borderBottom: '1px solid', borderBottomColor: 'divider' }}>
-                    <Box sx={{ fontSize: 10, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, mb: '8px' }}>
-                        Top contributors (this week)
-                    </Box>
-                    {topContributors.map((m) => (
-                        <Box key={m.userId} sx={{
-                            display: 'grid', gridTemplateColumns: '20px 1fr auto',
-                            gap: '8px', alignItems: 'center', mb: '6px', '&:last-child': { mb: 0 },
-                        }}>
-                            <Box sx={{
-                                width: 18, height: 18, borderRadius: '50%',
-                                bgcolor: avatarBg(m.displayName || m.userId), color: '#fff',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                fontSize: 8, fontWeight: 600,
-                            }}>{initials(m.displayName)}</Box>
-                            <Box sx={{ fontSize: 12, color: 'text.primary', fontWeight: 500 }}>{m.displayName}</Box>
-                            <Box sx={{ fontSize: 11, color: 'text.secondary', fontWeight: 600 }}>{m.hoursThisWeek}h</Box>
-                        </Box>
-                    ))}
-                </Box>
-            )}
-
-            {/* Stats triplet */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1px', bgcolor: 'divider', mt: 'auto' }}>
-                <CardStat label="YTD hours" value={p.hoursYTD.toLocaleString()} sub="total logged" />
-                <CardStat
-                    label="Team"
-                    value={String(p.teamSize)}
-                    sub={p.teamSize === 1 ? 'person' : 'people'}
-                />
-                <CardStat
-                    label="Avg/week"
-                    value={avgPerPerson > 0 ? avgPerPerson.toFixed(1) : '—'}
-                    sub="hrs per person"
-                    valueColor={avgPerPerson > 0 && avgPerPerson < 10 && p.status === 'Active' ? 'warning.main' : undefined}
-                />
-            </Box>
-
-            {/* Footer */}
-            <Box sx={{
-                display: 'flex', gap: '6px', p: '10px 14px',
-                bgcolor: 'action.hover',
-            }}>
-                <OutlineBtn flex onClick={onEdit}>✏️ Edit</OutlineBtn>
-                <OutlineBtn flex danger onClick={onDelete}>🗑 Delete</OutlineBtn>
-            </Box>
+function HeaderIconBtn({ title, onClick, children }: {
+    title: string
+    onClick: () => void
+    children: React.ReactNode
+}) {
+    return (
+        <Box
+            component="button"
+            title={title}
+            aria-label={title}
+            onClick={(e: React.MouseEvent) => { e.stopPropagation(); onClick() }}
+            sx={{
+                width: 28, height: 28, borderRadius: '6px',
+                bgcolor: 'action.hover', border: 'none',
+                cursor: 'pointer', fontFamily: 'inherit',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 12, lineHeight: 1,
+                '&:hover': { bgcolor: 'action.selected' },
+            }}
+        >
+            {children}
         </Box>
     )
 }
@@ -571,7 +453,7 @@ function AddCard({ onClick }: { onClick: () => void }) {
             onClick={onClick}
             sx={{
                 bgcolor: 'action.hover', border: '2px dashed', borderColor: 'divider',
-                borderRadius: '12px', p: '40px 20px', minHeight: 440,
+                borderRadius: '12px', p: '40px 20px', minHeight: 300,
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                 cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center',
                 color: 'text.secondary', transition: 'all 0.15s',
@@ -586,7 +468,7 @@ function AddCard({ onClick }: { onClick: () => void }) {
             }}>+</Box>
             <Box sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary', mb: '4px' }}>Create a new project</Box>
             <Box sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.5 }}>
-                Set up a project code, assign a team,<br/>and start tracking time
+                Set up a project code, choose its departments<br/>and what it can be logged against
             </Box>
         </Box>
     )
