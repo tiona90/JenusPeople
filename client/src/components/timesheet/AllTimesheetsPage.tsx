@@ -5,7 +5,6 @@ import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import CircularProgress from '@mui/material/CircularProgress'
 import MenuItem from '@mui/material/MenuItem'
-import Paper from '@mui/material/Paper'
 import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
@@ -28,10 +27,14 @@ import { useAppSettings } from '../../lib/hooks/useAppSettings'
 import { useStore } from '../../lib/mobx'
 import { isHrAdministrator } from '../../lib/roles'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
-import { ActionBtn, RejectReasonDialog } from '../ui'
+import { ActionBtn, RejectReasonDialog, StatCard, StatGrid } from '../ui'
 import { useTimesheetCsvExport } from './use-timesheet-csv-export'
 import MismatchChip from './MismatchChip'
 import TimesheetDailyBreakdown from './TimesheetDailyBreakdown'
+import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import AlarmOnRoundedIcon from '@mui/icons-material/AlarmOnRounded'
 
 const BLUE = 'primary.main'
 const GREEN = 'success.main'
@@ -118,37 +121,6 @@ function statusBadge(status: string) {
         Draft:       { bg: softBg('info'), color: 'info.dark', label: 'Draft' },
     }
     return map[status] ?? { bg: 'divider', color: 'text.secondary', label: status }
-}
-
-function StatMini({
-    icon, label, value, valueColor, sub,
-}: {
-    icon: string
-    label: string
-    value: string | number
-    valueColor?: string
-    sub: string
-}) {
-    return (
-        <Paper elevation={0} sx={{
-            bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px',
-            p: '14px 16px',
-        }}>
-            <Typography sx={{
-                fontSize: 11, color: 'text.secondary',
-                textTransform: 'uppercase', letterSpacing: '0.05em',
-                mb: 0.75,
-                display: 'flex', alignItems: 'center', gap: 0.75,
-            }}>
-                <Box component="span" sx={{ fontSize: 12 }}>{icon}</Box>
-                {label}
-            </Typography>
-            <Typography sx={{ fontSize: 22, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>
-                {value}
-            </Typography>
-            <Typography sx={{ fontSize: 11, color: 'text.secondary', mt: 0.5 }}>{sub}</Typography>
-        </Paper>
-    )
 }
 
 function ProjectChip({ p }: { p: TimesheetProjectSummary }) {
@@ -683,37 +655,36 @@ export default function AllTimesheetsPage() {
     return (
         <Stack spacing={1.75}>
             {/* Summary stats */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.75 }}>
-                <StatMini
-                    icon="⏳"
-                    label="Awaiting Review"
+            <StatGrid columns={4} flush>
+                <StatCard
+                    icon={<HourglassEmptyRoundedIcon />} tone={counts.pending > 0 ? 'warning' : 'neutral'}
+                    label="Awaiting review"
                     value={counts.pending}
-                    valueColor={AMBER}
                     sub="timesheets · review by Mon 5pm"
                 />
-                <StatMini
-                    icon="✓"
-                    label="Approved This Week"
+                <StatCard
+                    icon={<TaskAltRoundedIcon />} tone="success"
+                    label="Approved this week"
                     value={approvedThisWeek}
-                    valueColor={GREEN}
                     sub={`of ${submittedThisWeek.length} submitted`}
+                    progress={submittedThisWeek.length > 0 ? (approvedThisWeek / submittedThisWeek.length) * 100 : 0}
                 />
-                <StatMini
-                    icon="📊"
-                    label="Total Hours"
+                <StatCard
+                    icon={<ScheduleRoundedIcon />} tone="info"
+                    label="Total hours"
                     value={submittedHoursTotal.toFixed(1)}
                     sub="submitted across all depts"
                 />
-                <StatMini
-                    icon="⏰"
-                    label="On-Time Rate"
+                <StatCard
+                    icon={<AlarmOnRoundedIcon />} tone="primary"
+                    label="On-time rate"
                     value={`${onTimePct}%`}
-                    valueColor={BLUE}
                     sub={submittedThisWeek.length === 0
                         ? 'no submissions this week'
                         : `${onTimeCount} of ${submittedThisWeek.length} on time`}
+                    progress={onTimePct}
                 />
-            </Box>
+            </StatGrid>
 
             {/* Bulk action bar */}
             {selectedIds.size > 0 && (

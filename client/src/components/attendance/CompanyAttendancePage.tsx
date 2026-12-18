@@ -21,6 +21,11 @@ import { activityIcon, formatElapsed, formatTime } from '../../lib/hooks/useAtte
 import { describeBreakVariance } from '../../lib/break-policy'
 import type { DepartmentAttendance, DepartmentMemberAttendance, RecentActivity } from '../../lib/types'
 import { softBg } from '../../lib/theme-tokens'
+import { StatCard, StatGrid } from '../ui'
+import HowToRegRoundedIcon from '@mui/icons-material/HowToRegRounded'
+import FreeBreakfastRoundedIcon from '@mui/icons-material/FreeBreakfastRounded'
+import PersonOffRoundedIcon from '@mui/icons-material/PersonOffRounded'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
 
 const BLUE = 'primary.main'
 const GREEN = 'success.main'
@@ -55,39 +60,6 @@ const TD = {
 
 const TH_NUM = { ...TH, textAlign: 'right' as const }
 const TD_NUM = { ...TD, textAlign: 'right' as const }
-
-function StatCard({
-    accent,
-    icon,
-    label,
-    value,
-    sub,
-}: {
-    accent: string
-    icon: string
-    label: string
-    value: number | string
-    sub: string
-}) {
-    return (
-        <Paper elevation={0} sx={{
-            bgcolor: 'background.paper',
-            border: '1px solid', borderColor: 'divider',
-            borderTop: `3px solid ${accent}`,
-            borderRadius: '10px',
-            p: '18px 20px',
-        }}>
-            <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 1 }}>
-                <Typography sx={{ fontSize: 14 }}>{icon}</Typography>
-                <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{label}</Typography>
-            </Stack>
-            <Typography sx={{ fontSize: 26, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>
-                {value}
-            </Typography>
-            <Typography sx={{ fontSize: 11, color: 'text.secondary', mt: 0.5 }}>{sub}</Typography>
-        </Paper>
-    )
-}
 
 function ActivityRow({ r }: { r: RecentActivity }) {
     return (
@@ -398,36 +370,33 @@ export default function CompanyAttendancePage() {
     return (
         <Stack spacing={2}>
             {/* Top-level org stats */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.75 }}>
+            <StatGrid columns={4} flush>
                 <StatCard
-                    accent={GREEN}
-                    icon="🟢"
-                    label="Working Now"
+                    icon={<HowToRegRoundedIcon />} tone={data.in > 0 ? 'success' : 'neutral'}
+                    label="Working now"
                     value={data.in}
                     sub={`of ${data.total} employees · ${inPct}%`}
+                    progress={inPct}
                 />
                 <StatCard
-                    accent={AMBER}
-                    icon="☕"
-                    label="On Break"
+                    icon={<FreeBreakfastRoundedIcon />} tone={data.break > 0 ? 'warning' : 'neutral'}
+                    label="On break"
                     value={data.break}
                     sub="employees"
                 />
                 <StatCard
-                    accent={NEUTRAL}
-                    icon="⚪"
-                    label="Not Checked In"
+                    icon={<PersonOffRoundedIcon />} tone={data.out > 0 ? 'error' : 'neutral'}
+                    label="Not checked in"
                     value={data.out}
                     sub={data.out > 0 ? 'no check-in recorded yet' : 'all in'}
                 />
                 <StatCard
-                    accent={BLUE}
-                    icon="📅"
-                    label="On Leave"
+                    icon={<BeachAccessRoundedIcon />} tone={data.leave > 0 ? 'info' : 'neutral'}
+                    label="On leave"
                     value={data.leave}
                     sub="today"
                 />
-            </Box>
+            </StatGrid>
 
             {/* Department breakdown */}
             <Paper elevation={0} sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}>

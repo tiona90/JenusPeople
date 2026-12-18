@@ -18,6 +18,11 @@ import { describeShortDay } from '../../lib/daily-hours'
 import type { TeamMemberAttendance, TeamMemberStatus } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import ShortDaysNote from './ShortDaysNote'
+import { StatCard, StatGrid } from '../ui'
+import HowToRegRoundedIcon from '@mui/icons-material/HowToRegRounded'
+import FreeBreakfastRoundedIcon from '@mui/icons-material/FreeBreakfastRounded'
+import PersonOffRoundedIcon from '@mui/icons-material/PersonOffRounded'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
 
 const BLUE = 'primary.main'
 const GREEN = 'success.main'
@@ -68,22 +73,6 @@ function StatusPill({ kind, children }: { kind: TeamMemberStatus | 'late'; child
             <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: s.dot }} />
             {children}
         </Box>
-    )
-}
-
-function StatCard({ accent, label, value, sub }: { accent: string; label: string; value: number | string; sub: string }) {
-    return (
-        <Paper elevation={0} sx={{
-            bgcolor: 'background.paper',
-            border: '1px solid', borderColor: 'divider',
-            borderTop: `3px solid ${accent}`,
-            borderRadius: '10px',
-            p: '18px 20px',
-        }}>
-            <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1 }}>{label}</Typography>
-            <Typography sx={{ fontSize: 26, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>{value}</Typography>
-            <Typography sx={{ fontSize: 11, color: 'text.secondary', mt: 0.5 }}>{sub}</Typography>
-        </Paper>
     )
 }
 
@@ -200,12 +189,17 @@ export default function TeamAttendancePage() {
 
     return (
         <Stack spacing={2}>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.75 }}>
-                <StatCard accent={GREEN} label="Working now" value={inCount} sub={`of ${members.length} team members`} />
-                <StatCard accent={AMBER} label="On break" value={breakCount} sub="team members" />
-                <StatCard accent={BLUE} label="On leave" value={leaveCount} sub="today" />
-                <StatCard accent={RED} label="Not checked in" value={outCount} sub={outCount === 0 ? 'all accounted for' : 'no check-in today'} />
-            </Box>
+            <StatGrid columns={4} flush>
+                <StatCard icon={<HowToRegRoundedIcon />} tone={inCount > 0 ? 'success' : 'neutral'}
+                          label="Working now" value={inCount} sub={`of ${members.length} team members`}
+                          progress={members.length > 0 ? (inCount / members.length) * 100 : 0} />
+                <StatCard icon={<FreeBreakfastRoundedIcon />} tone={breakCount > 0 ? 'warning' : 'neutral'}
+                          label="On break" value={breakCount} sub="team members" />
+                <StatCard icon={<PersonOffRoundedIcon />} tone={outCount > 0 ? 'error' : 'neutral'}
+                          label="Not checked in" value={outCount} sub={outCount === 0 ? 'all accounted for' : 'no check-in today'} />
+                <StatCard icon={<BeachAccessRoundedIcon />} tone={leaveCount > 0 ? 'info' : 'neutral'}
+                          label="On leave" value={leaveCount} sub="today" />
+            </StatGrid>
 
             <Paper elevation={0} sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}>
                 <Box sx={{ p: '14px 18px', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

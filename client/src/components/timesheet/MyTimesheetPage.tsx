@@ -4,7 +4,7 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 import { useState } from 'react'
-import { SweetAlert } from '../ui'
+import { SweetAlert, StatCard, StatGrid } from '../ui'
 import { deleteTimesheet, getMyTimesheets, getTimesheetStatusHistories } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { describeMismatch } from '../../lib/daily-hours'
@@ -15,6 +15,10 @@ import type { Timesheet, TimesheetStatus, TimesheetStatusHistory, UserInfo } fro
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import { isCancelledApproval, latestCommentByTimesheet } from '../../lib/timesheet-review-note'
 import MismatchChip from './MismatchChip'
+import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
+import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded'
+import LocalFireDepartmentRoundedIcon from '@mui/icons-material/LocalFireDepartmentRounded'
+import EditCalendarRoundedIcon from '@mui/icons-material/EditCalendarRounded'
 
 
 const MONTHLY_TARGET = 160
@@ -233,19 +237,18 @@ export default function MyTimesheetPage({ user }: { user: UserInfo }) {
             )}
 
             {/* Mini stats */}
-            <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
-                gap: '12px', mb: '14px',
-            }}>
+            <StatGrid columns={4}>
                 <ThisWeekStat current={currentTimesheet} targetHours={currentTimesheet ? targetFor(currentTimesheet).hours : weekly} />
-                <MiniStat label="⏳ Pending" value={String(pendingCount)} valueColor="#F59E0B"
+                <StatCard icon={<HourglassEmptyRoundedIcon />} tone={pendingCount > 0 ? 'warning' : 'neutral'}
+                          label="Pending" value={String(pendingCount)}
                           sub={`timesheet${pendingCount === 1 ? '' : 's'} awaiting approval`} />
-                <MiniStat label="📊 Year to date" value={totalYTD.toFixed(0)} valueColor={'primary.main'}
+                <StatCard icon={<BarChartRoundedIcon />} tone="primary"
+                          label="Year to date" value={totalYTD.toFixed(0)}
                           sub={`hours · ${(totalYTD / weekly).toFixed(0)} weeks logged`} />
-                <MiniStat label="🔥 On-time streak" value={String(onTimeStreak)} valueColor="#22C47A"
+                <StatCard icon={<LocalFireDepartmentRoundedIcon />} tone="success"
+                          label="On-time streak" value={String(onTimeStreak)}
                           sub="weeks submitted on time" />
-            </Box>
+            </StatGrid>
 
             {/* Hero: current week + project breakdown */}
             <Box sx={{
@@ -393,39 +396,24 @@ export default function MyTimesheetPage({ user }: { user: UserInfo }) {
 
 /* ─── Subcomponents ─────────────────────────────────────────────────────── */
 
-function MiniStat({ label, value, sub, valueColor }: {
-    label: string; value: string; sub: string; valueColor?: string
-}) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: 22, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>{sub}</Box>
-        </Box>
-    )
-}
-
 function ThisWeekStat({ current, targetHours }: { current: Timesheet | null; targetHours: number }) {
     if (!current) {
-        return <MiniStat label="📝 This week" value="—" sub="No timesheet started" />
+        return <StatCard icon={<EditCalendarRoundedIcon />} tone="neutral" label="This week" value="—" sub="No timesheet started" />
     }
     const hours = Number(current.totalHours)
     const isUnder = hours < targetHours
     return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                📝 This week
-            </Box>
-            <Box sx={{ fontSize: 22, fontWeight: 700, color: isUnder ? 'warning.main' : 'success.main', lineHeight: 1 }}>
+        <StatCard
+            icon={<EditCalendarRoundedIcon />}
+            tone={isUnder ? 'warning' : 'success'}
+            label="This week"
+            value={<>
                 {hours.toFixed(1)}
                 <Box component="span" sx={{ fontSize: 14, color: 'text.disabled', fontWeight: 500 }}>{` / ${targetHours}h`}</Box>
-            </Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>
-                {isUnder ? `${(targetHours - hours).toFixed(1)}h to go` : 'Week complete'}
-            </Box>
-        </Box>
+            </>}
+            sub={isUnder ? `${(targetHours - hours).toFixed(1)}h to go` : 'Week complete'}
+            progress={targetHours > 0 ? (hours / targetHours) * 100 : 0}
+        />
     )
 }
 

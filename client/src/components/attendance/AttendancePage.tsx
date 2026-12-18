@@ -26,6 +26,9 @@ import {
 } from '../../lib/hooks/useAttendance'
 import type { AttendanceEvent, AttendanceEventType } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
+import { StatCard } from '../ui'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 
 const BLUE = 'primary.main'
 const GREEN = 'success.main'
@@ -289,14 +292,18 @@ export default function AttendancePage() {
                 </Box>
 
                 <StatCard
-                    accent={GREEN}
-                    label="This Week"
+                    icon={<ScheduleRoundedIcon />} tone="success"
+                    label="This week"
                     value={formatElapsed(thisWeekMinutes)}
-                    sub={`${daysLoggedThisWeek} day${daysLoggedThisWeek === 1 ? '' : 's'} logged`}
-                    caption="Time clocked in — separate from your logged timesheet hours"
+                    sub={<>
+                        {`${daysLoggedThisWeek} day${daysLoggedThisWeek === 1 ? '' : 's'} logged`}
+                        <Box component="span" sx={{ display: 'block', color: 'text.disabled', mt: '4px', lineHeight: 1.4 }}>
+                            Time clocked in — separate from your logged timesheet hours
+                        </Box>
+                    </>}
                 />
                 <StatCard
-                    accent={BLUE}
+                    icon={<CalendarMonthRoundedIcon />} tone="info"
                     label="Last 30 days"
                     value={formatElapsed(thisMonthMinutes)}
                     sub={monthDays > 0 ? `avg ${formatElapsed(Math.round(monthAvg))}/day` : 'no days yet'}
@@ -569,27 +576,6 @@ function ClockButton({
         >
             {children}
         </Button>
-    )
-}
-
-function StatCard({ accent, label, value, sub, caption }: { accent: string; label: string; value: string; sub: string; caption?: string }) {
-    return (
-        <Paper elevation={0} sx={{
-            bgcolor: 'background.paper',
-            border: '1px solid', borderColor: 'divider',
-            borderTop: `3px solid ${accent}`,
-            borderRadius: '10px',
-            p: '18px 20px',
-        }}>
-            <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1 }}>{label}</Typography>
-            <Typography sx={{ fontSize: 22, fontWeight: 700, color: 'text.primary', lineHeight: 1 }}>{value}</Typography>
-            <Typography sx={{ fontSize: 11, color: 'text.secondary', mt: 0.5 }}>{sub}</Typography>
-            {caption && (
-                <Typography sx={{ fontSize: 11, color: 'text.disabled', mt: 0.75, lineHeight: 1.4 }}>
-                    {caption}
-                </Typography>
-            )}
-        </Paper>
     )
 }
 

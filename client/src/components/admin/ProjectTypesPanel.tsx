@@ -16,7 +16,7 @@ import {
     AppDialogContent,
     AppDialogActions,
     cancelBtnSx,
-    saveBtnSx,
+    saveBtnSx, StatCard, StatGrid,
 } from '../ui'
 import {
     createProjectType,
@@ -28,6 +28,8 @@ import {
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import { softBg } from '../../lib/theme-tokens'
 import type { ProjectType } from '../../lib/types'
+import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded'
+import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
 
 /* ─── tokens ─────────────────────────────────────────────────────────────── */
 
@@ -141,23 +143,20 @@ function ProjectTypesPanel() {
 
             {/* Stats row — no hours card: a project carries a type, but no
                 timesheet entry logs against one, so there is nothing to total. */}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px', mb: '14px' }}>
-                <Box sx={{ width: { xs: '100%', sm: 280 } }}>
-                    <StatCard
-                        label="🗂️ Project Types"
-                        value={String(totalActive)}
-                        sub={`of ${projectTypes.length} configured · ${projectTypes.length - totalActive} disabled`}
-                    />
-                </Box>
-                <Box sx={{ width: { xs: '100%', sm: 280 } }}>
-                    <StatCard
-                        label="📊 Projects"
-                        value={String(totalProjects)}
-                        valueColor={'success.main'}
-                        sub="classified by type"
-                    />
-                </Box>
-            </Box>
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<CategoryRoundedIcon />} tone="primary"
+                    label="Project types"
+                    value={String(totalActive)}
+                    sub={`of ${projectTypes.length} configured · ${projectTypes.length - totalActive} disabled`}
+                />
+                <StatCard
+                    icon={<FolderRoundedIcon />} tone="success"
+                    label="Projects"
+                    value={String(totalProjects)}
+                    sub="classified by type"
+                />
+            </StatGrid>
 
             {/* Toolbar */}
             <Box sx={{
@@ -413,24 +412,6 @@ function AddCard({ onClick }: { onClick: () => void }) {
 /* ════════════════════════════════════════════════════════════════════════ */
 /* Small UI bits                                                             */
 /* ════════════════════════════════════════════════════════════════════════ */
-
-function StatCard({ label, value, sub, valueColor, valueSize = 26 }: {
-    label: string
-    value: string
-    sub: string
-    valueColor?: string
-    valueSize?: number
-}) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: '14px 16px' }}>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', mb: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {label}
-            </Box>
-            <Box sx={{ fontSize: valueSize, fontWeight: 700, color: valueColor ?? 'text.primary', lineHeight: 1 }}>{value}</Box>
-            <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '6px' }}>{sub}</Box>
-        </Box>
-    )
-}
 
 function SelectFilter({ value, onChange, options }: {
     value: string

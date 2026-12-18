@@ -383,14 +383,14 @@ describe('MyLeavePage year tiles', () => {
     it('deducts only the pooled type from the days remaining', async () => {
         await renderPage()
 
-        await waitFor(() => expect(tile('🌴 Days remaining').textContent).toContain('20'))
-        expect(tile('🌴 Days remaining').textContent).toContain('of 23 annual leave')
+        await waitFor(() => expect(tile('Days remaining').textContent).toContain('20'))
+        expect(tile('Days remaining').textContent).toContain('of 23 annual leave')
     })
 
     it('counts every type towards the days taken, as the tile says it does', async () => {
         await renderPage()
 
-        await waitFor(() => expect(tile(`✓ Taken in ${year}`).textContent).toContain('5'))
+        await waitFor(() => expect(tile(`Taken in ${year}`).textContent).toContain('5'))
     })
 })
 
@@ -543,7 +543,7 @@ describe('MyLeavePage pro-rated first year', () => {
         api.getEmployeeProfiles.mockResolvedValue([{ ...PROFILE, annualLeaveEntitlement: 23, currentYearEntitlement: 8 }])
         await renderPage()
 
-        const tile = screen.getByText('🌴 Days remaining').parentElement as HTMLElement
+        const tile = screen.getByText('Days remaining').parentElement as HTMLElement
         await waitFor(() => expect(tile.textContent).toContain('of 8 annual leave'))
         expect(tile.textContent).toContain('8')
     })
@@ -552,7 +552,7 @@ describe('MyLeavePage pro-rated first year', () => {
         api.getEmployeeProfiles.mockResolvedValue([{ ...PROFILE, annualLeaveEntitlement: 23 }])
         await renderPage()
 
-        const tile = screen.getByText('🌴 Days remaining').parentElement as HTMLElement
+        const tile = screen.getByText('Days remaining').parentElement as HTMLElement
         await waitFor(() => expect(tile.textContent).toContain('of 23 annual leave'))
     })
 })
