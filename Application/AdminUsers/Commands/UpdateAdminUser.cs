@@ -13,6 +13,7 @@ public class UpdateAdminUser
     {
         public required string Id { get; set; }
         public required AdminUpdateUserDto User { get; set; }
+        public string RequestingUserId { get; set; } = string.Empty;
     }
 
     public class Handler(UserManager<User> userManager) : IRequestHandler<Command, Result<AdminUserDto>>
@@ -43,6 +44,8 @@ public class UpdateAdminUser
             user.PhoneNumber = string.IsNullOrWhiteSpace(request.User.PhoneNumber) ? null : request.User.PhoneNumber.Trim();
             user.DateOfBirth = request.User.DateOfBirth;
             user.Gender = request.User.Gender;
+            user.UpdatedAt = DateTime.UtcNow;
+            user.UpdatedById = string.IsNullOrWhiteSpace(request.RequestingUserId) ? null : request.RequestingUserId;
 
             var updateResult = await userManager.UpdateAsync(user);
             if (!updateResult.Succeeded)
@@ -56,7 +59,7 @@ public class UpdateAdminUser
             }
 
             var roles = await userManager.GetRolesAsync(user);
-            return Result<AdminUserDto>.Success(AdminUserMapper.ToDto(user, roles));
+            return Result<AdminUserDto>.Success(AdminUserMapper.ToDto(user, roles, null, await AdminUserMapper.LoadNamesAsync(userManager, [user], cancellationToken)));
         }
     }
 }

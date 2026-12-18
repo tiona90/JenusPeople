@@ -24,6 +24,11 @@ export interface AdminUser {
      * temporary lockout that failed password attempts cause.
      */
     isActive: boolean
+    /** When the account was created and by whom; the author is null for accounts predating the stamps or whose creator has left. */
+    createdAt?: string | null
+    createdByName?: string | null
+    updatedAt?: string | null
+    updatedByName?: string | null
     roles: UserRole[]
     /**
      * The departments assigned through UserDepartment: an HR Administrator's whole

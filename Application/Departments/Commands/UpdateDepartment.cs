@@ -12,6 +12,7 @@ public class UpdateDepartment
     {
         public int Id { get; set; }
         public required UpsertDepartmentRequest Department { get; set; }
+        public string? RequestingUserId { get; set; }
     }
 
     public class Handler(AppDbContext context) : IRequestHandler<Command, Result<DepartmentDto>>
@@ -28,17 +29,13 @@ public class UpdateDepartment
             department.Name = request.Department.Name;
             department.Code = request.Department.Code.ToUpperInvariant();
             department.IsActive = request.Department.IsActive;
+            department.UpdatedAt = DateTime.UtcNow;
+            department.UpdatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId;
 
             await context.SaveChangesAsync(cancellationToken);
 
-            return Result<DepartmentDto>.Success(new DepartmentDto
-            {
-                Id = department.Id,
-                Name = department.Name,
-                Code = department.Code,
-                IsActive = department.IsActive,
-                CreatedAt = department.CreatedAt
-            });
+            return Result<DepartmentDto>.Success(
+                await DepartmentDtoFactory.CreateAsync(context, department, cancellationToken));
         }
     }
 }

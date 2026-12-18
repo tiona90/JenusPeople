@@ -8,11 +8,6 @@ import CircularProgress from '@mui/material/CircularProgress'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
-import TableCell from '@mui/material/TableCell'
-import TableHead from '@mui/material/TableHead'
-import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
@@ -24,8 +19,6 @@ import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded'
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded'
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
-import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import {
     createDepartment,
@@ -40,6 +33,7 @@ import { useStore } from '../../lib/mobx'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
 import type { AdminUser, Department, EmployeeProfile } from '../../lib/types'
 import { softBg } from '../../lib/theme-tokens'
+import { formatStampBy } from '../../lib/format-stamp'
 
 
 const DEPT_GRADIENTS = [
@@ -63,7 +57,6 @@ type StatusFilter = 'all' | 'active' | 'attention' | 'unconfigured' | 'inactive'
  * shell is not a fault, so it does not get flagged like one.
  */
 type DeptStatus = 'inactive' | 'attention' | 'unconfigured' | 'ok'
-type ViewMode = 'cards' | 'table'
 
 /* ─── helpers ───────────────────────────────────────────────────────────── */
 
@@ -81,10 +74,6 @@ function avatarBg(seed: string) {
 
 function gradientForDept(id: number) {
     return DEPT_GRADIENTS[id % DEPT_GRADIENTS.length]
-}
-
-function fmtJoined(iso: string) {
-    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 interface DerivedDept {
@@ -112,7 +101,6 @@ function DepartmentsPanel() {
     const [editDept, setEditDept] = useState<Department | null>(null)
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
     const [searchText, setSearchText] = useState('')
-    const [viewMode, setViewMode] = useState<ViewMode>('cards')
 
     const { data: departments = [], isLoading, isError, error } = useQuery({ queryKey: ['departments'], queryFn: getDepartments })
     const { data: profiles = [] } = useQuery({ queryKey: ['employeeProfiles'], queryFn: getEmployeeProfiles })
@@ -330,7 +318,6 @@ function DepartmentsPanel() {
                     { value: 'unconfigured', label: `Not set up yet (${unconfiguredCount})` },
                     { value: 'inactive', label: `Inactive (${inactiveCount})` },
                 ]} />
-                <ViewToggle mode={viewMode} onChange={setViewMode} />
                 <Box
                     component="button"
                     onClick={() => setCreateOpen(true)}
@@ -349,14 +336,14 @@ function DepartmentsPanel() {
             </Box>
 
             {/* Content */}
-            {filtered.length === 0 && viewMode === 'cards' ? (
+            {filtered.length === 0 ? (
                 <Box sx={{
                     bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px',
                     py: 6, textAlign: 'center', color: 'text.secondary', fontSize: 13,
                 }}>
                     No departments match the current filters.
                 </Box>
-            ) : viewMode === 'cards' ? (
+            ) : (
                 <Box sx={{
                     display: 'grid',
                     gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' },
@@ -373,12 +360,6 @@ function DepartmentsPanel() {
                     ))}
                     <AddCard onClick={() => setCreateOpen(true)} />
                 </Box>
-            ) : (
-                <TableView
-                    rows={filtered}
-                    onEdit={(d) => setEditDept(d)}
-                    onDelete={(d) => void confirmDelete(d.dept, d.headcount)}
-                />
             )}
 
             <DepartmentFormDialog
@@ -465,7 +446,7 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam }: {
                         <IconBtn title="Delete" onClick={onDelete} danger><DeleteOutlineRoundedIcon sx={{ fontSize: 17 }} /></IconBtn>
                     </Box>
                 </Box>
-                <Box sx={{
+                <Box data-testid="dept-name" sx={{
                     position: 'relative', zIndex: 1, mt: '14px',
                     fontSize: 19, fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.01em',
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -559,6 +540,16 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam }: {
                 </Box>
             </Box>
 
+            {/* Audit trail */}
+            <Box data-testid="dept-audit" sx={{
+                px: '18px', py: '10px', borderTop: '1px solid', borderColor: 'divider',
+                display: 'flex', flexDirection: 'column', gap: '3px',
+                fontSize: 11.5, color: 'text.secondary',
+            }}>
+                <AuditLine label="Created" at={dept.createdAt} by={dept.createdByName} />
+                <AuditLine label="Updated" at={dept.updatedAt} by={dept.updatedByName} />
+            </Box>
+
             {/* Footer */}
             <Box
                 component="button"
@@ -575,6 +566,17 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam }: {
                 <PeopleAltRoundedIcon sx={{ fontSize: 17 }} />
                 View team
                 <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} />
+            </Box>
+        </Box>
+    )
+}
+
+function AuditLine({ label, at, by }: { label: string; at?: string | null; by?: string | null }) {
+    return (
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+            <Box component="span" sx={{ fontWeight: 600 }}>{label}</Box>
+            <Box component="span" sx={{ textAlign: 'right', color: at ? 'text.primary' : 'text.disabled' }}>
+                {formatStampBy(at, by, 'Never')}
             </Box>
         </Box>
     )
@@ -611,103 +613,6 @@ function AddCard({ onClick }: { onClick: () => void }) {
 }
 
 /* ════════════════════════════════════════════════════════════════════════ */
-/* Table view                                                                */
-/* ════════════════════════════════════════════════════════════════════════ */
-
-const TH = {
-    py: '10px', px: '14px', fontSize: 11, fontWeight: 600, color: 'text.secondary',
-    textTransform: 'uppercase' as const, letterSpacing: '0.05em',
-    bgcolor: 'action.hover', borderBottom: '1px solid', borderColor: 'divider',
-}
-const TD = { py: '12px', px: '14px', fontSize: 13, color: 'text.primary', borderBottom: '1px solid', borderColor: 'divider' }
-
-function TableView({ rows, onEdit, onDelete }: {
-    rows: DerivedDept[]
-    onEdit: (d: Department) => void
-    // Takes the derived row, not the bare department, so the delete guard can
-    // read headcount without re-deriving it.
-    onDelete: (d: DerivedDept) => void
-}) {
-    return (
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '14px', overflow: 'hidden' }}>
-            <Box sx={{ overflowX: 'auto' }}>
-                <Table sx={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <TableHead>
-                        <TableRow>
-                            <TableCell sx={TH}>Name</TableCell>
-                            <TableCell sx={TH}>Code</TableCell>
-                            <TableCell sx={TH}>Manager</TableCell>
-                            <TableCell sx={TH}>Headcount</TableCell>
-                            <TableCell sx={TH}>Status</TableCell>
-                            <TableCell sx={TH}>Created</TableCell>
-                            <TableCell sx={TH}>Actions</TableCell>
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
-                        {rows.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={7} sx={{ ...TD, textAlign: 'center', color: 'text.secondary', py: 4 }}>
-                                    No departments match the current filters.
-                                </TableCell>
-                            </TableRow>
-                        ) : rows.map((d) => {
-                            return (
-                                <TableRow key={d.dept.id} sx={{ '&:last-child td': { borderBottom: 'none' }, '&:hover td': { bgcolor: 'action.hover' } }}>
-                                    <TableCell sx={TD}><strong>{d.dept.name}</strong></TableCell>
-                                    <TableCell sx={TD}>
-                                        <Box component="span" sx={{
-                                            display: 'inline-block', bgcolor: softBg('info'), color: 'info.dark',
-                                            borderRadius: '4px', px: 1, py: 0.25, fontSize: 11, fontWeight: 500,
-                                        }}>{d.dept.code}</Box>
-                                    </TableCell>
-                                    <TableCell sx={{ ...TD, color: d.managerName ? 'text.primary' : 'warning.dark' }}>
-                                        {d.managerName ?? '⚠ Vacant'}
-                                    </TableCell>
-                                    <TableCell sx={TD}>{d.headcount}</TableCell>
-                                    <TableCell sx={TD}>
-                                        <Box component="span" sx={{
-                                            display: 'inline-flex', px: 1.25, py: 0.35, borderRadius: '20px',
-                                            fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap',
-                                            bgcolor: d.status === 'attention' ? softBg('error')
-                                                : d.status === 'ok' ? softBg('success') : 'divider',
-                                            color: d.status === 'attention' ? 'error.dark'
-                                                : d.status === 'ok' ? 'success.dark' : 'text.secondary',
-                                        }}>
-                                            {d.status === 'inactive' ? 'Inactive'
-                                                : d.status === 'attention' ? 'Attention'
-                                                : d.status === 'unconfigured' ? 'Not set up' : 'Active'}
-                                        </Box>
-                                    </TableCell>
-                                    <TableCell sx={{ ...TD, color: 'text.secondary' }}>{fmtJoined(d.dept.createdAt)}</TableCell>
-                                    <TableCell sx={TD}>
-                                        <Stack direction="row" spacing={0.75}>
-                                            <Button size="small" variant="outlined"
-                                                    onClick={() => onEdit(d.dept)}
-                                                    sx={{
-                                                        fontSize: 12, py: '5px', px: 1.5, minWidth: 'unset',
-                                                        color: 'text.secondary', borderColor: 'divider', textTransform: 'none',
-                                                        '&:hover': { bgcolor: 'action.hover', borderColor: 'divider' },
-                                                    }}>Edit</Button>
-                                            <Button size="small" variant="outlined"
-                                                    onClick={() => onDelete(d)}
-                                                    sx={{
-                                                        fontSize: 12, py: '5px', px: 1.5, minWidth: 'unset',
-                                                        color: 'error.main', borderColor: 'error.main', textTransform: 'none',
-                                                        '&:hover': { bgcolor: softBg('error'), borderColor: 'error.main' },
-                                                    }}>Delete</Button>
-                                        </Stack>
-                                    </TableCell>
-                                </TableRow>
-                            )
-                        })}
-                    </TableBody>
-                </Table>
-            </Box>
-        </Box>
-    )
-}
-
-/* ════════════════════════════════════════════════════════════════════════ */
 /* Small UI bits                                                             */
 /* ════════════════════════════════════════════════════════════════════════ */
 
@@ -730,36 +635,6 @@ function IconBtn({ title, onClick, danger, children }: {
             }}
         >
             {children}
-        </Box>
-    )
-}
-
-function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode) => void }) {
-    return (
-        <Box sx={{
-            display: 'flex', bgcolor: 'action.hover', borderRadius: '9px', p: '3px', gap: '2px',
-        }}>
-            {(['cards', 'table'] as ViewMode[]).map((m) => (
-                <Box
-                    key={m}
-                    component="button"
-                    onClick={() => onChange(m)}
-                    aria-pressed={mode === m}
-                    sx={{
-                        display: 'inline-flex', alignItems: 'center', gap: '6px',
-                        bgcolor: mode === m ? 'background.paper' : 'transparent',
-                        border: 'none', color: mode === m ? 'text.primary' : 'text.secondary',
-                        boxShadow: mode === m ? 1 : 'none',
-                        px: '12px', py: '6px', borderRadius: '7px',
-                        fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                        transition: 'all 0.15s',
-                        '&:hover': { color: 'text.primary' },
-                    }}
-                >
-                    {m === 'cards' ? <ViewModuleRoundedIcon sx={{ fontSize: 17 }} /> : <TableRowsRoundedIcon sx={{ fontSize: 17 }} />}
-                    {m === 'cards' ? 'Cards' : 'Table'}
-                </Box>
-            ))}
         </Box>
     )
 }

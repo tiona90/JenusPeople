@@ -83,7 +83,12 @@ public class AdminUsersController : BaseApiController
     public async Task<ActionResult<AdminUserDto>> UpdateUser(string id, AdminUpdateUserDto request)
     {
         return HandleResult(await Mediator.Send(
-            new UpdateAdminUser.Command { Id = id, User = request },
+            new UpdateAdminUser.Command
+            {
+                Id = id,
+                User = request,
+                RequestingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+            },
             HttpContext.RequestAborted));
     }
 

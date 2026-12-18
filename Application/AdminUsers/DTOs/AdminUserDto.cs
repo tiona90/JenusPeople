@@ -1,4 +1,4 @@
-﻿using Domain;
+using Domain;
 
 namespace Application.AdminUsers.DTOs;
 
@@ -15,6 +15,10 @@ public class AdminUserDto
     public Gender? Gender { get; set; }
     public bool EmailConfirmed { get; set; }
     public bool IsActive { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public string? CreatedByName { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedByName { get; set; }
     public List<string> Roles { get; set; } = new();
 
     /// <summary>

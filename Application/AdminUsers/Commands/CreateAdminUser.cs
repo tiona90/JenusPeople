@@ -62,6 +62,8 @@ public class CreateAdminUser
                 DateOfBirth = request.User.DateOfBirth,
                 Gender = request.User.Gender,
                 EmailConfirmed = true,
+                CreatedAt = DateTime.UtcNow,
+                CreatedById = string.IsNullOrWhiteSpace(request.RequestingUserId) ? null : request.RequestingUserId,
             };
 
             // No password on purpose. The account is activated by the welcome email
@@ -154,7 +156,7 @@ public class CreateAdminUser
                     user.Id);
             }
 
-            var created = AdminUserMapper.ToDto(user, selectedRoles, departmentIds);
+            var created = AdminUserMapper.ToDto(user, selectedRoles, departmentIds, await AdminUserMapper.LoadNamesAsync(userManager, [user], cancellationToken));
             created.InviteEmailSent = inviteEmailSent;
 
             return Result<AdminUserDto>.Success(created);

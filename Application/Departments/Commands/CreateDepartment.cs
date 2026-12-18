@@ -11,6 +11,7 @@ public class CreateDepartment
     public class Command : IRequest<Result<DepartmentDto>>
     {
         public required UpsertDepartmentRequest Department { get; set; }
+        public string? RequestingUserId { get; set; }
     }
 
     public class Handler(AppDbContext context) : IRequestHandler<Command, Result<DepartmentDto>>
@@ -25,20 +26,15 @@ public class CreateDepartment
                 Name = request.Department.Name,
                 Code = request.Department.Code.ToUpperInvariant(),
                 IsActive = request.Department.IsActive,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                CreatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId
             };
 
             context.Departments.Add(department);
             await context.SaveChangesAsync(cancellationToken);
 
-            return Result<DepartmentDto>.Success(new DepartmentDto
-            {
-                Id = department.Id,
-                Name = department.Name,
-                Code = department.Code,
-                IsActive = department.IsActive,
-                CreatedAt = department.CreatedAt
-            });
+            return Result<DepartmentDto>.Success(
+                await DepartmentDtoFactory.CreateAsync(context, department, cancellationToken));
         }
     }
 }
