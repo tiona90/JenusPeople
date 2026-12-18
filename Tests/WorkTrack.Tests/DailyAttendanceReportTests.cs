@@ -143,11 +143,11 @@ public class DailyAttendanceReportTests
     /// <summary>The HTML between one h3 heading and the next.</summary>
     private static string Section(string html, string heading)
     {
-        var marker = $"<h3>{heading}</h3>";
+        var marker = $">{heading}</h3>";
         var start = html.IndexOf(marker, StringComparison.Ordinal);
         Assert.True(start >= 0, $"Section '{heading}' missing from report:\n{html}");
         start += marker.Length;
-        var end = html.IndexOf("<h3>", start, StringComparison.Ordinal);
+        var end = html.IndexOf("<h3", start, StringComparison.Ordinal);
         return end < 0 ? html[start..] : html[start..end];
     }
 
@@ -170,7 +170,7 @@ public class DailyAttendanceReportTests
 
         // The greeting names the HR Administrator; the report below it must name
         // neither administrator, the leaver, nor anyone outside HR's departments.
-        var body = mail.HtmlBody[mail.HtmlBody.IndexOf("<h3>", StringComparison.Ordinal)..];
+        var body = mail.HtmlBody[mail.HtmlBody.IndexOf("<h3", StringComparison.Ordinal)..];
         Assert.DoesNotContain("Ada System Administrator", body);
         Assert.DoesNotContain("Hope HR Administrator", body);
         Assert.DoesNotContain("Zed Leaver", body);
@@ -201,6 +201,25 @@ public class DailyAttendanceReportTests
 
         // The System Administrator is not a fallback recipient.
         Assert.Empty(email.Sent);
+    }
+
+    [Fact]
+    public async Task Charts_count_the_same_people_the_sections_name()
+    {
+        using var db = SeedWorld();
+
+        var mail = await RunAsync(db, Settings());
+
+        // Eve is late (and short), Bob and Fay are on time, Cara never came in, Dan is
+        // on leave; Bob never checked out, Fay did overtime, Dan and Cara hold timesheets.
+        Assert.Contains("Attendance: On time 2, Late 1, Did not check in 1, On leave 1", mail.TextBody);
+        Assert.Contains("The day: Full day 0, Overtime 1, Short day 1, Did not check out 1", mail.TextBody);
+        Assert.Contains("Timesheets: Submitted 3, Not submitted 2", mail.TextBody);
+
+        // In the email itself: a coloured bar per chart, with its legend and total.
+        Assert.Contains("background:#2F855A", mail.HtmlBody);
+        Assert.Contains("How the day went", mail.HtmlBody);
+        Assert.Contains("people who checked in", mail.HtmlBody);
     }
 
     [Fact]
@@ -484,7 +503,7 @@ public class DailyAttendanceReportTests
         Assert.Contains("Eve Employee", Section(eve.HtmlBody, "Late check-ins"));
         Assert.Contains("Eve Employee", Section(eve.HtmlBody, "Timesheet not submitted"));
         // Nobody else's attendance reaches an employee.
-        var body = eve.HtmlBody[eve.HtmlBody.IndexOf("<h3>", StringComparison.Ordinal)..];
+        var body = eve.HtmlBody[eve.HtmlBody.IndexOf("<h3", StringComparison.Ordinal)..];
         Assert.DoesNotContain("Bob Employee", body);
         Assert.DoesNotContain("Cara Employee", body);
 

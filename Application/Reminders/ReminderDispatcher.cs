@@ -808,7 +808,20 @@ public class ReminderDispatcher(
         List<string>? ShortDay,
         List<string>? BreakAllowance,
         List<string> TimesheetNotSubmitted,
-        List<string> OnLeave);
+        List<string> OnLeave,
+        ReportCharts? Charts);
+
+    private sealed record ChartSlice(string Label, int Value, string Color);
+
+    // Part-to-whole figures of the report's own sections — the same people the lists
+    // name, split the way the lists split them — drawn as bars because a mail client
+    // draws no SVG. Null on an employee's own copy: a bar over one person says nothing.
+    private sealed record ReportCharts(
+        IReadOnlyList<ChartSlice> Attendance,
+        IReadOnlyList<ChartSlice> Day,
+        IReadOnlyList<ChartSlice> Timesheets);
+
+    private const string ChartGreen = "#2F855A", ChartAmber = "#D97706", ChartRed = "#DC2626", ChartGrey = "#9CA3AF", ChartBlue = "#0369A1";
 
     // With onlyUserId the report covers that one person — an employee's own copy —
     // and departmentIds is ignored.
@@ -908,6 +921,7 @@ public class ReminderDispatcher(
         var breakAllowance = schedule.BreakMinutes > 0 ? new List<string>() : null;
         var noTimesheet = new List<string>();
         var leave = new List<string>();
+        int attendedCount = 0, awayCount = 0, absentCount = 0, attendedOnLeaveCount = 0, lateAttended = 0;
 
         foreach (var person in people)
         {
@@ -918,8 +932,19 @@ public class ReminderDispatcher(
             if (isOnLeave)
                 leave.Add($"{label} — {leaveInfo.Name ?? "Leave"}");
 
+            // One bucket per person, leave first, as the dashboard's attendance ring has it.
+            if (isOnLeave)
+            {
+                awayCount++;
+                // Somebody on leave who still checked in has a day to judge too.
+                if (stateByProfileId.TryGetValue(person.ProfileId, out var seenOnLeave) && seenOnLeave.CheckInAt is not null) attendedOnLeaveCount++;
+            }
+            else if (stateByProfileId.TryGetValue(person.ProfileId, out var seen) && seen.CheckInAt is not null) attendedCount++;
+            else absentCount++;
+
             if (stateByProfileId.TryGetValue(person.ProfileId, out var state) && state.CheckInAt is { } checkInAt)
             {
+                if (schedule.IsLate(checkInAt) && !isOnLeave) lateAttended++;
                 if (schedule.IsLate(checkInAt))
                     late.Add($"{label} — checked in {schedule.LocalTimeOf(checkInAt):HH:mm}, {schedule.MinutesLate(checkInAt)} min late");
 
@@ -960,7 +985,42 @@ public class ReminderDispatcher(
                 noTimesheet.Add(label);
         }
 
-        return new DailyReport(day, coverage, weekStart, late, notIn, notOut, overtime, shortDay, breakAllowance, noTimesheet, leave);
+        // Everything below is counted from the lists above, so a chart can never
+        // disagree with the section under it. Somebody on leave is counted under leave
+        // alone, as the attendance split has it.
+        ReportCharts? charts = null;
+        if (onlyUserId is null)
+        {
+            // The late list names only people who checked in and are not on leave
+            // in the split above, so subtract nobody twice.
+            var onTime = Math.Max(attendedCount - lateAttended, 0);
+            // Of those who checked in: still open, over, short, or a full day.
+            var open = notOut.Count;
+            var over = overtime.Count;
+            var short_ = shortDay?.Count ?? 0;
+            var full = Math.Max(attendedCount + attendedOnLeaveCount - open - over - short_, 0);
+            var submitted = people.Count - noTimesheet.Count;
+
+            charts = new ReportCharts(
+                [
+                    new("On time", onTime, ChartGreen),
+                    new("Late", lateAttended, ChartAmber),
+                    new("Did not check in", absentCount, ChartRed),
+                    new("On leave", awayCount, ChartBlue),
+                ],
+                [
+                    new("Full day", full, ChartGreen),
+                    new("Overtime", over, ChartAmber),
+                    new("Short day", short_, ChartRed),
+                    new("Did not check out", open, ChartGrey),
+                ],
+                [
+                    new("Submitted", submitted, ChartGreen),
+                    new("Not submitted", noTimesheet.Count, ChartRed),
+                ]);
+        }
+
+        return new DailyReport(day, coverage, weekStart, late, notIn, notOut, overtime, shortDay, breakAllowance, noTimesheet, leave, charts);
     }
 
     private static bool HasSomethingToReport(DailyReport r) =>
@@ -1008,16 +1068,79 @@ public class ReminderDispatcher(
 
     private static string RenderDailyReportHtml(string greetingName, DailyReport r)
     {
-        static string Section(string heading, List<string> items, string? note = null) =>
-            $"<h3>{heading}</h3>"
-            + (note is null ? "" : $"<p>{WebUtility.HtmlEncode(note)}</p>")
-            + (items.Count == 0
-                ? "<p>Nobody</p>"
-                : "<ul>" + string.Join("", items.Select(i => $"<li>{WebUtility.HtmlEncode(i)}</li>")) + "</ul>");
+        // Mail clients keep inline styles and tables and little else, so the whole
+        // layout is nested tables with inline styles on a 600px card.
+        // An employee's own copy is sent only because something needs saying, so a
+        // section with nothing in it is left out rather than reading "Nobody".
+        var personal = r.Charts is null;
+        string Section(string heading, List<string> items, string? note = null)
+        {
+            if (personal && items.Count == 0) return "";
+            var count = items.Count == 0
+                ? "<span style=\"font-size:12px;color:#6B7280\">None</span>"
+                : $"<span style=\"display:inline-block;min-width:18px;padding:2px 8px;border-radius:10px;background:#FEF3C7;color:#92400E;font-size:12px;font-weight:bold;text-align:center\">{items.Count}</span>";
+            var rows = items.Count == 0
+                ? "<tr><td style=\"padding:10px 0;font-size:13px;color:#6B7280\">Nobody</td></tr>"
+                : string.Concat(items.Select((i, n) =>
+                    $"<tr><td style=\"padding:8px 0;font-size:13px;color:#1F2937;{(n == 0 ? "" : "border-top:1px solid #F3F4F6;")}\">{WebUtility.HtmlEncode(i)}</td></tr>"));
+            return "<table role=\"presentation\" width=\"100%\" style=\"border-collapse:separate;margin:0 0 12px;border:1px solid #E5E7EB;border-radius:10px\"><tr><td style=\"padding:14px 18px\">"
+                + "<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse\"><tr>"
+                + $"<td><h3 style=\"margin:0;font-size:15px;color:#111827\">{heading}</h3></td><td align=\"right\">{count}</td></tr></table>"
+                + (note is null ? "" : $"<p style=\"margin:4px 0 0;font-size:12px;color:#6B7280\">{WebUtility.HtmlEncode(note)}</p>")
+                + $"<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse;margin-top:6px\">{rows}</table>"
+                + "</td></tr></table>";
+        }
+
+        static string Tile(string label, string value, string color, int size) =>
+            $"<td width=\"25%\" style=\"padding:0 4px\"><table role=\"presentation\" width=\"100%\" style=\"border-collapse:separate;border:1px solid #E5E7EB;border-radius:10px;border-top:3px solid {color}\"><tr><td align=\"center\" style=\"padding:12px 4px\">"
+            + $"<div style=\"font-size:{size}px;font-weight:bold;color:#111827;line-height:1.2\">{WebUtility.HtmlEncode(value)}</div>"
+            + $"<div style=\"font-size:11px;color:#6B7280;margin-top:2px\">{WebUtility.HtmlEncode(label)}</div></td></tr></table></td>";
+
+        // A department's copy leads with the four attendance counts; an employee's own
+        // copy with four one-word verdicts on their own day, read off the same lists.
+        IEnumerable<string> tileCells;
+        if (r.Charts is not null)
+        {
+            tileCells = r.Charts.Attendance.Select(a => Tile(a.Label, a.Value.ToString(), a.Color, 24));
+        }
+        else
+        {
+            var onLeave = r.OnLeave.Count > 0;
+            var missedIn = r.NotCheckedIn.Count > 0;
+            var checkedIn = !onLeave && !missedIn;
+            var checkIn = onLeave ? ("On leave", ChartBlue)
+                : missedIn ? ("Missed", ChartRed)
+                : r.Late.Count > 0 ? ("Late", ChartAmber) : ("On time", ChartGreen);
+            var checkOut = checkedIn && r.NotCheckedOut.Count > 0 ? ("Missed", ChartRed)
+                : checkedIn ? ("Done", ChartGreen) : ("—", ChartGrey);
+            var day = !checkedIn || r.NotCheckedOut.Count > 0 ? ("—", ChartGrey)
+                : r.Overtime.Count > 0 ? ("Overtime", ChartAmber)
+                : r.ShortDay is { Count: > 0 } ? ("Short", ChartRed) : ("Full day", ChartGreen);
+            var sheet = r.TimesheetNotSubmitted.Count > 0 ? ("Not submitted", ChartRed) : ("Submitted", ChartGreen);
+            tileCells = [
+                Tile("Check-in", checkIn.Item1, checkIn.Item2, 15),
+                Tile("Check-out", checkOut.Item1, checkOut.Item2, 15),
+                Tile("Your day", day.Item1, day.Item2, 15),
+                Tile("Timesheet", sheet.Item1, sheet.Item2, 15),
+            ];
+        }
+        var tiles = "<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse;margin:0 -4px 18px\"><tr>"
+            + string.Concat(tileCells) + "</tr></table>";
+        var charts = r.Charts is null ? "" :
+            ChartBar("Attendance", $"{r.Day:ddd dd MMM}", r.Charts.Attendance)
+            + ChartBar("How the day went", "people who checked in", r.Charts.Day)
+            + ChartBar("Timesheets", $"week of {r.TimesheetWeekStart:dd MMM}", r.Charts.Timesheets);
 
         return $"""
-<p>Hello {WebUtility.HtmlEncode(greetingName)},</p>
-<p>Attendance report for <strong>{r.Day:dddd dd MMMM yyyy}</strong>, {WebUtility.HtmlEncode(r.Coverage)}.</p>
+<table role="presentation" width="100%" style="border-collapse:collapse;background:#F3F4F6"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" style="max-width:600px;border-collapse:collapse;background:#FFFFFF;border-radius:12px;overflow:hidden;font-family:Segoe UI,Arial,sans-serif;color:#1F2937">
+<tr><td style="background:#0F766E;padding:22px 28px">
+<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#99F6E4">Jenus People · Daily attendance report</div>
+<div style="font-size:22px;font-weight:bold;color:#FFFFFF;margin-top:4px">{r.Day:dddd dd MMMM yyyy}</div>
+</td></tr>
+<tr><td style="padding:24px 28px 12px">
+<p style="margin:0 0 18px;font-size:14px">Hello {WebUtility.HtmlEncode(greetingName)}, this is the attendance report for <strong>{r.Day:dddd dd MMMM}</strong>, {WebUtility.HtmlEncode(r.Coverage)}.</p>
+{tiles}{charts}
 {Section("Late check-ins", r.Late)}
 {Section("Did not check in", r.NotCheckedIn)}
 {Section("Did not check out", r.NotCheckedOut)}
@@ -1026,8 +1149,37 @@ public class ReminderDispatcher(
 {(r.BreakAllowance is null ? "" : Section("Break allowance", r.BreakAllowance))}
 {Section("Timesheet not submitted", r.TimesheetNotSubmitted, $"Week of {r.TimesheetWeekStart:dd MMM yyyy}")}
 {Section("On leave", r.OnLeave)}
+</td></tr>
+<tr><td style="padding:0 28px">{Domain.Interfaces.EmailSiteLink.Placeholder}</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF">Sent automatically by Jenus People. Reminder settings are under Notification Settings.</td></tr>
+</table>
+</td></tr></table>
 """;
     }
+
+    // A part-to-whole bar and its legend, in nested tables with inline styles: Gmail and
+    // Outlook draw neither SVG nor CSS conic gradients, but both draw table cells. The
+    // legend carries every name and count, so colour is never the only signal.
+    private static string ChartBar(string title, string subtitle, IReadOnlyList<ChartSlice> slices)
+    {
+        var total = slices.Sum(s => s.Value);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var cells = total == 0
+            ? "<td style=\"background:#E5E7EB;height:12px;font-size:0;line-height:0\">&nbsp;</td>"
+            : string.Concat(slices.Where(s => s.Value > 0).Select(s =>
+                $"<td width=\"{(s.Value * 100.0 / total).ToString("0.##", inv)}%\" style=\"background:{s.Color};height:12px;font-size:0;line-height:0\">&nbsp;</td>"));
+        var legend = string.Concat(slices.Select(s =>
+            $"<td style=\"padding:6px 14px 0 0;font-size:12px;color:#4B5563;white-space:nowrap\"><span style=\"display:inline-block;width:9px;height:9px;border-radius:2px;background:{s.Color};margin-right:6px\">&nbsp;</span>{WebUtility.HtmlEncode(s.Label)} <strong style=\"color:#111827\">{s.Value}</strong></td>"));
+
+        return "<table role=\"presentation\" width=\"100%\" style=\"border-collapse:separate;margin:0 0 12px;border:1px solid #E5E7EB;border-radius:10px\"><tr><td style=\"padding:14px 18px\">"
+            + $"<div style=\"font-size:14px;font-weight:bold;color:#111827;margin-bottom:8px\">{WebUtility.HtmlEncode(title)} <span style=\"font-weight:normal;color:#6B7280;font-size:12px\">· {WebUtility.HtmlEncode(subtitle)}</span></div>"
+            + $"<table role=\"presentation\" width=\"100%\" style=\"border-collapse:collapse\"><tr>{cells}</tr></table>"
+            + $"<table role=\"presentation\" style=\"border-collapse:collapse\"><tr>{legend}</tr></table>"
+            + "</td></tr></table>";
+    }
+
+    private static string ChartText(string title, IReadOnlyList<ChartSlice> slices) =>
+        $"{title}: " + string.Join(", ", slices.Select(s => $"{s.Label} {s.Value}"));
 
     private static string RenderDailyReportText(string greetingName, DailyReport r)
     {
@@ -1038,6 +1190,7 @@ public class ReminderDispatcher(
         {
             $"Hello {greetingName},",
             $"Attendance report for {r.Day:dddd dd MMMM yyyy}, {r.Coverage}.",
+            r.Charts is null ? null : string.Join("\n", ChartText("Attendance", r.Charts.Attendance), ChartText("The day", r.Charts.Day), ChartText("Timesheets", r.Charts.Timesheets)),
             Section("Late check-ins", r.Late),
             Section("Did not check in", r.NotCheckedIn),
             Section("Did not check out", r.NotCheckedOut),
