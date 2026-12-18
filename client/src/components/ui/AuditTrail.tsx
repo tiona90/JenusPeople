@@ -4,7 +4,7 @@ import { formatStampBy } from '../../lib/format-stamp'
 /**
  * The "Created … / Updated …" pair at the foot of an admin card: when, and by whom
  * where the author is known. A row predating the audit stamps has no creation date
- * and reads "—"; one never edited reads "Never".
+ * and reads "Not recorded"; one never edited reads "Never".
  */
 export function AuditTrail({ createdAt, createdBy, updatedAt, updatedBy, testId = 'audit-trail' }: {
     createdAt?: string | null
@@ -19,7 +19,7 @@ export function AuditTrail({ createdAt, createdBy, updatedAt, updatedBy, testId 
             display: 'flex', flexDirection: 'column', gap: '3px',
             fontSize: 11.5, color: 'text.secondary',
         }}>
-            <Line label="Created" at={createdAt} by={createdBy} empty="—" />
+            <Line label="Created" at={createdAt} by={createdBy} empty="Not recorded" />
             <Line label="Updated" at={updatedAt} by={updatedBy} empty="Never" />
         </Box>
     )
