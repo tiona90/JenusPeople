@@ -31,7 +31,12 @@ import { isAdministrator, isHrAdministrator } from '../../lib/roles'
 import { resolveFileUrl } from '../../lib/api/file-url'
 import type { AnnualLeave, AnnualLeaveStatus, LeaveStatusHistory, UserInfo } from '../../lib/types'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
+import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
+import BeachAccessRoundedIcon from '@mui/icons-material/BeachAccessRounded'
+import EventRoundedIcon from '@mui/icons-material/EventRounded'
+import UpcomingRoundedIcon from '@mui/icons-material/UpcomingRounded'
 import StatusFilter from '../ui/StatusFilter'
+import { StatCard, StatGrid } from '../ui/StatCard'
 import { EmptyQueue, Initials } from '../ui/ReviewQueue'
 import { exactDateTime, leaveTiming, relativeDayLabel, ROW_BTN } from '../../lib/review-queue'
 import ReturnLeaveDialog from './ReturnLeaveDialog'
@@ -395,6 +400,24 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
         && canDecide(l, viewer, l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId) : undefined),
     ).length
 
+    // Summary tiles. Leave dates are calendar dates, compared as YYYY-MM-DD strings.
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const now = new Date()
+    const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    const weekAhead = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)
+    const weekIso = `${weekAhead.getFullYear()}-${pad(weekAhead.getMonth() + 1)}-${pad(weekAhead.getDate())}`
+    const monthStart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
+    const monthEnd = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-31`
+    const approved = allLeaves.filter((l) => l.status === 'Approved')
+    const awayToday = approved.filter((l) => l.startDate.slice(0, 10) <= todayIso && l.endDate.slice(0, 10) >= todayIso).length
+    const startingSoon = approved.filter((l) => l.startDate.slice(0, 10) > todayIso && l.startDate.slice(0, 10) <= weekIso).length
+    const awayThisMonth = new Set(
+        approved.filter((l) => l.endDate.slice(0, 10) >= monthStart && l.startDate.slice(0, 10) <= monthEnd).map((l) => l.employeeId ?? l.employeeName),
+    ).size
+    const needDocument = allLeaves.filter((l) =>
+        isOpenStatus(l.status) && isAwaitingDocument(l.leaveTypeId != null ? leaveTypeById.get(l.leaveTypeId) : undefined, l.evidenceUrl),
+    ).length
+
     // On a single-status tab every badge in the column reads the same word, so it
     // carries no information. Give the slot to the reason instead — the one field
     // that previously required opening View on every row.
@@ -402,11 +425,28 @@ const TeamLeavePage = observer(function TeamLeavePage({ user }: { user: UserInfo
 
     return (
         <Stack spacing={2}>
-            <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
-                {toDecideCount === 0
-                    ? 'Nothing is waiting for your decision — you are all caught up.'
-                    : `${toDecideCount} leave ${toDecideCount === 1 ? 'request is' : 'requests are'} waiting for your decision. Click a row to see the details and team coverage.`}
-            </Typography>
+            <StatGrid columns={4}>
+                <StatCard
+                    icon={<HourglassEmptyRoundedIcon />} tone={toDecideCount > 0 ? 'warning' : 'neutral'}
+                    label="Leave awaiting decision" value={String(toDecideCount)}
+                    sub={toDecideCount === 0 ? 'Nothing waiting' : `${needDocument} need a document`}
+                />
+                <StatCard
+                    icon={<BeachAccessRoundedIcon />} tone={awayToday > 0 ? 'info' : 'neutral'}
+                    label="Away today" value={String(awayToday)}
+                    sub={awayToday === 1 ? 'person out today' : 'people out today'}
+                />
+                <StatCard
+                    icon={<UpcomingRoundedIcon />} tone={startingSoon > 0 ? 'primary' : 'neutral'}
+                    label="Starting soon" value={String(startingSoon)}
+                    sub="approved, starting in the next 7 days"
+                />
+                <StatCard
+                    icon={<EventRoundedIcon />} tone={awayThisMonth > 0 ? 'primary' : 'neutral'}
+                    label="Away this month" value={String(awayThisMonth)}
+                    sub={awayThisMonth === 1 ? 'person with approved leave' : 'people with approved leave'}
+                />
+            </StatGrid>
             <Paper
                 elevation={0}
                 sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}
