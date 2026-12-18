@@ -145,7 +145,7 @@ describe('The HR Administrator dashboard', () => {
         expect(screen.getByText('Approval queue')).toBeInTheDocument()
         // Attendance is Leave & Time too, so the feed and the issues sit here now.
         expect(screen.getByText("Today's issues")).toBeInTheDocument()
-        expect(screen.getByText('Recent activity')).toBeInTheDocument()
+        expect(screen.queryByText('Recent activity')).not.toBeInTheDocument()
         expect(screen.queryByText('Workspace overview')).not.toBeInTheDocument()
     })
 

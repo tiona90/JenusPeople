@@ -31,8 +31,6 @@ import { describeTimesheetAttention, type TimesheetAttention } from '../../lib/t
 import { localIsoDate } from '../../lib/leave-year-usage'
 import { isAwaitingDocument } from '../../lib/attachment-policy'
 import { isAdministrator, isSystemAdministrator } from '../../lib/roles'
-import { activityIcon } from '../../lib/hooks/useAttendance'
-import { describeBreakVariance } from '../../lib/break-policy'
 import ShortDaysNote from '../attendance/ShortDaysNote'
 import IdlePeoplePanel from '../tasks/IdlePeoplePanel'
 import { useOfferedLeaveTypes } from '../../lib/hooks'
@@ -43,8 +41,8 @@ import { iconForLeaveType } from './leave-icons'
 import { useBackAtWork } from '../../lib/use-back-at-work'
 import { ActivityTypesPanel, AdminUsersPanel, AppSettingsPanel, ComponentsPanel, DepartmentsPanel, LeaveTypesPanel, OrgSettingsPanel, ProjectsPanel, ProjectTypesPanel, SystemLogPanel, TaskSettingsPanel } from '..'
 import type {
-    AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceIssue, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
-    RecentActivity, TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
+    AdminUser, AnnualLeave, AnnualLeaveStatus, AttendanceIssue, CompanyAttendance, Department, DepartmentAttendance, EmployeeProfile, LeaveType,
+    TeamAttendance, TeamHistory, TeamMemberAttendance, Timesheet, TimesheetStatus, UserInfo,
 } from '../../lib/types'
 import { DonutChart, StatCard, StatGrid } from '../ui'
 import { DONUT_SERIES } from '../../lib/chart-colors'
@@ -112,11 +110,6 @@ function dateInRange(d: Date, startIso: string, endIso: string) {
     const s = new Date(startIso); s.setHours(0, 0, 0, 0)
     const e = new Date(endIso); e.setHours(23, 59, 59, 999)
     return d >= s && d <= e
-}
-
-function minutesToHm(mins: number) {
-    const h = Math.floor(mins / 60), m = Math.floor(mins % 60)
-    return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
 
 // Reactive "current time" for memos that need to re-derive as time passes
@@ -1247,20 +1240,23 @@ function HrDashboard({ user }: { user: UserInfo }) {
                 />
             </StatGrid>
 
-            <ApprovalQueueCard
-                queue={queue.slice(0, 6)}
-                totalQueue={queue.length}
-                onApprove={(item) => item.kind === 'leave' ? approveLeaveMut.mutate(item.id) : approveTsMut.mutate(item.id)}
-                onReject={(item) => setRejectTarget({ kind: item.kind, id: item.id, label: item.title })}
-                canReturnItem={(item) => returnableLeave(item) !== undefined}
-                onReturn={(item) => setReturnTarget(returnableLeave(item) ?? null)}
-                disabled={isMutating}
-                onViewAllLeave={() => uiStore.navigateToTeamLeave()}
-                onViewAllTs={() => uiStore.navigateToTeamTimesheets()}
-            />
+            {/* Half each; both cards carry their own bottom margin. */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: '14px', alignItems: 'start' }}>
+                <ApprovalQueueCard
+                    queue={queue.slice(0, 6)}
+                    totalQueue={queue.length}
+                    onApprove={(item) => item.kind === 'leave' ? approveLeaveMut.mutate(item.id) : approveTsMut.mutate(item.id)}
+                    onReject={(item) => setRejectTarget({ kind: item.kind, id: item.id, label: item.title })}
+                    canReturnItem={(item) => returnableLeave(item) !== undefined}
+                    onReturn={(item) => setReturnTarget(returnableLeave(item) ?? null)}
+                    disabled={isMutating}
+                    onViewAllLeave={() => uiStore.navigateToTeamLeave()}
+                    onViewAllTs={() => uiStore.navigateToTeamTimesheets()}
+                />
 
-            {/* Who in the departments has no task In progress — the same list as on Tasks. */}
-            <IdlePeoplePanel onViewTasks={() => uiStore.navigateToTasks()} />
+                {/* Who in the departments has no task In progress — the same list as on Tasks. */}
+                <IdlePeoplePanel onViewTasks={() => uiStore.navigateToTasks()} />
+            </Box>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '14px', mb: '14px' }}>
                 <WhosAwayCard
@@ -1282,9 +1278,7 @@ function HrDashboard({ user }: { user: UserInfo }) {
                 <TodaysIssuesCard issues={company?.issues ?? []} />
             </Box>
 
-            <Box sx={{ mb: '14px' }}>
-                <RecentActivityCard activity={company?.recent ?? []} />
-            </Box>
+            <HrCharts leaves={leaves} timesheets={timesheets} company={company} />
 
             <ReturnLeaveDialog leave={returnTarget} onClose={() => setReturnTarget(null)} />
 
@@ -1294,6 +1288,72 @@ function HrDashboard({ user }: { user: UserInfo }) {
                 onConfirm={confirmReject}
                 busy={isRejecting}
             />
+        </Box>
+    )
+}
+
+/**
+ * The rings that close the HR Administrator's dashboard: where every leave request and
+ * timesheet in their reach stands, and how today's attendance divides. Statuses use the
+ * status colours (success / warning / error / info); nothing here is a new query.
+ */
+function HrCharts({ leaves, timesheets, company }: {
+    leaves: AnnualLeave[]
+    timesheets: Timesheet[]
+    company: CompanyAttendance | undefined
+}) {
+    const theme = useTheme()
+    const { success, warning, error, info } = theme.palette
+    const grey = theme.palette.grey[500]
+
+    const leaveCount = (...s: string[]) => leaves.filter((l) => s.includes(l.status)).length
+    const leaveSlices = [
+        { label: 'Awaiting decision', value: leaveCount('Pending', 'AwaitingHrApproval', 'Returned'), color: warning.main },
+        { label: 'Approved', value: leaveCount('Approved'), color: success.main },
+        { label: 'Rejected', value: leaveCount('Rejected'), color: error.main },
+        { label: 'Cancelled', value: leaveCount('Cancelled'), color: grey },
+    ]
+
+    // A draft is the employee's own work in progress, and HR's view leaves it out.
+    const sheetCount = (...s: string[]) => timesheets.filter((t) => s.includes(t.status)).length
+    const sheetSlices = [
+        { label: 'Awaiting review', value: sheetCount('Submitted', 'Resubmitted'), color: warning.main },
+        { label: 'Approved', value: sheetCount('Approved'), color: success.main },
+        { label: 'Rejected', value: sheetCount('Rejected'), color: error.main },
+    ]
+
+    const attendanceSlices = company ? [
+        { label: 'Checked in', value: company.in, color: success.main },
+        { label: 'On break', value: company.break, color: warning.main },
+        { label: 'Not checked in', value: company.out, color: error.main },
+        { label: 'On leave', value: company.leave, color: info.main },
+    ] : []
+    const sum = (slices: { value: number }[]) => slices.reduce((n, s) => n + s.value, 0)
+    const describe = (slices: { label: string; value: number }[]) => slices.map((s) => `${s.value} ${s.label.toLowerCase()}`).join(', ')
+
+    return (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: '14px', mb: '14px' }}>
+            <ActionCard title="Leave requests by status" icon="🏖️">
+                <DonutChart
+                    centerLabel="requests"
+                    ariaLabel={`${sum(leaveSlices)} leave requests: ${describe(leaveSlices)}`}
+                    slices={leaveSlices}
+                />
+            </ActionCard>
+            <ActionCard title="Timesheets by status" icon="🗓️">
+                <DonutChart
+                    centerLabel="timesheets"
+                    ariaLabel={`${sum(sheetSlices)} timesheets: ${describe(sheetSlices)}`}
+                    slices={sheetSlices}
+                />
+            </ActionCard>
+            <ActionCard title="Attendance today" icon="📍">
+                <DonutChart
+                    centerLabel="employees"
+                    ariaLabel={`${sum(attendanceSlices)} employees today: ${describe(attendanceSlices)}`}
+                    slices={attendanceSlices}
+                />
+            </ActionCard>
         </Box>
     )
 }
@@ -2683,50 +2743,6 @@ function TodaysIssuesCard({ issues }: { issues: AttendanceIssue[] }) {
             )}
         </ActionCard>
     )
-}
-
-function RecentActivityCard({ activity }: { activity: RecentActivity[] }) {
-    return (
-        <ActionCard title="Recent activity" icon="📡">
-            {activity.length === 0 ? (
-                <Box sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: '12px' }}>
-                    No recent activity.
-                </Box>
-            ) : (
-                <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                    {activity.slice(0, 8).map((a, i) => (
-                        <Box key={i} sx={{
-                            display: 'grid', gridTemplateColumns: '24px 1fr auto', gap: '10px',
-                            alignItems: 'center', py: '8px',
-                            borderBottom: i === Math.min(activity.length, 8) - 1 ? 'none' : (theme: Theme) => `1px solid ${theme.palette.divider}`,
-                        }}>
-                            <Box sx={{ fontSize: 14 }}>{activityIcon(a.action)}</Box>
-                            <Box sx={{ fontSize: 12, color: 'text.primary' }}>
-                                <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>{a.employeeName}</Box>{' '}
-                                {a.action}
-                                {/* The server's verdict on a break's end (over only), as Company Attendance shows it. */}
-                                {(a.breakVarianceMinutes ?? 0) > 0 && (
-                                    <Box component="span" sx={{ color: 'warning.dark', fontWeight: 600 }}> · {describeBreakVariance(a.breakVarianceMinutes)}</Box>
-                                )}
-                                {a.departmentName && (
-                                    <Box component="span" sx={{ color: 'text.disabled', ml: '4px', fontSize: 11 }}>· {a.departmentName}</Box>
-                                )}
-                            </Box>
-                            <Box sx={{ fontSize: 11, color: 'text.disabled', whiteSpace: 'nowrap' }}>
-                                {a.minutesAgo != null ? formatMinutesAgo(a.minutesAgo) : '—'}
-                            </Box>
-                        </Box>
-                    ))}
-                </Box>
-            )}
-        </ActionCard>
-    )
-}
-
-function formatMinutesAgo(mins: number) {
-    if (mins < 1) return 'just now'
-    if (mins < 60) return `${mins}m ago`
-    return minutesToHm(mins) + ' ago'
 }
 
 /* ────────────── Suppress unused warnings for re-exported types ─────── */
