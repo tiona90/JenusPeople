@@ -346,7 +346,7 @@ function ComponentCard({ component: c, onEdit, onToggle, onDelete }: {
             {/* Usage */}
             <Box sx={{ p: '16px 20px', mt: 'auto' }}>
                 <Box sx={{ fontSize: 12, color: 'text.secondary', lineHeight: 1.6 }}>
-                    Declared by{' '}
+                    Used by{' '}
                     <Box component="strong" sx={{ color: 'text.primary', fontWeight: 700, fontSize: 13 }}>
                         {c.usedInProjects}
                     </Box>{' '}
