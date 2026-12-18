@@ -56,13 +56,6 @@ export default function TaskSettingsPanel() {
 
     return (
         <Stack spacing={2}>
-            <Box>
-                <Typography sx={{ fontSize: 22, fontWeight: 700, color: 'text.primary' }}>✅ Task Settings</Typography>
-                <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
-                    How tasks work for everyone: which fields are asked, how a task is finished, and what files it may carry. Title and Department are always required.
-                </Typography>
-            </Box>
-
             {save.isError && <Alert severity="error">{getApiErrorMessage(save.error, 'The task settings could not be saved.')}</Alert>}
             {save.isSuccess && <Alert severity="success">Task settings saved.</Alert>}
 
