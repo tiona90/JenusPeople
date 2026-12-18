@@ -204,6 +204,25 @@ public class DailyAttendanceReportTests
     }
 
     [Fact]
+    public async Task Charts_count_the_same_people_the_sections_name()
+    {
+        using var db = SeedWorld();
+
+        var mail = await RunAsync(db, Settings());
+
+        // Eve is late (and short), Bob and Fay are on time, Cara never came in, Dan is
+        // on leave; Bob never checked out, Fay did overtime, Dan and Cara hold timesheets.
+        Assert.Contains("Attendance: On time 2, Late 1, Did not check in 1, On leave 1", mail.TextBody);
+        Assert.Contains("The day: Full day 0, Overtime 1, Short day 1, Did not check out 1", mail.TextBody);
+        Assert.Contains("Timesheets: Submitted 3, Not submitted 2", mail.TextBody);
+
+        // In the email itself: a coloured bar per chart, with its legend and total.
+        Assert.Contains("background:#2F855A", mail.HtmlBody);
+        Assert.Contains("How the day went", mail.HtmlBody);
+        Assert.Contains("5 employees", mail.HtmlBody);
+    }
+
+    [Fact]
     public async Task Each_section_names_the_right_people()
     {
         using var db = SeedWorld();
