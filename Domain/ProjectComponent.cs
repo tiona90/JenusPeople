@@ -21,6 +21,13 @@ public class ProjectComponent
     // the catalogue but are hidden from pickers.
     public bool IsActive { get; set; } = true;
 
+    // Audit stamps. Plain ids with no foreign key onto User (see Department). All null
+    // on rows predating them — CreatedAt included, since the real date is unknown.
+    public DateTime? CreatedAt { get; set; }
+    public string? CreatedById { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedById { get; set; }
+
     // The projects that have declared this component.
     public ICollection<ProjectComponentAssignment> ProjectAssignments { get; set; } = new List<ProjectComponentAssignment>();
 }

@@ -12,6 +12,7 @@ public class UpdateProjectComponent
     {
         public int Id { get; set; }
         public required UpsertProjectComponentRequest Component { get; set; }
+        public string? RequestingUserId { get; set; }
     }
 
     public class Handler(AppDbContext context, IMapper mapper) : IRequestHandler<Command, Result<ProjectComponentDto>>
@@ -23,10 +24,13 @@ public class UpdateProjectComponent
                 return Result<ProjectComponentDto>.Failure("Component not found.");
 
             mapper.Map(request.Component, component);
+            component.UpdatedAt = DateTime.UtcNow;
+            component.UpdatedById = string.IsNullOrEmpty(request.RequestingUserId) ? null : request.RequestingUserId;
 
             await context.SaveChangesAsync(cancellationToken);
 
-            return Result<ProjectComponentDto>.Success(mapper.Map<ProjectComponentDto>(component));
+            return Result<ProjectComponentDto>.Success(await ProjectComponentAudit.NameAuthorsAsync(
+                context, component, mapper.Map<ProjectComponentDto>(component), cancellationToken));
         }
     }
 }

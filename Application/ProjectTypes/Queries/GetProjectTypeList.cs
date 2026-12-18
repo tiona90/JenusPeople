@@ -32,6 +32,12 @@ public class GetProjectTypeList
                     Icon = t.Icon,
                     ColorKey = t.ColorKey,
                     IsActive = t.IsActive,
+                    CreatedAt = t.CreatedAt,
+                    CreatedByName = context.Users.Where(u => u.Id == t.CreatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
+                    UpdatedAt = t.UpdatedAt,
+                    UpdatedByName = context.Users.Where(u => u.Id == t.UpdatedById)
+                        .Select(u => u.DisplayName ?? u.Email).FirstOrDefault(),
                     UsedInProjects = t.ProjectAssignments.Count,
                 })
                 .ToListAsync(cancellationToken);

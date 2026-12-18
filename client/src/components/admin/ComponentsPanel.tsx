@@ -10,6 +10,7 @@ import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import {
+    AuditTrail,
     SweetAlert,
     AppDialog,
     AppDialogTitle,
@@ -352,6 +353,10 @@ function ComponentCard({ component: c, onEdit, onToggle, onDelete }: {
                     project{c.usedInProjects === 1 ? '' : 's'}
                 </Box>
             </Box>
+
+            <AuditTrail
+                createdAt={c.createdAt} createdBy={c.createdByName}
+                updatedAt={c.updatedAt} updatedBy={c.updatedByName} />
         </Box>
     )
 }
