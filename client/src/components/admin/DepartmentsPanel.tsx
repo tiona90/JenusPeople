@@ -20,7 +20,6 @@ import {
     deleteDepartment,
     getAdminUsers,
     getAnnualLeaves,
-    getCompanyAttendance,
     getDepartments,
     getEmployeeProfiles,
     getLeaveTypes,
@@ -31,7 +30,7 @@ import {
 import { annualLeaveAllowance, employeeAnnualEntitlement } from '../../lib/leave-allowance'
 import { useStore } from '../../lib/mobx'
 import { getApiErrorMessage } from '../../lib/api/error-utils'
-import type { AdminUser, Department, DepartmentAttendance, EmployeeProfile } from '../../lib/types'
+import type { AdminUser, Department, EmployeeProfile } from '../../lib/types'
 import { softBg } from '../../lib/theme-tokens'
 
 
@@ -87,13 +86,11 @@ interface DerivedDept {
     managerInitials: string | null
     managerBg: string
     members: { id: string; name: string }[]
-    counts: { in: number; break: number; leave: number; out: number; total: number }
     pendingLeave: number
     pendingTs: number
     leaveUsedYTD: number
     leaveAllowance: number
     status: DeptStatus
-    alert: string | null
     gradient: string
 }
 
@@ -116,7 +113,6 @@ function DepartmentsPanel() {
     const { data: departments = [], isLoading, isError, error } = useQuery({ queryKey: ['departments'], queryFn: getDepartments })
     const { data: profiles = [] } = useQuery({ queryKey: ['employeeProfiles'], queryFn: getEmployeeProfiles })
     const { data: adminUsers = [] } = useQuery({ queryKey: ['adminUsers'], queryFn: getAdminUsers })
-    const { data: company } = useQuery({ queryKey: ['attendance', 'company'], queryFn: getCompanyAttendance })
     const { data: leaves = [] } = useQuery({ queryKey: ['annualLeaves'], queryFn: getAnnualLeaves })
     const { data: timesheets = [] } = useQuery({ queryKey: ['timesheets'], queryFn: () => getTimesheets() })
     const { data: leaveTypes = [] } = useQuery({ queryKey: ['leaveTypes'], queryFn: getLeaveTypes })
@@ -133,7 +129,7 @@ function DepartmentsPanel() {
     )
     const userById = useMemo(() => new Map(adminUsers.map((u) => [u.id, u])), [adminUsers])
     /* A System Administrator has no department, so they belong to none of these groups — every
-       headcount, team strip, "not checked in" warning and leave figure on this page
+       headcount, team strip and leave figure on this page
        is derived from this map. Skipped explicitly: grouping them under a null key
        would work by accident, since nothing looks that key up, but it reads as
        though a department-less profile were filed somewhere. */
@@ -146,11 +142,6 @@ function DepartmentsPanel() {
         }
         return map
     }, [profiles])
-    const attendanceByName = useMemo(() => {
-        const map = new Map<string, DepartmentAttendance>()
-        if (company) for (const d of company.departments) map.set(d.name, d)
-        return map
-    }, [company])
 
     const currentYear = new Date().getFullYear()
 
@@ -164,11 +155,6 @@ function DepartmentsPanel() {
                 .filter((u): u is AdminUser => !!u)
             const manager = managers[0] ?? null
             const managerName = manager?.displayName || manager?.email || null
-
-            const att = attendanceByName.get(dept.name)
-            const counts = att
-                ? { in: att.in, break: att.break, leave: att.leave, out: att.out, total: att.total }
-                : { in: 0, break: 0, leave: 0, out: 0, total: headcount }
 
             const deptUserIds = new Set(deptProfiles.map((p) => p.userId))
             const pendingLeave = leaves.filter((l) => isOpenStatus(l.status) && deptUserIds.has(l.employeeId)).length
@@ -192,19 +178,13 @@ function DepartmentsPanel() {
             // A vacant manager post only matters once there are people whose approvals
             // fall through to System Administrator; with nobody in the department there is nothing to
             // approve, so an empty unmanaged department is unconfigured, not broken.
-            const outPct = counts.total > 0 ? counts.out / counts.total : 0
-            const understaffed = counts.out > 0 && outPct >= 0.25
+            // Attendance plays no part: this page is the System Administrator's, who
+            // configures the workspace and does not watch check-ins (that is Leave & Time).
             const managerVacant = !managerName && headcount > 0
             const status: DeptStatus = !dept.isActive ? 'inactive'
                 : headcount === 0 && !managerName ? 'unconfigured'
-                : managerVacant || understaffed ? 'attention'
+                : managerVacant ? 'attention'
                 : 'ok'
-
-            // The vacant manager post is already spelled out by the amber manager block
-            // below, which also says what it costs; repeating it here said it twice.
-            const alert = understaffed
-                ? `${counts.out} employee${counts.out === 1 ? '' : 's'} not checked in`
-                : null
 
             return {
                 dept,
@@ -213,17 +193,15 @@ function DepartmentsPanel() {
                 managerInitials: manager ? initials(manager.displayName || manager.email) : null,
                 managerBg: manager ? avatarBg(manager.displayName || manager.email) : 'text.disabled',
                 members: deptProfiles.map((p) => ({ id: p.userId, name: p.displayName ?? '?' })),
-                counts,
                 pendingLeave,
                 pendingTs,
                 leaveUsedYTD,
                 leaveAllowance,
                 status,
-                alert,
                 gradient: gradientForDept(dept.id),
             }
         })
-    }, [departments, profilesByDept, managerUserIds, userById, attendanceByName, leaves, timesheets, currentYear, annualAllowance])
+    }, [departments, profilesByDept, managerUserIds, userById, leaves, timesheets, currentYear, annualAllowance])
 
     const filtered = useMemo(() => {
         let out = derivedAll
@@ -243,7 +221,6 @@ function DepartmentsPanel() {
 
     /* Aggregate stats */
     const totalHeadcount = derivedAll.reduce((s, d) => s + d.headcount, 0)
-    const totalOnline = derivedAll.reduce((s, d) => s + d.counts.in, 0)
     const totalPending = derivedAll.reduce((s, d) => s + d.pendingLeave + d.pendingTs, 0)
     /* The buckets the status filter offers, counted once so the cards and the filter
        cannot drift apart. `active` is the isActive flag, matching the dashboard's
@@ -338,7 +315,7 @@ function DepartmentsPanel() {
                 <StatCard label="🏢 Departments" value={String(departments.length)}
                           sub={`${activeCount} active · ${inactiveCount} inactive`} />
                 <StatCard label="👥 Total Headcount" value={String(totalHeadcount)} valueColor={'primary.main'}
-                          sub={`${departments.length > 0 ? Math.round(totalHeadcount / departments.length) : 0} per dept · ${totalOnline} working now`} />
+                          sub={`${departments.length > 0 ? Math.round(totalHeadcount / departments.length) : 0} per dept`} />
                 <StatCard label="⏳ Pending Approvals" value={String(totalPending)} valueColor="#F59E0B"
                           sub="across all departments" />
                 <StatCard label="⚠️ Need Attention" value={String(needAttentionCount)}
@@ -416,7 +393,6 @@ function DepartmentsPanel() {
                             onEdit={() => setEditDept(d.dept)}
                             onDelete={() => void confirmDelete(d.dept, d.headcount)}
                             onViewTeam={() => uiStore.navigateToAdminSection('users')}
-                            onReport={() => uiStore.navigateToCompanyAttendance()}
                         />
                     ))}
                     <AddCard onClick={() => setCreateOpen(true)} />
@@ -456,21 +432,15 @@ function DepartmentsPanel() {
 /* Card                                                                     */
 /* ════════════════════════════════════════════════════════════════════════ */
 
-function DepartmentCard({ derived, onEdit, onDelete, onViewTeam, onReport }: {
+function DepartmentCard({ derived, onEdit, onDelete, onViewTeam }: {
     derived: DerivedDept
     onEdit: () => void
     onDelete: () => void
     onViewTeam: () => void
-    onReport: () => void
 }) {
-    const { dept, counts, headcount, managerName, managerInitials, managerBg } = derived
+    const { dept, headcount, managerName, managerInitials, managerBg } = derived
     const totalPending = derived.pendingLeave + derived.pendingTs
-    const inPct = counts.total > 0 ? (counts.in / counts.total) * 100 : 0
-    const brkPct = counts.total > 0 ? (counts.break / counts.total) * 100 : 0
-    const lvPct = counts.total > 0 ? (counts.leave / counts.total) * 100 : 0
-    const outPct = counts.total > 0 ? (counts.out / counts.total) * 100 : 0
     const leaveUsedPct = derived.leaveAllowance > 0 ? (derived.leaveUsedYTD / derived.leaveAllowance) * 100 : 0
-    const inPercent = Math.round(inPct)
 
     const visibleMembers = derived.members.slice(0, 7)
     const remaining = derived.headcount - visibleMembers.length
@@ -527,20 +497,6 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam, onReport }: {
 
             {/* Body */}
             <Box sx={{ p: '14px 16px', display: 'flex', flexDirection: 'column', gap: '14px', flex: 1 }}>
-                {/* Alert */}
-                {derived.alert && (
-                    <Box sx={{
-                        p: '8px 12px', borderRadius: '6px',
-                        bgcolor: softBg('error'), color: 'error.dark',
-                        fontSize: 11, fontWeight: 500,
-                        display: 'flex', alignItems: 'center', gap: '6px',
-                        borderLeft: '3px solid #FF4D4F',
-                    }}>
-                        <Box component="span">⚠️</Box>
-                        <Box component="span">{derived.alert}</Box>
-                    </Box>
-                )}
-
                 {/* Manager */}
                 {managerName ? (
                     <Box sx={{
@@ -626,35 +582,8 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam, onReport }: {
                     )}
                 </Box>
 
-                {/* Attendance bar */}
-                {counts.total > 0 && (
-                    <Box>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: '6px' }}>
-                            <Box sx={{ fontSize: 11, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
-                                Right now
-                            </Box>
-                            <Box sx={{ fontSize: 11, color: 'success.main', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'success.main' }} />
-                                Live
-                            </Box>
-                        </Box>
-                        <Box sx={{ display: 'flex', height: 10, bgcolor: 'action.hover', borderRadius: '4px', overflow: 'hidden', mb: '8px' }}>
-                            {inPct > 0 && <Box title={`${counts.in} working`} sx={{ width: `${inPct}%`, bgcolor: 'success.main' }} />}
-                            {brkPct > 0 && <Box title={`${counts.break} on break`} sx={{ width: `${brkPct}%`, bgcolor: 'warning.main' }} />}
-                            {lvPct > 0 && <Box title={`${counts.leave} on leave`} sx={{ width: `${lvPct}%`, bgcolor: 'primary.main' }} />}
-                            {outPct > 0 && <Box title={`${counts.out} not in`} sx={{ width: `${outPct}%`, bgcolor: 'divider' }} />}
-                        </Box>
-                        <Box sx={{ display: 'flex', gap: '10px', fontSize: 10, color: 'text.secondary', flexWrap: 'wrap' }}>
-                            <LegendPill color="#22C47A" count={counts.in} label="working" />
-                            {counts.break > 0 && <LegendPill color="#F59E0B" count={counts.break} label="break" />}
-                            {counts.leave > 0 && <LegendPill color={'primary.main'} count={counts.leave} label="leave" />}
-                            {counts.out > 0 && <LegendPill color="#9CA3AF" count={counts.out} label="not in" />}
-                        </Box>
-                    </Box>
-                )}
-
-                {/* Stats triplet */}
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                {/* Stats */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
                     <MiniStat
                         label="Leave used"
                         value={`${derived.leaveUsedYTD}`}
@@ -667,12 +596,6 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam, onReport }: {
                         valueColor={totalPending > 0 ? 'warning.main' : 'success.main'}
                         sub={`${derived.pendingLeave}L · ${derived.pendingTs}TS`}
                     />
-                    <MiniStat
-                        label="In today"
-                        value={counts.total > 0 ? `${inPercent}%` : '—'}
-                        valueColor={inPercent >= 80 ? 'success.main' : inPercent >= 60 ? 'warning.main' : 'error.main'}
-                        sub={counts.total > 0 ? `${counts.in} of ${counts.total}` : 'no attendance'}
-                    />
                 </Box>
             </Box>
 
@@ -682,7 +605,6 @@ function DepartmentCard({ derived, onEdit, onDelete, onViewTeam, onReport }: {
                 borderTop: '1px solid #F3F4F6', bgcolor: 'action.hover',
             }}>
                 <OutlineBtn onClick={onViewTeam} flex>👥 View team</OutlineBtn>
-                <OutlineBtn onClick={onReport} flex>📊 Report</OutlineBtn>
             </Box>
         </Box>
     )
@@ -740,7 +662,6 @@ function TableView({ rows, onEdit, onDelete }: {
                             <TableCell sx={TH}>Code</TableCell>
                             <TableCell sx={TH}>Manager</TableCell>
                             <TableCell sx={TH}>Headcount</TableCell>
-                            <TableCell sx={TH}>In today</TableCell>
                             <TableCell sx={TH}>Pending</TableCell>
                             <TableCell sx={TH}>Status</TableCell>
                             <TableCell sx={TH}>Created</TableCell>
@@ -750,12 +671,11 @@ function TableView({ rows, onEdit, onDelete }: {
                     <TableBody>
                         {rows.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={9} sx={{ ...TD, textAlign: 'center', color: 'text.secondary', py: 4 }}>
+                                <TableCell colSpan={8} sx={{ ...TD, textAlign: 'center', color: 'text.secondary', py: 4 }}>
                                     No departments match the current filters.
                                 </TableCell>
                             </TableRow>
                         ) : rows.map((d) => {
-                            const inPct = d.counts.total > 0 ? Math.round((d.counts.in / d.counts.total) * 100) : 0
                             const totalPending = d.pendingLeave + d.pendingTs
                             return (
                                 <TableRow key={d.dept.id} sx={{ '&:last-child td': { borderBottom: 'none' }, '&:hover td': { bgcolor: 'action.hover' } }}>
@@ -770,7 +690,6 @@ function TableView({ rows, onEdit, onDelete }: {
                                         {d.managerName ?? '⚠ Vacant'}
                                     </TableCell>
                                     <TableCell sx={TD}>{d.headcount}</TableCell>
-                                    <TableCell sx={TD}>{d.counts.total > 0 ? `${inPct}%` : '—'}</TableCell>
                                     <TableCell sx={TD}>{totalPending > 0 ? `${totalPending} (${d.pendingLeave}L · ${d.pendingTs}TS)` : '—'}</TableCell>
                                     <TableCell sx={TD}>
                                         <Box component="span" sx={{
@@ -844,16 +763,6 @@ function MiniStat({ label, value, suffix, sub, valueColor }: {
                 {suffix && <Box component="span" sx={{ fontSize: 10, color: 'text.disabled', fontWeight: 500 }}>{suffix}</Box>}
             </Box>
             <Box sx={{ fontSize: 9, color: 'text.secondary', mt: '3px' }}>{sub}</Box>
-        </Box>
-    )
-}
-
-function LegendPill({ color, count, label }: { color: string; count: number; label: string }) {
-    return (
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color }} />
-            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>{count}</Box>
-            {label}
         </Box>
     )
 }
