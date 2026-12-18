@@ -211,7 +211,8 @@ const TasksPage = observer(function TasksPage() {
     const setLayout = (next: TaskLayout) => { setLayoutState(next); writeStored(LAYOUT_KEY, next) }
     // An Employee has few tasks and no toggle: always cards. The stored choice is kept
     // for the day they have the toggle again.
-    const effectiveLayout: TaskLayout = manages ? layout : 'cards'
+    // An HR Administrator likewise stays on cards, as on the other pages.
+    const effectiveLayout: TaskLayout = manages && !isHr ? layout : 'cards'
     // Folded groups, by title, per viewer.
     const [collapsed, setCollapsed] = useState<string[]>(() => readStored(collapsedKey(userId), parseTitles, []))
     const toggleSection = (title: string) => {
@@ -389,7 +390,7 @@ const TasksPage = observer(function TasksPage() {
                     />
                 )}
                 <Box sx={{ flex: 1 }} />
-                {manages && <LayoutToggle value={layout} onChange={setLayout} />}
+                {manages && !isHr && <LayoutToggle value={layout} onChange={setLayout} />}
                 {/* HR reports on the tasks they run; the file is what the filters show. */}
                 {isHr && (
                     <Box
