@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StoreProvider } from '../../lib/mobx'
-import type { AdminUser, CompanyAttendance, Department, EmployeeProfile } from '../../lib/types'
+import type { AdminUser, Department, EmployeeProfile } from '../../lib/types'
 import DepartmentsPanel from './DepartmentsPanel'
 
 // Every department used to read "Needs attention" — an empty shell with no manager was
@@ -15,7 +15,6 @@ vi.mock('../../lib/api', () => ({
     getLeaveTypes: vi.fn(),
     getEmployeeProfiles: vi.fn(),
     getAdminUsers: vi.fn(),
-    getCompanyAttendance: vi.fn(),
     getAnnualLeaves: vi.fn(),
     getTimesheets: vi.fn(),
     createDepartment: vi.fn(),
@@ -49,8 +48,8 @@ const HR = dept(2, 'Human Resources', 'HR')
 const MARKETING = dept(4, 'Marketing', 'MKT')
 const OPERATIONS = dept(5, 'Operations', 'OPS')
 
-/* Engineering and Finance are staffed and managed but mostly not checked in. HR,
-   Marketing and Operations have nobody in them and no manager. */
+/* Engineering is staffed and managed. Finance is staffed but nobody in it holds the
+   Manager role. HR, Marketing and Operations have nobody in them and no manager. */
 const PROFILES = [
     profile('eng-manager', ENGINEERING.id), profile('eng-1', ENGINEERING.id), profile('eng-2', ENGINEERING.id),
     profile('fin-manager', FINANCE.id), profile('fin-1', FINANCE.id), profile('fin-2', FINANCE.id),
@@ -58,24 +57,14 @@ const PROFILES = [
 
 const USERS = [
     user('eng-manager', ['Manager']), user('eng-1', ['Employee']), user('eng-2', ['Employee']),
-    user('fin-manager', ['Manager']), user('fin-1', ['Employee']), user('fin-2', ['Employee']),
+    user('fin-manager', ['Employee']), user('fin-1', ['Employee']), user('fin-2', ['Employee']),
 ]
-
-const ATTENDANCE = {
-    total: 6, in: 0, break: 0, out: 6, leave: 0, totalMinutesToday: 0, avgMinutesToday: 0,
-    departments: [
-        { name: 'Engineering', total: 3, in: 0, break: 0, out: 3, leave: 0, totalMinutes: 0, avgMinutes: 0 },
-        { name: 'Finance', total: 3, in: 0, break: 0, out: 3, leave: 0, totalMinutes: 0, avgMinutes: 0 },
-    ],
-    recent: [], issues: [],
-} as CompanyAttendance
 
 beforeEach(() => {
     vi.clearAllMocks()
     api.getDepartments.mockResolvedValue([ENGINEERING, FINANCE, HR, MARKETING, OPERATIONS])
     api.getEmployeeProfiles.mockResolvedValue(PROFILES)
     api.getAdminUsers.mockResolvedValue(USERS)
-    api.getCompanyAttendance.mockResolvedValue(ATTENDANCE)
     api.getAnnualLeaves.mockResolvedValue([])
     api.getTimesheets.mockResolvedValue([])
     api.getLeaveTypes.mockResolvedValue([])
@@ -140,7 +129,7 @@ describe('DepartmentsPanel — department status', () => {
     it('calls an empty unmanaged department not set up yet, not a problem', async () => {
         await renderPanel()
 
-        expect(within(card('Engineering')).getByText('Needs attention')).toBeInTheDocument()
+        expect(within(card('Engineering')).getByText('Active')).toBeInTheDocument()
         expect(within(card('Finance')).getByText('Needs attention')).toBeInTheDocument()
         for (const name of ['Human Resources', 'Marketing', 'Operations']) {
             expect(within(card(name)).getByText('Not set up yet')).toBeInTheDocument()
@@ -167,11 +156,19 @@ describe('DepartmentsPanel — department status', () => {
         expect(within(hr).queryByText(/Manager position vacant/)).not.toBeInTheDocument()
     })
 
-    it('keeps the real alert on a department that has one', async () => {
+    // The page is the System Administrator's, who configures the workspace and does
+    // not watch check-ins — attendance is Leave & Time. Nobody being checked in used to
+    // flag a department, banner it and fill a "Right now" bar and an "In today" tile.
+    it('shows no attendance and does not ask for it', async () => {
         await renderPanel()
 
-        expect(within(card('Engineering')).getByText('3 employees not checked in')).toBeInTheDocument()
-        expect(within(card('Human Resources')).queryByText(/not checked in/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/not checked in/)).not.toBeInTheDocument()
+        expect(screen.queryByText('Right now')).not.toBeInTheDocument()
+        expect(screen.queryByText('In today')).not.toBeInTheDocument()
+        expect(screen.queryByText(/Report/)).not.toBeInTheDocument()
+        expect(statCard('👥 Total Headcount').sub).toBe('1 per dept')
+        fireEvent.click(screen.getByText('☰ Table'))
+        expect(screen.queryByText('In today')).not.toBeInTheDocument()
     })
 
     it('breaks the department count into the buckets the filter offers', async () => {
@@ -179,11 +176,11 @@ describe('DepartmentsPanel — department status', () => {
 
         // Accounts for all five, and "active" means what the dashboard means by it.
         expect(statCard('🏢 Departments')).toEqual({ value: '5', sub: '5 active · 0 inactive' })
-        expect(statCard('⚠️ Need Attention')).toEqual({ value: '2', sub: 'departments flagged · 3 not set up yet' })
+        expect(statCard('⚠️ Need Attention')).toEqual({ value: '1', sub: 'department flagged · 3 not set up yet' })
         expect(statusOptions().labels).toEqual([
             'All statuses (5)',
             'Active (5)',
-            'Needs attention (2)',
+            'Needs attention (1)',
             'Not set up yet (3)',
             'Inactive (0)',
         ])
@@ -197,7 +194,7 @@ describe('DepartmentsPanel — department status', () => {
         expect(tableStatuses()).toHaveLength(5)
 
         fireEvent.change(select, { target: { value: 'attention' } })
-        expect(tableStatuses()).toEqual(['Engineering=Attention', 'Finance=Attention'])
+        expect(tableStatuses()).toEqual(['Finance=Attention'])
 
         fireEvent.change(select, { target: { value: 'unconfigured' } })
         expect(tableStatuses()).toEqual([
@@ -221,8 +218,8 @@ describe('DepartmentsPanel — department status', () => {
 })
 
 // The screenshot that started this: the seeded admin sat in Engineering's team
-// strip, counted toward its headcount and toward its "employees not checked in"
-// warning. Nobody had put them there — EmployeeProfile.DepartmentId was a required
+// strip, counted toward its headcount and toward an attendance warning since
+// removed from the page. Nobody had put them there — EmployeeProfile.DepartmentId was a required
 // foreign key, so the seeder and the create dialog each invented a department for
 // an account the panel deliberately keeps outside the structure.
 describe('DepartmentsPanel — an admin belongs to no department', () => {

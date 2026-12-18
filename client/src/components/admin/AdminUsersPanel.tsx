@@ -26,7 +26,6 @@ import {
     getEmployeeProfiles,
     getLeaveStatusHistories,
     getTimesheetStatusHistories,
-    getUserPresence,
     setAdminUserActive,
     setAdminUserDepartments,
     setAdminUserRoles,
@@ -41,7 +40,7 @@ import {
 import ChildrenSection from '../layout/ChildrenSection'
 import { softBg, type SxColor } from '../../lib/theme-tokens'
 import type {
-    AdminCreateUserRequest, AdminUser, Department, EmployeeProfile, Gender, LeaveStatusHistory, PresenceStatus,
+    AdminCreateUserRequest, AdminUser, Department, EmployeeProfile, Gender, LeaveStatusHistory,
     TimesheetStatusHistory, UpsertChildRequest, UserRole,
 } from '../../lib/types'
 import { isAdministrator, isAdministratorRole } from '../../lib/roles'
@@ -357,9 +356,7 @@ function PersonalDetailsFields({ idPrefix, values, onChange, flag, emailHelperTe
     )
 }
 
-type StatusTab = 'all' | 'systemAdmins' | 'hrAdmins' | 'managers' | 'employees' | 'deactivated' | 'online'
-
-type Presence = PresenceStatus
+type StatusTab = 'all' | 'systemAdmins' | 'hrAdmins' | 'managers' | 'employees' | 'deactivated'
 
 interface DerivedUser {
     user: AdminUser
@@ -372,9 +369,6 @@ interface DerivedUser {
      */
     departmentNames: string[]
     primaryRole: UserRole
-    presence: Presence
-    isAutoBreak: boolean
-    lastSeenLabel: string
     isProtected: boolean
     isActive: boolean
 }
@@ -518,11 +512,6 @@ function AdminUsersPanel() {
     })
     const { data: profiles = [] } = useQuery({ queryKey: ['employeeProfiles'], queryFn: getEmployeeProfiles })
     const { data: departments = [] } = useQuery({ queryKey: ['departments'], queryFn: getDepartments })
-    const { data: presences = [] } = useQuery({
-        queryKey: ['attendance', 'presence'],
-        queryFn: getUserPresence,
-        refetchInterval: 30_000,
-    })
     const { data: leaveHistories = [] } = useQuery({ queryKey: ['leaveStatusHistories'], queryFn: getLeaveStatusHistories })
     const { data: timesheetHistories = [] } = useQuery({ queryKey: ['timesheetStatusHistories'], queryFn: getTimesheetStatusHistories })
 
@@ -530,37 +519,14 @@ function AdminUsersPanel() {
     const deptById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
     const userByName = useMemo(() => new Map(users.map((u) => [u.displayName, u])), [users])
 
-    // Presence comes from /attendance/presence, keyed by user id: a user is
-    // online only while checked in (away while on break), and offline once they
-    // check out or if they never checked in. It is deliberately NOT inferred
-    // from the company "recent activity" feed — that feed is capped at 20
-    // events, keyed by display name, and includes synthetic "Not checked in"
-    // rows, so string-matching it reported exactly the wrong users as online.
-    const presenceByUserId = useMemo(
-        () => new Map(presences.map((p) => [p.userId, p])),
-        [presences],
-    )
-
-    // Last-seen label per user, from that same authoritative feed.
-    const lastSeenByUserId = useMemo(() => {
-        const map = new Map<string, string>()
-        for (const p of presences) {
-            if (!p.lastActivityAt) continue
-            map.set(p.userId, fmtRelative(new Date(p.lastActivityAt).getTime()))
-        }
-        return map
-    }, [presences])
-
-    /* Derive a unified user list */
+    /* Derive a unified user list. No presence: whether somebody is checked in is
+       attendance, which is Leave & Time, not the System Administrator's — this page
+       used to poll /attendance/presence for an Online/On break pill, a dot on the
+       avatar, a "Last active" column, an "Online Now" card and an Online tab. */
     const derivedAll: DerivedUser[] = useMemo(() => {
         return users.map((u) => {
             const profile = profilesByUserId.get(u.id)
             const departmentName = profile?.departmentId ? deptById.get(profile.departmentId)?.name ?? null : null
-            const presence = presenceByUserId.get(u.id)?.status ?? 'offline'
-            const isAutoBreak = presenceByUserId.get(u.id)?.isAutoBreak ?? false
-            const lastSeenLabel = presence === 'online' ? 'Online now'
-                : presence === 'away' ? (isAutoBreak ? 'Idle' : 'On break')
-                : (lastSeenByUserId.get(u.id) ?? 'No activity')
             return {
                 user: u,
                 profile,
@@ -569,16 +535,13 @@ function AdminUsersPanel() {
                 // assignment is real, the catalogue row is the part that is missing.
                 departmentNames: (u.departmentIds ?? []).map((id) => deptById.get(id)?.name ?? `#${id}`),
                 primaryRole: primaryRoleOf(u.roles),
-                presence,
-                isAutoBreak,
-                lastSeenLabel,
                 isProtected: u.email.trim().toLowerCase() === PROTECTED_ADMIN_EMAIL,
                 // Rows written before the column existed come back without the
                 // field; those accounts are active, as the migration's default says.
                 isActive: u.isActive !== false,
             }
         })
-    }, [users, profilesByUserId, deptById, presenceByUserId, lastSeenByUserId])
+    }, [users, profilesByUserId, deptById])
 
     /* Stats */
     const counts = useMemo(() => {
@@ -588,7 +551,6 @@ function AdminUsersPanel() {
             hrAdmins: derivedAll.filter((d) => d.primaryRole === 'HR Administrator').length,
             managers: derivedAll.filter((d) => d.primaryRole === 'Manager').length,
             employees: derivedAll.filter((d) => d.primaryRole === 'Employee').length,
-            online: derivedAll.filter((d) => d.presence === 'online').length,
             deactivated: derivedAll.filter((d) => !d.isActive).length,
             withProfile: derivedAll.filter((d) => d.profile).length,
         }
@@ -603,7 +565,6 @@ function AdminUsersPanel() {
         else if (statusTab === 'managers') out = out.filter((d) => d.primaryRole === 'Manager')
         else if (statusTab === 'employees') out = out.filter((d) => d.primaryRole === 'Employee')
         else if (statusTab === 'deactivated') out = out.filter((d) => !d.isActive)
-        else if (statusTab === 'online') out = out.filter((d) => d.presence === 'online')
 
         if (roleFilter !== 'all') out = out.filter((d) => d.primaryRole === roleFilter)
         if (deptFilter !== 'all') out = out.filter((d) => d.departmentName === deptFilter)
@@ -869,7 +830,6 @@ function AdminUsersPanel() {
         return <Box sx={{ p: 2 }}><Alert severity="error">{getApiErrorMessage(error, 'Failed to load users.')}</Alert></Box>
     }
 
-    const onlinePct = counts.all > 0 ? Math.round((counts.online / counts.all) * 100) : 0
     const managerRatio = counts.managers > 0 ? `1 : ${Math.round(counts.employees / counts.managers)}` : '—'
 
     return (
@@ -887,7 +847,7 @@ function AdminUsersPanel() {
             {/* Stats row */}
             <Box sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
+                gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(3, 1fr)' },
                 gap: '12px', mb: '14px',
             }}>
                 <Box sx={statCardSx}>
@@ -899,11 +859,6 @@ function AdminUsersPanel() {
                         <RoleDot color="#FEF3C7" label={`${counts.managers} manager${counts.managers === 1 ? '' : 's'}`} />
                         <RoleDot color="#DBEAFE" label={`${counts.employees} employee${counts.employees === 1 ? '' : 's'}`} />
                     </Box>
-                </Box>
-                <Box sx={statCardSx}>
-                    <Box sx={statLabelSx}>🟢 Online Now</Box>
-                    <Box sx={{ fontSize: 22, fontWeight: 700, color: 'success.main', lineHeight: 1 }}>{counts.online}</Box>
-                    <Box sx={{ fontSize: 11, color: 'text.secondary', mt: '4px' }}>of {counts.all} users · {onlinePct}%</Box>
                 </Box>
                 <Box sx={statCardSx}>
                     <Box sx={statLabelSx}>📋 With Profile</Box>
@@ -1030,7 +985,6 @@ function AdminUsersPanel() {
                     { value: 'managers',  label: 'Managers',  count: counts.managers },
                     { value: 'employees', label: 'Employees', count: counts.employees },
                     { value: 'deactivated', label: '⏸ Deactivated', count: counts.deactivated },
-                    { value: 'online',    label: '🟢 Online',  count: counts.online },
                 ] as { value: StatusTab; label: string; count: number }[]).map((tab) => {
                     const active = statusTab === tab.value
                     return (
@@ -1170,7 +1124,6 @@ function UserRow({
 }) {
     const u = derived.user
     const role = derived.primaryRole
-    const presence = derived.presence
 
     const activity = useMemo<ActivityItem[]>(() => {
         const items: ActivityItem[] = []
@@ -1243,7 +1196,7 @@ function UserRow({
                        and short labels that a wider track only pushes apart. */
                     gridTemplateColumns: {
                         xs: '24px 1fr auto',
-                        md: '24px minmax(0, 1fr) minmax(0, 110px) minmax(0, 140px) minmax(0, 130px) minmax(0, 150px) auto',
+                        md: '24px minmax(0, 1fr) minmax(0, 110px) minmax(0, 140px) minmax(0, 130px) auto',
                     },
                     gap: '12px', alignItems: 'center',
                     p: '14px 16px', cursor: 'pointer',
@@ -1267,21 +1220,12 @@ function UserRow({
 
                 {/* User */}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <Box sx={{ position: 'relative' }}>
-                        <Box sx={{
-                            width: 36, height: 36, borderRadius: '50%',
-                            bgcolor: avatarBg(u.displayName || u.email), color: '#fff',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 12, fontWeight: 600, flexShrink: 0,
-                        }}>{initials(u.displayName || u.email)}</Box>
-                        <Box sx={{
-                            position: 'absolute', bottom: 0, right: 0,
-                            width: 10, height: 10, borderRadius: '50%',
-                            border: '2px solid #fff',
-                            bgcolor: presence === 'online' ? 'success.main'
-                                : presence === 'away' ? 'warning.main' : 'text.disabled',
-                        }} />
-                    </Box>
+                    <Box sx={{
+                        width: 36, height: 36, borderRadius: '50%',
+                        bgcolor: avatarBg(u.displayName || u.email), color: '#fff',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 12, fontWeight: 600, flexShrink: 0,
+                    }}>{initials(u.displayName || u.email)}</Box>
                     <Box sx={{ minWidth: 0 }}>
                         <Box sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {u.displayName || u.email}
@@ -1322,21 +1266,16 @@ function UserRow({
                     ) : <Box sx={{ fontSize: 11, color: 'text.disabled' }}>—</Box>}
                 </Box>
 
-                {/* Status. Being switched off replaces presence rather than sitting
-                    beside it: a deactivated account cannot be signed in, so
-                    "Offline" would be both redundant and the less useful fact. */}
+                {/* Status: whether the account may sign in. */}
                 <Box sx={{ display: { xs: 'none', md: 'block' } }}>
                     {derived.isActive ? (
                         <Box component="span" sx={{
                             display: 'inline-flex', alignItems: 'center', gap: '5px',
                             fontSize: 11, fontWeight: 500,
-                            color: presence === 'online' ? 'success.dark'
-                                : presence === 'away' ? 'warning.dark' : 'text.secondary',
-                            bgcolor: presence === 'online' ? softBg('success')
-                                : presence === 'away' ? softBg('warning') : 'action.hover',
+                            color: 'success.dark', bgcolor: softBg('success'),
                             px: '8px', py: '3px', borderRadius: '12px',
                         }}>
-                            {presence === 'online' ? 'Online' : presence === 'away' ? (derived.isAutoBreak ? 'Idle' : 'On Break') : 'Offline'}
+                            Active
                         </Box>
                     ) : (
                         <Box component="span" sx={{
@@ -1346,18 +1285,6 @@ function UserRow({
                             px: '8px', py: '3px', borderRadius: '12px',
                         }}>
                             Deactivated
-                        </Box>
-                    )}
-                </Box>
-
-                {/* Last active */}
-                <Box sx={{ display: { xs: 'none', md: 'block' } }}>
-                    <Box sx={{ fontSize: 12, fontWeight: 600, color: presence === 'online' ? 'success.main' : 'text.primary' }}>
-                        {derived.lastSeenLabel}
-                    </Box>
-                    {derived.lastSeenLabel !== 'No activity' && (
-                        <Box sx={{ fontSize: 10, color: 'text.secondary', mt: '2px' }}>
-                            {presence === 'online' ? 'right now' : 'last active'}
                         </Box>
                     )}
                 </Box>

@@ -12,7 +12,6 @@ vi.mock('../../lib/api', () => ({
     getEmployeeProfiles: vi.fn(),
     getDepartments: vi.fn(),
     getLeaveTypes: vi.fn(),
-    getUserPresence: vi.fn(),
     getLeaveStatusHistories: vi.fn(),
     getTimesheetStatusHistories: vi.fn(),
     getAnnualLeaves: vi.fn(),
@@ -65,7 +64,6 @@ beforeEach(() => {
     api.getAdminUsers.mockResolvedValue([])
     api.getEmployeeProfiles.mockResolvedValue([])
     api.getDepartments.mockResolvedValue([DEPARTMENT, FINANCE] as never)
-    api.getUserPresence.mockResolvedValue([])
     api.getLeaveStatusHistories.mockResolvedValue([])
     api.getTimesheetStatusHistories.mockResolvedValue([])
     api.getAnnualLeaves.mockResolvedValue([])
@@ -204,59 +202,20 @@ describe('AdminUsersPanel — Create User', () => {
     })
 })
 
-// Presence must come from the check-in state keyed by user id. It was
-// previously inferred client-side by substring-matching the company activity
-// feed, where the synthetic "Not checked in" row contains "checked in" — so the
-// panel badged exactly the people who had *not* checked in as Online.
-describe('AdminUsersPanel — presence', () => {
-    const USERS = [
-        { id: 'u-in', userName: 'in@example.test', email: 'in@example.test', displayName: 'Checked In', imageUrl: '', emailConfirmed: true, roles: ['Employee'] },
-        { id: 'u-out', userName: 'out@example.test', email: 'out@example.test', displayName: 'Never In', imageUrl: '', emailConfirmed: true, roles: ['Employee'] },
-        { id: 'u-done', userName: 'done@example.test', email: 'done@example.test', displayName: 'Checked Out', imageUrl: '', emailConfirmed: true, roles: ['Employee'] },
-        { id: 'u-break', userName: 'break@example.test', email: 'break@example.test', displayName: 'Break User', imageUrl: '', emailConfirmed: true, roles: ['Employee'] },
-    ]
-
-    beforeEach(() => {
-        api.getAdminUsers.mockResolvedValue(USERS as never)
-        api.getUserPresence.mockResolvedValue([
-            { userId: 'u-in', status: 'online', checkInAt: '2026-08-04T08:00:00Z', lastActivityAt: '2026-08-04T08:00:00Z', isAutoBreak: false },
-            { userId: 'u-out', status: 'offline', checkInAt: null, lastActivityAt: null, isAutoBreak: false },
-            { userId: 'u-done', status: 'offline', checkInAt: '2026-08-04T08:00:00Z', lastActivityAt: '2026-08-04T17:00:00Z', isAutoBreak: false },
-            { userId: 'u-break', status: 'away', checkInAt: '2026-08-04T08:00:00Z', lastActivityAt: '2026-08-04T12:00:00Z', isAutoBreak: false },
-        ])
-    })
-
-    it('badges one user Online, one On Break, and the rest Offline', async () => {
+// Whether somebody is checked in is attendance — Leave & Time — and this page is
+// the System Administrator's, who configures the workspace and does not watch
+// check-ins. It used to poll /attendance/presence for an Online / On Break /
+// Offline pill, a dot on the avatar, a "Last active" column, an "Online Now"
+// card and an Online tab.
+describe('AdminUsersPanel — no attendance', () => {
+    it('shows no presence and does not ask for it', async () => {
         renderPanel()
 
-        // Four users: only the open check-in is Online, the break is On Break, and
-        // both "never checked in" and "checked out" are Offline.
-        expect(await screen.findByText('Online')).toBeInTheDocument()
-        expect(screen.getAllByText('Online')).toHaveLength(1)
-        expect(screen.getAllByText('On Break')).toHaveLength(1)
-        expect(screen.getAllByText('Offline')).toHaveLength(2)
-    })
-
-    // The regression itself: never checking in must never read as Online.
-    it('shows a user who has never checked in as Offline with no activity', async () => {
-        renderPanel()
-
-        await screen.findByText('Never In')
-        expect(screen.getByText('No activity')).toBeInTheDocument()
-    })
-
-    it('counts and filters only checked-in users as Online', async () => {
-        renderPanel()
-
-        const tab = await screen.findByRole('button', { name: /🟢 Online/ })
-        expect(within(tab).getByText('1')).toBeInTheDocument()
-
-        fireEvent.click(tab)
-
-        expect(screen.getByText('Checked In')).toBeInTheDocument()
-        for (const absent of ['Never In', 'Checked Out', 'Break User']) {
-            expect(screen.queryByText(absent)).not.toBeInTheDocument()
+        await screen.findByText('Total Users', { exact: false })
+        for (const text of [/Online/, /Offline/, /On Break/, /Last active/i, /No activity/]) {
+            expect(screen.queryByText(text)).not.toBeInTheDocument()
         }
+        expect(screen.queryByRole('button', { name: /Online/ })).not.toBeInTheDocument()
     })
 })
 
@@ -830,16 +789,15 @@ describe('AdminUsersPanel — activating and deactivating', () => {
         return nameEl.parentElement!.parentElement!.parentElement!.parentElement!
     }
 
-    it('badges a deactivated account instead of showing it as merely offline', async () => {
+    it('badges a deactivated account Deactivated and an active one Active', async () => {
         renderPanel()
 
         const row = await rowFor('Long Gone')
         expect(within(row).getByText('Deactivated')).toBeInTheDocument()
-        expect(within(row).queryByText('Offline')).not.toBeInTheDocument()
+        expect(within(row).queryByText('Active')).not.toBeInTheDocument()
 
-        // An active account is unaffected: presence is a separate axis.
         const active = await rowFor('Still Here')
-        expect(within(active).getByText('Offline')).toBeInTheDocument()
+        expect(within(active).getByText('Active')).toBeInTheDocument()
         expect(within(active).queryByText('Deactivated')).not.toBeInTheDocument()
     })
 
