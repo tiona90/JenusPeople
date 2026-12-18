@@ -17,6 +17,7 @@ vi.mock('../../lib/api', () => ({
     getAdminUsers: vi.fn(),
     getAnnualLeaves: vi.fn(),
     getAppSettings: vi.fn(),
+    getSystemLogSummary: vi.fn(),
     getCompanyAttendance: vi.fn(),
     getDepartments: vi.fn(),
     getEmployeeProfiles: vi.fn(),
@@ -101,6 +102,11 @@ beforeEach(() => {
     api.getProjectActivityTypes.mockResolvedValue([])
     api.getProjectComponents.mockResolvedValue([])
     api.getProjectTypes.mockResolvedValue([])
+    api.getSystemLogSummary.mockResolvedValue({
+        date: '2026-12-18', requests: 1200, serverErrors: 3, clientErrors: 40, averageMs: 42.4, p95Ms: 180.2, totalLines: 2000, errorCount: 4, warningCount: 41,
+        slowest: [{ endpoint: 'GET /api/timesheets/{id}', requests: 9, averageMs: 640.3, maxMs: 2100 }],
+        recentErrors: [{ timestampUtc: '2026-12-18T09:00:51Z', level: 'Error', message: 'Failed to send email', sourceContext: null, correlationId: 'c9', requestPath: null, exception: null }],
+    } as never)
     api.getAppSettings.mockResolvedValue({
         leaveYearStartMonth: 1, emailNotificationsEnabled: true, emailDailyDigest: false, emailUrgentOnly: false,
         reminders: [], holidayCountryName: 'Cyprus', workingDays: 'mon-fri', workingDaysCustom: '',
@@ -269,6 +275,30 @@ describe('The System Administrator dashboard', () => {
         expect(screen.queryByText("Today's issues")).not.toBeInTheDocument()
         expect(screen.queryByText('Recent activity')).not.toBeInTheDocument()
         expect(screen.queryByText('Department health')).not.toBeInTheDocument()
+    })
+
+    it('shows how the API has behaved today: traffic, failures, speed, the slowest routes and the newest errors', async () => {
+        renderAs(SYSTEM_ADMIN)
+
+        expect(await screen.findByText('API requests')).toBeInTheDocument()
+        expect(screen.getByText('API requests').parentElement?.children[1]).toHaveTextContent('1,200')
+        expect(screen.getByText('Response time').parentElement?.children[1]).toHaveTextContent('42 ms')
+        expect(screen.getByText('Failed requests').parentElement?.children[1]).toHaveTextContent('3')
+        expect(screen.getByText('Errors logged').parentElement?.children[1]).toHaveTextContent('4')
+        // The rings: 1200 requests (1157 succeeded, 40 rejected, 3 failed), 2000 lines, and the accounts by role.
+        expect(screen.getByText('Requests by outcome')).toBeInTheDocument()
+        expect(screen.getByRole('img', { name: '1200 requests: 1157 succeeded, 40 rejected, 3 failed' })).toBeInTheDocument()
+        expect(screen.getByRole('img', { name: '2000 log lines: 1955 information, 41 warnings, 4 errors' })).toBeInTheDocument()
+        expect(screen.getByText('Accounts by role')).toBeInTheDocument()
+        expect(screen.getByText('GET /api/timesheets/{id}')).toBeInTheDocument()
+        expect(screen.getByText('Failed to send email')).toBeInTheDocument()
+    })
+
+    it('does not show it to an HR Administrator', async () => {
+        renderAs(HR)
+        await screen.findByText('Approval queue')
+        expect(screen.queryByText('API requests')).not.toBeInTheDocument()
+        expect(api.getSystemLogSummary).not.toHaveBeenCalled()
     })
 
     it('points at the invite that has not been accepted and the department with no manager', async () => {
