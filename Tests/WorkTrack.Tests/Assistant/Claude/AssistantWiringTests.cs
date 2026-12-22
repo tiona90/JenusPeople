@@ -9,7 +9,7 @@ namespace WorkTrack.Tests.Assistant.Claude;
 public class AssistantWiringTests
 {
     [Fact]
-    public void Every_registered_tool_has_a_unique_name_and_there_are_eight()
+    public void Every_registered_tool_has_a_unique_name_and_there_are_fourteen()
     {
         using var db = TestDb.Create();
         var sp = AssistantTestHost.Create(db);
@@ -19,7 +19,9 @@ public class AssistantWiringTests
         // A duplicate would throw when ClaudeAssistant is built, turning every ask
         // (keyword mode included) into a 500.
         Assert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(8, names.Count);
+        Assert.Equal(14, names.Count);
+        foreach (var n in new[] { "project_hours", "list_projects", "person_leave_history", "person_timesheets", "upcoming_birthdays_anniversaries", "headcount_by_department", "leave_taken_by_type" })
+            Assert.Single(names, n);
     }
 
     [Fact]

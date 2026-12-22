@@ -26,6 +26,12 @@ public static class AssistantRegistration
 
         // Claude-mode only: not an intent, so no keyword or suggestion chip.
         services.AddScoped<IAssistantTool, Tools.ProjectHoursTool>();
+        services.AddScoped<IAssistantTool, Tools.ListProjectsTool>();
+        services.AddScoped<IAssistantTool, Tools.PersonLeaveHistoryTool>();
+        services.AddScoped<IAssistantTool, Tools.PersonTimesheetsTool>();
+        services.AddScoped<IAssistantTool, Tools.UpcomingBirthdaysAnniversariesTool>();
+        services.AddScoped<IAssistantTool, Tools.HeadcountByDepartmentTool>();
+        services.AddScoped<IAssistantTool, Tools.LeaveTakenByTypeTool>();
 
         services.AddScoped<ClaudeAssistant>();
         // Infrastructure registers the real model with AddSingleton, which wins over this in either order.
