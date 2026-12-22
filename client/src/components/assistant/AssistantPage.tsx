@@ -86,6 +86,9 @@ export default function AssistantPage() {
     const wide = useMediaQuery(theme.breakpoints.up('md'))
     const firstName = (authStore.user?.displayName ?? '').trim().split(/\s+/)[0]
     const userId = authStore.user?.id ?? ''
+    // A user holding both roles is HR, as the server reads them.
+    const isManagerView = !!authStore.user?.roles?.includes('Manager') && !authStore.user.roles.includes('HR Administrator')
+    const scopeNoun = isManagerView ? "your team's" : "your departments'"
     const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations(userId))
     // null is a new chat that has no question yet and so is not in the list.
     const [activeId, setActiveId] = useState<string | null>(null)
@@ -199,10 +202,10 @@ export default function AssistantPage() {
         { icon: <DescriptionRoundedIcon />, title: 'Timesheets', caption: 'Who has not submitted' },
         { icon: <FolderOpenRoundedIcon />, title: 'Projects and project hours', caption: 'Hours logged per project' },
         { icon: <CakeRoundedIcon />, title: 'Headcount, birthdays, anniversaries', caption: 'By department' },
-    ]
+    ].filter((r) => !(isManagerView && r.title.startsWith('Headcount')))
 
     const guardrails: { icon: ReactNode; text: string }[] = [
-        { icon: <LockOutlinedIcon />, text: "Answers cover your departments only" },
+        { icon: <LockOutlinedIcon />, text: isManagerView ? 'Answers cover your team only' : 'Answers cover your departments only' },
         { icon: <VisibilityOffOutlinedIcon />, text: 'Leave reasons and timesheet notes are never shown' },
         status?.claude
             ? { icon: <AutoAwesomeRoundedIcon />, text: 'Questions are processed by Claude' }
@@ -285,7 +288,7 @@ export default function AssistantPage() {
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, pb: 2, borderBottom: 1, borderColor: 'divider' }}>
                 <Stack direction="row" alignItems="baseline" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     <Typography variant="h5" sx={{ fontWeight: 700 }}>Assistant</Typography>
-                    <Typography variant="body2" color="text.secondary">Grounded in your departments' leave, attendance and timesheets</Typography>
+                    <Typography variant="body2" color="text.secondary">Grounded in {scopeNoun} leave, attendance and timesheets</Typography>
                 </Stack>
                 {!wide && (
                     <Stack direction="row" spacing={1}>
@@ -303,7 +306,9 @@ export default function AssistantPage() {
                                 <SparkleAvatar />
                                 <Box sx={{ minWidth: 0, pt: 0.25 }}>
                                     <Typography variant="body1" sx={{ lineHeight: 1.7 }}>
-                                        {`Hi ${firstName}. I can tell you what's waiting for you, who's away, whose balance is low, who's late today and whose timesheet is missing.`}
+                                        {isManagerView
+                                            ? `Hi ${firstName}. I can tell you what's waiting for you, who in your team is away, whose balance is low, who's late today and whose timesheet is missing.`
+                                            : `Hi ${firstName}. I can tell you what's waiting for you, who's away, whose balance is low, who's late today and whose timesheet is missing.`}
                                     </Typography>
                                 </Box>
                             </Stack>
@@ -379,7 +384,7 @@ export default function AssistantPage() {
                             }}
                         />
                         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1 }}>
-                            <Typography variant="caption" color="text.secondary">Answers use your departments' data in WorkTrack.{status?.claude ? ' Questions are processed by Claude.' : ''}</Typography>
+                            <Typography variant="caption" color="text.secondary">Answers use {scopeNoun} data in WorkTrack.{status?.claude ? ' Questions are processed by Claude.' : ''}</Typography>
                             <Button
                                 variant="contained"
                                 endIcon={<SendRoundedIcon />}

@@ -308,6 +308,7 @@ const Sidebar = observer(function Sidebar() {
             // section reading as the same icon is what made them hard to tell apart.
             { kind: 'item', label: 'Approve Timesheets', icon: <FactCheckRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamTimesheets(), active: onPage('/timesheets-management') },
             approvedProjectsEntry,
+            { kind: 'item', label: 'Assistant', icon: <AutoAwesomeRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAssistant(), active: onPage('/assistant') },
         ]
         // The topbar's My work / My team switch decides which half of the menu is drawn;
         // the Overview group (Dashboard) stays either way.

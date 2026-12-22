@@ -280,14 +280,24 @@ describe("A Manager's menu follows the dashboard switch", () => {
     })
 })
 
-describe('The Assistant is offered to HR Administrators only', () => {
+describe('The Assistant is offered to HR Administrators and Managers', () => {
     it.each([
         ['HR Administrator', true],
         ['System Administrator', false],
-        ['Manager', false],
+        ['Manager', true],
         ['Employee', false],
     ])('%s sees Assistant: %s', (role, shown) => {
         renderSidebarAs({ ...EMPLOYEE, roles: [role] as UserInfo['roles'] })
         expect(screen.queryByText('Assistant') != null).toBe(shown)
+    })
+
+    it("puts the Manager's Assistant last in My Team, and keeps the team half showing on its page", () => {
+        renderSidebarAs({ ...EMPLOYEE, roles: ['Manager'] }, '/assistant', 'mine')
+        const labels = ['Team Leave', 'Team Attendance', 'Approve Timesheets', 'Approved Projects', 'Assistant']
+        const order = labels.map((l) => screen.getByText(l))
+        for (let i = 1; i < order.length; i++) {
+            expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        }
+        expect(screen.getByText('Assistant').closest('[aria-current]')).toHaveAttribute('aria-current', 'page')
     })
 })
