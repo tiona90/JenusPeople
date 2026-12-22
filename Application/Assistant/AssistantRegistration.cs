@@ -24,6 +24,9 @@ public static class AssistantRegistration
         services.AddIntent<Intents.TimesheetsMissingIntent>();
         services.AddIntent<Intents.PersonBalanceIntent>();
 
+        // Claude-mode only: not an intent, so no keyword or suggestion chip.
+        services.AddScoped<IAssistantTool, Tools.ProjectHoursTool>();
+
         services.AddScoped<ClaudeAssistant>();
         // Infrastructure registers the real model with AddSingleton, which wins over this in either order.
         services.TryAddSingleton<IAssistantModel, NullAssistantModel>();
