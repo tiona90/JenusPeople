@@ -28,6 +28,8 @@ public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) :
         }}
         """;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "Approved leave days grouped by leave type for a leave year (default the current leave year, which starts in the configured start month), for the caller's departments, optionally one department or one person. Only approved leave counts; pending, rejected and cancelled do not. A leave spanning two leave years is split, each year getting the working days inside it; public holidays are not counted.",

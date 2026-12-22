@@ -14,11 +14,12 @@ namespace WorkTrack.Tests.Assistant;
 public class AssistantSurfaceTests
 {
     [Fact]
-    public void The_controller_admits_the_hr_administrator_only()
+    public void The_controller_admits_the_hr_administrator_and_the_manager_only()
     {
         var gate = typeof(AssistantController).GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(gate);
-        Assert.Equal(AppRoles.HrAdministrator, gate!.Roles);
+        Assert.Equal(AppRoles.AssistantRoles, gate!.Roles);
+        Assert.Equal([AppRoles.HrAdministrator, AppRoles.Manager], gate.Roles!.Split(','));
     }
 
     [Fact]
@@ -101,11 +102,36 @@ public class AssistantHostTests : IAsyncLifetime
         })
         {
             Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await _client.SendAsync(Req(method, url, null, null, body))).StatusCode);
-            foreach (var role in new[] { AppRoles.SystemAdministrator, AppRoles.Manager, AppRoles.Employee })
+            foreach (var role in new[] { AppRoles.SystemAdministrator, AppRoles.Employee })
             {
                 Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await _client.SendAsync(Req(method, url, "u1", role, body))).StatusCode);
             }
         }
+    }
+
+    [Fact]
+    public async Task A_manager_may_use_status_suggestions_and_ask()
+    {
+        foreach (var (method, url, body) in new[]
+        {
+            (HttpMethod.Get, "/api/assistant/status", (string?)null),
+            (HttpMethod.Get, "/api/assistant/suggestions", (string?)null),
+            (HttpMethod.Post, "/api/assistant/ask", "{\"message\":\"hi\"}"),
+        })
+        {
+            var response = await _client.SendAsync(Req(method, url, "m1", AppRoles.Manager, body));
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Suggestions_refuse_employee_and_system_administrator_and_anonymous()
+    {
+        foreach (var role in new[] { AppRoles.SystemAdministrator, AppRoles.Employee })
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden,
+                (await _client.SendAsync(Req(HttpMethod.Get, "/api/assistant/suggestions", "u1", role))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized,
+            (await _client.SendAsync(Req(HttpMethod.Get, "/api/assistant/suggestions", null, null))).StatusCode);
     }
 
     [Fact]

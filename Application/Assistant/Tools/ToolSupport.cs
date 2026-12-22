@@ -66,6 +66,8 @@ internal static class ToolSupport
             IsManager = true,
             NowUtc = caller.NowUtc,
         }, ct);
+        // A Manager's team lists leave their own row out, as their pages do.
+        if (!caller.IsHr) profiles = profiles.Where(p => p.UserId != caller.UserId).ToList();
         var terms = IntentMatcher.Normalise(person).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var found = profiles
             .Where(p => p.DepartmentId is not null && departments.Contains(p.DepartmentId.Value))

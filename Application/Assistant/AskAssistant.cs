@@ -20,6 +20,9 @@ public class AskAssistant
         public string Message { get; set; } = string.Empty;
         public string RequestingUserId { get; set; } = string.Empty;
 
+        /// <summary>Which assistant is asking. The controller sets it from the signed-in roles; never from the body.</summary>
+        public AssistantRole Role { get; set; } = AssistantRole.Hr;
+
         /// <summary>Earlier turns of the conversation, oldest first. Only the Claude path reads it.</summary>
         public List<HistoryTurnDto> History { get; set; } = [];
 
@@ -62,7 +65,8 @@ public class AskAssistant
     {
         public async Task<Result<AssistantAnswer>> Handle(Query request, CancellationToken cancellationToken)
         {
-            var all = intents.ToList();
+            // Only what this role may use: the matcher, the chips and the capability list all read this.
+            var all = intents.Where(i => i.Roles.Contains(request.Role)).ToList();
             var suggestions = all.Select(i => i.Definition.Suggestion).ToList();
 
             var profileId = await context.EmployeeProfiles
@@ -70,7 +74,7 @@ public class AskAssistant
                 .Select(p => p.Id)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            var caller = new AssistantCaller(request.RequestingUserId, profileId, request.NowUtc ?? DateTime.UtcNow);
+            var caller = new AssistantCaller(request.RequestingUserId, profileId, request.NowUtc ?? DateTime.UtcNow, request.Role);
             var message = request.Message.Trim();
 
             if (model.IsConfigured)

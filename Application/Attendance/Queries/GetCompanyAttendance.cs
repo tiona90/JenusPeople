@@ -30,7 +30,7 @@ public class GetCompanyAttendance
     /// reported as an absence. Someone can be late; a whole hour with nothing is
     /// a different kind of news.
     /// </summary>
-    private const int NotCheckedInGraceMinutes = 60;
+    public const int NotCheckedInGraceMinutes = 60;
     // High enough that a day's feed is effectively complete, because Company
     // Attendance filters it client-side: a cap of 20 would let a department or
     // action filter report "no activity" while the day holds plenty. The

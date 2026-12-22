@@ -71,6 +71,14 @@ public static class AppRoles
     /// </summary>
     public const string LeaveAndTimeRoles = HrAdministrator + "," + Manager + "," + Employee;
 
+    /// <summary>
+    /// Who may use the assistant: an HR Administrator and a Manager, each over their own
+    /// departments (the Employee's is not built; the System Administrator neither files nor
+    /// decides leave). Comma-joined for <c>[Authorize(Roles = ...)]</c>. Mirrors
+    /// <c>ASSISTANT_ROLES</c> in <c>client/src/lib/roles.ts</c>.
+    /// </summary>
+    public const string AssistantRoles = HrAdministrator + "," + Manager;
+
     /// <summary>Whether the signed-in principal is the HR Administrator — the one administrator who runs Leave &amp; Time.</summary>
     public static bool IsHrAdministrator(this ClaimsPrincipal user) => user.IsInRole(HrAdministrator);
 

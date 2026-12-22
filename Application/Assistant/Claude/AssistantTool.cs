@@ -6,6 +6,9 @@ namespace Application.Assistant.Claude;
 public interface IAssistantTool
 {
     ModelTool Definition { get; }
+
+    /// <summary>The roles the model is offered this tool for; HR alone unless it says otherwise.</summary>
+    IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrOnly;
     Task<AssistantAnswer> RunAsync(AssistantCaller caller, JsonElement arguments, CancellationToken ct);
 }
 
@@ -28,6 +31,8 @@ public sealed class IntentTool : IAssistantTool
     }
 
     public ModelTool Definition { get; }
+
+    public IReadOnlyList<AssistantRole> Roles => _intent.Roles;
 
     public Task<AssistantAnswer> RunAsync(AssistantCaller caller, JsonElement arguments, CancellationToken ct)
     {

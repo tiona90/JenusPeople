@@ -33,6 +33,8 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
         },"required":["project"]}
         """;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "Total hours logged on a project by people in the caller's departments, per person, for a date range. Counts submitted, approved, rejected and resubmitted timesheets (not drafts).",

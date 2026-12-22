@@ -5,8 +5,29 @@ public sealed record AssistantItem(string Title, string? Subtitle, string? Link)
 
 public sealed record AssistantAnswer(string Intent, string Text, List<AssistantItem> Items, List<string> Suggestions);
 
-/// <summary>Who is asking and when. <c>ProfileId</c> is null for an account with no employee profile.</summary>
-public sealed record AssistantCaller(string UserId, string? ProfileId, DateTime NowUtc);
+/// <summary>
+/// Which assistant the caller is using. Resolved on the server from the signed-in
+/// user's roles (<c>AssistantController</c>), never read from the request body or
+/// the model. Someone holding both roles is <see cref="Hr"/>, as in the daily
+/// attendance report.
+/// </summary>
+public enum AssistantRole { Hr = 0, Manager = 1 }
+
+/// <summary>The role sets an intent or tool is offered to.</summary>
+public static class AssistantRoleSets
+{
+    public static readonly IReadOnlyList<AssistantRole> HrOnly = [AssistantRole.Hr];
+    public static readonly IReadOnlyList<AssistantRole> HrAndManager = [AssistantRole.Hr, AssistantRole.Manager];
+}
+
+/// <summary>
+/// Who is asking and when. <c>ProfileId</c> is null for an account with no employee profile.
+/// <c>Role</c> decides reach: a Manager never reaches department-less rows, which are HR's alone.
+/// </summary>
+public sealed record AssistantCaller(string UserId, string? ProfileId, DateTime NowUtc, AssistantRole Role = AssistantRole.Hr)
+{
+    public bool IsHr => Role == AssistantRole.Hr;
+}
 
 /// <summary>
 /// What an intent answers. <c>Keywords</c> are written already normalised
@@ -23,6 +44,9 @@ public sealed record IntentDefinition(
 public interface IAssistantIntent
 {
     IntentDefinition Definition { get; }
+
+    /// <summary>The roles that may use this intent; HR alone unless it says otherwise.</summary>
+    IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrOnly;
     Task<AssistantAnswer> RunAsync(AssistantCaller caller, string? argument, CancellationToken ct);
 }
 

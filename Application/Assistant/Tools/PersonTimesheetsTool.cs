@@ -31,6 +31,8 @@ public sealed class PersonTimesheetsTool(AppDbContext context, ISender sender) :
         },"required":["person"]}
         """;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "One person's submitted timesheets by week: week start, status and total hours, for a date range (default the last eight weeks). Drafts are not shown. Never shows entry notes.",
