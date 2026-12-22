@@ -133,8 +133,29 @@ describe('Assistant page', () => {
         expect(history).toHaveLength(10)
         expect(history.some((h) => h.text.startsWith("Sorry, I couldn't"))).toBe(false)
         expect(history[history.length - 1]).toEqual({ role: 'assistant', text: 'ok' })
-        // Truncation: the 800-character answer is no longer in the window, so check it on a short window.
+        // No turn in the window is over the cap (the 800-character answer has already left it).
         history.forEach((h) => expect(h.text.length).toBeLessThanOrEqual(500))
+    })
+
+    it('never starts the history with an assistant turn, even when an error turn shifts the window', async () => {
+        api.askAssistant.mockResolvedValueOnce({ intent: 'x', text: 'ok', items: [], suggestions: [] })
+        api.askAssistant.mockRejectedValueOnce(new Error('boom'))
+        api.askAssistant.mockResolvedValue({ intent: 'x', text: 'ok', items: [], suggestions: [] })
+        renderPage()
+        const input = screen.getByPlaceholderText(INPUT)
+        await ask(input, 'q1')
+        await waitFor(() => expect(screen.getAllByText('ok').length).toBe(1))
+        await ask(input, 'q2')
+        await screen.findByText("Sorry, I couldn't answer that. Please try again.")
+        for (let i = 3; i <= 6; i++) {
+            await ask(input, `q${i}`)
+            await waitFor(() => expect(screen.getAllByText('ok').length).toBe(i - 1))
+        }
+        await ask(input, 'q7')
+        await waitFor(() => expect(api.askAssistant).toHaveBeenCalledTimes(7))
+        const history = api.askAssistant.mock.calls[6][1] as { role: string; text: string }[]
+        expect(history.length).toBeLessThanOrEqual(10)
+        expect(history[0].role).toBe('user')
     })
 
     it('truncates a long answer to 500 characters in history', async () => {

@@ -34,8 +34,10 @@ type Turn =
 // the last HISTORY_TURNS, each cut to HISTORY_TEXT characters.
 function buildHistory(turns: Turn[]): AssistantHistoryTurn[] {
     const kept = turns.filter((t) => !(t.from === 'assistant' && t.text === ERROR_TEXT))
-    while (kept.length > 0 && kept[0].from === 'assistant') kept.shift()
-    return kept.slice(-HISTORY_TURNS).map((t) => ({ role: t.from, text: t.text.slice(0, HISTORY_TEXT) }))
+    // Cap first, then drop a leading assistant turn: the cap can itself land on one.
+    const window = kept.slice(-HISTORY_TURNS)
+    while (window.length > 0 && window[0].from === 'assistant') window.shift()
+    return window.map((t) => ({ role: t.from, text: t.text.slice(0, HISTORY_TEXT) }))
 }
 
 function SparkleAvatar() {
