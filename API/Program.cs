@@ -183,6 +183,9 @@ builder.Services.AddRateLimiter(options =>
 
     // Stricter sliding-window for credential endpoints: 5 attempts per minute per IP,
     // split into 6 segments (~10s) so the cap glides instead of resetting at the minute mark.
+    // 20 asks per minute per signed-in user (see AssistantRateLimit).
+    options.AddPolicy(AssistantRateLimit.PolicyName, AssistantRateLimit.GetPartition);
+
     options.AddPolicy(AuthStrictPolicy, context =>
     {
         var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -435,8 +438,10 @@ app.UseCors("ClientPolicy");
 // Policy configured with the other services above, so a test can resolve it
 // from the running host and assert what production actually applies.
 app.UseCookiePolicy();
-app.UseRateLimiter();
 app.UseAuthentication();
+// After authentication on purpose: the "assistant" policy partitions by user id, and
+// before it HttpContext.User is anonymous, which would silently make it per-IP.
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
