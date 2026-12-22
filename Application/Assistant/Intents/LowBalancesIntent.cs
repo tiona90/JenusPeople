@@ -12,14 +12,11 @@ public sealed class LowBalancesIntent(AppDbContext context, ISender sender) : IA
 {
     public IntentDefinition Definition => HrIntentDefinitions.LowBalances;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, string? argument, CancellationToken ct)
     {
-        var profiles = await sender.Send(new GetEmployeeProfileList.Query
-        {
-            RequestingUserId = caller.UserId,
-            IsManager = true,
-            NowUtc = caller.NowUtc,
-        }, ct);
+        var profiles = await TeamReach.ProfilesAsync(context, sender, caller, ct);
 
         var settings = await context.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var today = WorkingWeek.TodayLocal(settings, caller.NowUtc);

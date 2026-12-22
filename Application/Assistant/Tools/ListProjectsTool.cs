@@ -21,6 +21,8 @@ public sealed class ListProjectsTool(AppDbContext context) : IAssistantTool
         }}
         """;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "List the active projects assigned to the caller's departments, with their code and which of the caller's departments they are in. Optionally filtered by text in the name or code.",

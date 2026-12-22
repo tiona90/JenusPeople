@@ -33,6 +33,8 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
         },"required":["project"]}
         """;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "Total hours logged on a project by people in the caller's departments, per person, for a date range. Counts submitted, approved, rejected and resubmitted timesheets (not drafts).",
@@ -125,13 +127,14 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
 
         var sheets = await TimesheetScope.ApplyAsync(
             context, context.Timesheets.AsNoTracking(), caller.UserId,
-            isAdmin: false, isManager: true, ct, isHrAdministrator: true);
+            isAdmin: false, isManager: true, ct, isHrAdministrator: caller.IsHr);
 
         var fromDt = from.Value.ToDateTime(TimeOnly.MinValue);
         var toExclusive = to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
         var rows = await sheets
             .Where(t => t.Status != TimesheetStatus.Draft)
-            .Where(t => t.DepartmentId == null || departments.Contains(t.DepartmentId.Value))
+        // Department-less sheets are HR's reach alone.
+            .Where(t => (caller.IsHr && t.DepartmentId == null) || (t.DepartmentId != null && departments.Contains(t.DepartmentId.Value)))
             .Where(t => profileIds == null || profileIds.Contains(t.EmployeeProfileId))
             .SelectMany(t => t.Entries
                 .Where(e => e.ProjectId == project.Id && e.Date >= fromDt && e.Date < toExclusive)

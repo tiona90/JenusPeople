@@ -95,7 +95,7 @@ public class ClaudeOnlyToolsTests
     {
         var sp = AssistantTestHost.Create(db);
         var tool = sp.GetServices<IAssistantTool>().OfType<T>().Single();
-        return tool.RunAsync(new AssistantCaller(Hr, "p-hr", Now), args, CancellationToken.None);
+        return tool.RunAsync(new AssistantCaller(Hr, "p-hr", Now, AssistantRole.Hr), args, CancellationToken.None);
     }
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;

@@ -72,7 +72,7 @@ public class ProjectHoursToolTests
         var sp = AssistantTestHost.Create(db);
         var tool = sp.GetServices<IAssistantTool>().OfType<ProjectHoursTool>().Single();
         var json = JsonSerializer.SerializeToElement(args);
-        return tool.RunAsync(new AssistantCaller(Hr, "p-hr", now ?? Now), json, CancellationToken.None);
+        return tool.RunAsync(new AssistantCaller(Hr, "p-hr", now ?? Now, AssistantRole.Hr), json, CancellationToken.None);
     }
 
     [Fact]

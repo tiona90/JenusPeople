@@ -302,6 +302,8 @@ const Sidebar = observer(function Sidebar() {
             { kind: 'item', label: 'Timesheets', icon: <AccessTimeRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTimesheets(), active: onPage('/timesheets', '/new-timesheet') },
             MANAGER_TEAM_MARK,
             { kind: 'section', label: 'My Team' },
+            // First, as it is under HR's Leave & Time: the question box is the quickest way in.
+            { kind: 'item', label: 'Assistant', icon: <AutoAwesomeRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAssistant(), active: onPage('/assistant') },
             { kind: 'item', label: 'Team Leave', icon: <GroupRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamLeave(), active: onPage('/leave-management') },
             { kind: 'item', label: 'Team Attendance', icon: <VisibilityRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamAttendance(), active: onPage('/team-attendance') },
             // Not GroupRounded like Team Leave above: two entries in the same

@@ -31,13 +31,14 @@ internal static class AssistantTestHost
         return services.BuildServiceProvider();
     }
 
-    public static async Task<AssistantAnswer> AskAsync(IServiceProvider sp, string userId, string message, DateTime nowUtc)
+    public static async Task<AssistantAnswer> AskAsync(IServiceProvider sp, string userId, string message, DateTime nowUtc, AssistantRole role = AssistantRole.Hr)
     {
         var result = await sp.GetRequiredService<IMediator>().Send(new AskAssistant.Query
         {
             Message = message,
             RequestingUserId = userId,
             NowUtc = nowUtc,
+            Role = role,
         });
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         return result.Value!;

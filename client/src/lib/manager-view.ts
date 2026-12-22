@@ -1,6 +1,6 @@
 import type { DashboardView } from './mobx/uiStore'
 
-const TEAM_PAGES = ['/leave-management', '/team-attendance', '/timesheets-management', '/approved-projects']
+const TEAM_PAGES = ['/leave-management', '/team-attendance', '/timesheets-management', '/approved-projects', '/assistant']
 const OWN_PAGES = ['/my-leave', '/apply-leave', '/attendance', '/timesheets', '/new-timesheet']
 
 const under = (path: string, prefixes: string[]) =>

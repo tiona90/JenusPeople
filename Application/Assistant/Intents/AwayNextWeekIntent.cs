@@ -7,6 +7,8 @@ public sealed class AwayNextWeekIntent(AppDbContext context, ISender sender) : I
 {
     public IntentDefinition Definition => HrIntentDefinitions.AwayNextWeek;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, string? argument, CancellationToken ct)
     {
         var today = await HrAwayList.TodayAsync(context, caller, ct);

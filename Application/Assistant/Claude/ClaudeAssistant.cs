@@ -39,8 +39,8 @@ public sealed class ClaudeAssistant
             messages.Add(new ModelTextMessage(turn.Role, turn.Text));
         messages.Add(new ModelTextMessage("user", message));
 
-        var system = AssistantSystemPrompt.Build(caller.NowUtc);
-        var definitions = _tools.Values.Select(t => t.Definition).ToList();
+        var system = AssistantSystemPrompt.Build(caller.Role, caller.NowUtc);
+        var definitions = _tools.Values.Where(t => t.Roles.Contains(caller.Role)).Select(t => t.Definition).ToList();
         var items = new List<AssistantItem>();
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -69,7 +69,9 @@ public sealed class ClaudeAssistant
     private async Task<ModelToolResult> RunToolAsync(
         AssistantCaller caller, ModelToolCall call, List<AssistantItem> items, CancellationToken ct)
     {
-        if (!_tools.TryGetValue(call.Name, out var tool))
+        // A name outside the caller's role is refused like an unknown one: the model is only
+        // offered its role's tools, but it can still ask for any name, and no data may come back.
+        if (!_tools.TryGetValue(call.Name, out var tool) || !tool.Roles.Contains(caller.Role))
             return new ModelToolResult(call.Id, $"There is no tool called '{call.Name}'.", true);
         try
         {

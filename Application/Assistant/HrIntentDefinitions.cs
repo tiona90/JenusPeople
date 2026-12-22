@@ -10,7 +10,7 @@ public static class HrIntentDefinitions
 {
     public static readonly IntentDefinition PendingApprovals = new(
         "pending-approvals",
-        "Leave requests and timesheets waiting for the HR administrator's decision.",
+        "Leave requests and timesheets waiting for the caller's own decision.",
         "What's waiting for my approval?",
         ["waiting for my approval", "waiting for approval", "pending approvals", "pending approval",
          "pending requests", "approvals", "approval", "to approve"],

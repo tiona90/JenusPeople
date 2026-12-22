@@ -10,8 +10,9 @@ namespace Application.Assistant.Intents;
 
 /// <summary>
 /// Who is on approved leave inside a window of calendar dates, read through the
-/// same <see cref="GetAnnualLeaveList"/> the HR pages use (HR flags, so the
-/// caller's departments and department-less rows, nothing more).
+/// same <see cref="GetAnnualLeaveList"/> the HR and Team Leave pages use (HR flags
+/// give the caller's departments plus department-less rows; a Manager gets their
+/// departments alone).
 /// </summary>
 internal static class HrAwayList
 {
@@ -34,7 +35,8 @@ internal static class HrAwayList
         {
             RequestingUserId = caller.UserId,
             IsManager = true,
-            IsHrAdministrator = true,
+            // Department-less leave is HR's reach alone; a Manager has their departments.
+            IsHrAdministrator = caller.IsHr,
             OpenOnly = false,
         }, ct);
 

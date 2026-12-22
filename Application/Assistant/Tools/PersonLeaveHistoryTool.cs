@@ -27,6 +27,8 @@ public sealed class PersonLeaveHistoryTool(AppDbContext context, ISender sender)
         },"required":["person"]}
         """;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "One person's leave requests in a calendar year (default the current year): leave type, dates, days and status. Days are the working days charged inside that year (public holidays excluded), so a leave crossing a year end shows only its part in the year. Shows every status, including pending, rejected and cancelled. Never shows reasons or notes.",
@@ -59,7 +61,8 @@ public sealed class PersonLeaveHistoryTool(AppDbContext context, ISender sender)
         var rows = await context.AnnualLeaves
             .AsNoTracking()
             .Where(l => l.EmployeeId == who.UserId)
-            .Where(l => l.DepartmentId == null || departments.Contains(l.DepartmentId.Value))
+            // Department-less leave is HR's reach alone.
+            .Where(l => (caller.IsHr && l.DepartmentId == null) || (l.DepartmentId != null && departments.Contains(l.DepartmentId.Value)))
             .Where(l => l.StartDate < toExclusive && l.EndDate >= from)
             .Select(l => new
             {

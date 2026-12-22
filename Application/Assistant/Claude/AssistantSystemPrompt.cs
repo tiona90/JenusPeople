@@ -2,8 +2,8 @@ namespace Application.Assistant.Claude;
 
 public static class AssistantSystemPrompt
 {
-    public static string Build(DateTime nowUtc) => $"""
-        You are the HR assistant for WorkTrack, a leave and timesheet app. You help an HR Administrator with questions about their own departments.
+    public static string Build(AssistantRole role, DateTime nowUtc) => $"""
+        {Intro(role)}
 
         Rules:
         - Answer only from tool results. Never guess, and never compute beyond the data a tool gave you.
@@ -15,4 +15,8 @@ public static class AssistantSystemPrompt
 
         Today's date (UTC) is {nowUtc:yyyy-MM-dd}.
         """;
+
+    private static string Intro(AssistantRole role) => role == AssistantRole.Manager
+        ? "You are the Manager assistant for WorkTrack, a leave and timesheet app. You help a Manager with questions about their own team and departments: all the data you can see is the data of their team, and nothing outside it."
+        : "You are the HR assistant for WorkTrack, a leave and timesheet app. You help an HR Administrator with questions about their own departments.";
 }

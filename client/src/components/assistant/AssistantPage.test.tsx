@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AssistantPage from './AssistantPage'
 
 vi.mock('../../lib/api', () => ({ askAssistant: vi.fn(), getAssistantSuggestions: vi.fn(), getAssistantStatus: vi.fn() }))
-vi.mock('../../lib/mobx', () => ({ useStore: () => ({ authStore: { user: { id: 'u1', displayName: 'Helen Hr' } } }) }))
+const signedIn = vi.hoisted(() => ({ roles: ['HR Administrator'] as string[] }))
+vi.mock('../../lib/mobx', () => ({ useStore: () => ({ authStore: { user: { id: 'u1', displayName: 'Helen Hr', roles: signedIn.roles } } }) }))
 
 const scrollTo = vi.fn()
 
@@ -38,6 +39,7 @@ function renderPage() {
 
 beforeEach(() => {
     vi.clearAllMocks()
+    signedIn.roles = ['HR Administrator']
     window.localStorage.clear()
     setWide(true)
     api.getAssistantSuggestions.mockResolvedValue(['Who is away today?', 'What is waiting for me?'])
@@ -329,5 +331,32 @@ describe('Assistant conversations', () => {
         renderPage()
         expect(await screen.findByText('Questions are processed by Claude')).toBeInTheDocument()
         expect(screen.queryByText('Answered by keyword matching, no AI model')).not.toBeInTheDocument()
+    })
+})
+
+describe('Assistant page for a Manager', () => {
+    beforeEach(() => { signedIn.roles = ['Manager'] })
+
+    it('greets with the team wording and a team subtitle', () => {
+        renderPage()
+        expect(screen.getByText("Hi Helen. I can tell you what's waiting for you, who in your team is away, whose balance is low, who's late today and whose timesheet is missing.")).toBeInTheDocument()
+        expect(screen.getByText("Grounded in your team's leave, attendance and timesheets")).toBeInTheDocument()
+        expect(screen.getByText("Answers use your team's data in WorkTrack.")).toBeInTheDocument()
+    })
+
+    it('drops the birthdays line and scopes the guardrail to the team', () => {
+        renderPage()
+        expect(screen.getByText('Projects and project hours')).toBeInTheDocument()
+        expect(screen.queryByText('Headcount, birthdays, anniversaries')).not.toBeInTheDocument()
+        expect(screen.getByText('Answers cover your team only')).toBeInTheDocument()
+        expect(screen.queryByText('Answers cover your departments only')).not.toBeInTheDocument()
+        expect(screen.getByText('History stays on this device')).toBeInTheDocument()
+    })
+
+    it('reads a user with both roles as HR', () => {
+        signedIn.roles = ['Manager', 'HR Administrator']
+        renderPage()
+        expect(screen.getByText("Grounded in your departments' leave, attendance and timesheets")).toBeInTheDocument()
+        expect(screen.getByText('Headcount, birthdays, anniversaries')).toBeInTheDocument()
     })
 })

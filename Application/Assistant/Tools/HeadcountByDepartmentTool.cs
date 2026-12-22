@@ -18,6 +18,8 @@ public sealed class HeadcountByDepartmentTool(AppDbContext context) : IAssistant
 
     private const string NoArgumentsSchema = """{"type":"object","properties":{}}""";
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public ModelTool Definition { get; } = new(
         ToolName,
         "How many active employees and managers there are in each of the caller's departments, and the total. Administrators and deactivated accounts are not counted.",

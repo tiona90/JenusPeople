@@ -58,7 +58,8 @@ internal static class ToolSupport
     /// <paramref name="person"/> by prefix — the approach <see cref="ProjectHoursTool"/> uses.
     /// </summary>
     public static async Task<List<EmployeeProfileDto>> FindPeopleAsync(
-        ISender sender, AssistantCaller caller, IReadOnlyList<int> departments, string person, CancellationToken ct)
+        ISender sender, AssistantCaller caller, IReadOnlyList<int> departments, string person, CancellationToken ct,
+        bool includeCaller = false)
     {
         var profiles = await sender.Send(new GetEmployeeProfileList.Query
         {
@@ -66,6 +67,9 @@ internal static class ToolSupport
             IsManager = true,
             NowUtc = caller.NowUtc,
         }, ct);
+        // A Manager's team lists leave their own row out, as their pages do. The aggregate
+        // tools (department totals that include the caller) pass includeCaller.
+        if (!caller.IsHr && !includeCaller) profiles = profiles.Where(p => p.UserId != caller.UserId).ToList();
         var terms = IntentMatcher.Normalise(person).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var found = profiles
             .Where(p => p.DepartmentId is not null && departments.Contains(p.DepartmentId.Value))

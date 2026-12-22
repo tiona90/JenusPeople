@@ -2,32 +2,30 @@ using Application.Assistant.Support;
 using Application.EmployeeProfiles.DTOs;
 using Application.EmployeeProfiles.Queries;
 using MediatR;
+using Persistence;
 
 namespace Application.Assistant.Intents;
 
 /// <summary>One named person's days left, among people in the caller's departments.</summary>
-public sealed class PersonBalanceIntent(ISender sender) : IAssistantIntent
+public sealed class PersonBalanceIntent(AppDbContext context, ISender sender) : IAssistantIntent
 {
     public IntentDefinition Definition => HrIntentDefinitions.PersonBalance;
+
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
 
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, string? argument, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(argument))
             return new AssistantAnswer(Definition.Id, "Whose balance? Try “How many days does Maria have left?”", [], []);
 
-        var profiles = await sender.Send(new GetEmployeeProfileList.Query
-        {
-            RequestingUserId = caller.UserId,
-            IsManager = true,
-            NowUtc = caller.NowUtc,
-        }, ct);
+        var profiles = await TeamReach.ProfilesAsync(context, sender, caller, ct);
 
         // Every word asked for must start one of the name's words (accents are folded by
         // Normalise). Only when that finds nobody is a trailing s dropped, so "elenas"
         // typed without its apostrophe still finds "Elena" while "Andreas" does not
         // also pull in "Andrea" or "Andrew".
         var wanted = IntentMatcher.Normalise(argument).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var candidates = profiles.Where(p => p.DepartmentId is not null).ToList();
+        var candidates = profiles;
         var found = FindByName(candidates, wanted, dropTrailingS: false);
         if (found.Count == 0) found = FindByName(candidates, wanted, dropTrailingS: true);
 

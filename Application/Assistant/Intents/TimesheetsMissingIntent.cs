@@ -11,6 +11,8 @@ public sealed class TimesheetsMissingIntent(AppDbContext context) : IAssistantIn
 {
     public IntentDefinition Definition => HrIntentDefinitions.TimesheetsMissing;
 
+    public IReadOnlyList<AssistantRole> Roles => AssistantRoleSets.HrAndManager;
+
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, string? argument, CancellationToken ct)
     {
         var settings = await context.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppSettings();
@@ -20,7 +22,9 @@ public sealed class TimesheetsMissingIntent(AppDbContext context) : IAssistantIn
         var scope = await ManagerAccessScopeResolver.ResolveAsync(context, caller.UserId, ct);
         var owed = await OwedTimesheets.LoadAsync(context, weekStart, scope.ManagedDepartmentIds, ct);
 
+        // A Manager's own timesheet is not the team's: the dashboard's "missing" list is their members.
         var items = owed
+            .Where(o => caller.IsHr || o.UserId != caller.UserId)
             .OrderBy(o => o.DisplayName)
             .Select(o => new AssistantItem(o.DisplayName, Subtitle(o), "/timesheets-management"))
             .ToList();
