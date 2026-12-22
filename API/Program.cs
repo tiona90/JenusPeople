@@ -181,11 +181,11 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
-    // Stricter sliding-window for credential endpoints: 5 attempts per minute per IP,
-    // split into 6 segments (~10s) so the cap glides instead of resetting at the minute mark.
     // 20 asks per minute per signed-in user (see AssistantRateLimit).
     options.AddPolicy(AssistantRateLimit.PolicyName, AssistantRateLimit.GetPartition);
 
+    // Stricter sliding-window for credential endpoints: 5 attempts per minute per IP,
+    // split into 6 segments (~10s) so the cap glides instead of resetting at the minute mark.
     options.AddPolicy(AuthStrictPolicy, context =>
     {
         var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -441,6 +441,8 @@ app.UseCookiePolicy();
 app.UseAuthentication();
 // After authentication on purpose: the "assistant" policy partitions by user id, and
 // before it HttpContext.User is anonymous, which would silently make it per-IP.
+// A consequence, accepted: a request that is then refused with 429 has already been through
+// cookie authentication (a small cost, and it needs a valid cookie to be paid at all).
 app.UseRateLimiter();
 app.UseAuthorization();
 

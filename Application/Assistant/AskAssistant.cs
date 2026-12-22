@@ -106,6 +106,8 @@ public class AskAssistant
                 .Where(t => t is not null
                             && (string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(t.Role, "assistant", StringComparison.OrdinalIgnoreCase)))
+                // A blank turn is a 400 from the Messages API ("text content blocks must be non-empty").
+                .Where(t => !string.IsNullOrWhiteSpace(t.Text))
                 .Select(t =>
                 {
                     var text = t.Text ?? string.Empty;

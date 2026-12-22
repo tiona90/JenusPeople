@@ -100,14 +100,56 @@ public class AskAssistantClaudeTests
     }
 
     [Fact]
-    public async Task Cancelling_the_request_is_not_swallowed()
+    public async Task Cancelling_during_the_model_call_is_not_swallowed_and_gives_no_keyword_answer()
     {
         using var db = TestDb.Create();
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        var sp = Host(db, new WaitingModel());
+        var model = new AwaitingModel();
+        var sp = Host(db, model);
+        cts.CancelAfter(50);
+
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sp.GetRequiredService<IMediator>().Send(
             new AskAssistant.Query { Message = "who is away today", RequestingUserId = "u1", NowUtc = Now }, cts.Token));
+
+        Assert.True(model.Started);
+    }
+
+    private sealed class AwaitingModel : IAssistantModel
+    {
+        public bool Started;
+        public bool IsConfigured => true;
+        public async Task<ModelTurn> CompleteAsync(ModelRequest request, CancellationToken ct)
+        {
+            Started = true;
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException();
+        }
+    }
+
+    [Fact]
+    public async Task Blank_history_turns_are_dropped_and_an_all_blank_history_is_fine()
+    {
+        using var db = TestDb.Create();
+        var model = new FakeAssistantModel(Text("ok"), Text("ok"));
+        var sp = Host(db, model);
+        var mediator = sp.GetRequiredService<IMediator>();
+
+        await mediator.Send(new AskAssistant.Query
+        {
+            Message = "and next week?", RequestingUserId = "u1", NowUtc = Now,
+            History = [new("user", "q"), new("assistant", ""), new("user", "   "), new("assistant", "a")],
+        });
+        var texts = model.Requests[0].Messages.OfType<ModelTextMessage>().ToList();
+        Assert.Equal(["user", "assistant", "user"], texts.Select(t => t.Role));
+        Assert.DoesNotContain(texts, t => string.IsNullOrWhiteSpace(t.Text));
+
+        await mediator.Send(new AskAssistant.Query
+        {
+            Message = "hello", RequestingUserId = "u1", NowUtc = Now,
+            History = [new("user", ""), new("assistant", " ")],
+        });
+        var only = Assert.Single(model.Requests[1].Messages.OfType<ModelTextMessage>());
+        Assert.Equal("hello", only.Text);
     }
 
     [Fact]

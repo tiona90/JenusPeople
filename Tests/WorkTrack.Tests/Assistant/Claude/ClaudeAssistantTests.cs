@@ -155,4 +155,36 @@ public class ClaudeAssistantTests
         await tool.RunAsync(Caller, doc.RootElement, default);
         Assert.Equal("Maria Ioannou", intent.Got);
     }
+
+    private sealed class BigTool(int count) : IAssistantTool
+    {
+        public ModelTool Definition { get; } = new("big", "d", """{"type":"object","properties":{}}""");
+        public Task<AssistantAnswer> RunAsync(AssistantCaller caller, JsonElement arguments, CancellationToken ct) =>
+            Task.FromResult(new AssistantAnswer("x", "Many.",
+                Enumerable.Range(1, count).Select(n => new AssistantItem($"Person {n}", "Away", $"/p{n}")).ToList(), new()));
+    }
+
+    [Fact]
+    public async Task A_big_tool_result_is_capped_for_the_model_but_the_shown_items_keep_their_own_cap()
+    {
+        var model = new FakeAssistantModel(Call("c1", "big"), Text("done"));
+        var answer = await Make(model, new[] { new BigTool(120) }).AnswerAsync(Caller, "q", new List<HistoryTurn>(), default);
+
+        var result = Assert.Single(Results(model.Requests[1]));
+        var items = JsonDocument.Parse(result.Content).RootElement.GetProperty("items");
+        Assert.Equal(51, items.GetArrayLength());
+        Assert.Equal("Person 50", items[49].GetProperty("Title").GetString());
+        Assert.Equal("and 70 more", items[50].GetProperty("Title").GetString());
+        Assert.Equal(ClaudeAssistant.MaxItems, answer!.Items.Count);
+    }
+
+    [Fact]
+    public async Task A_result_within_the_cap_has_no_more_line()
+    {
+        var model = new FakeAssistantModel(Call("c1", "big"), Text("done"));
+        await Make(model, new[] { new BigTool(50) }).AnswerAsync(Caller, "q", new List<HistoryTurn>(), default);
+
+        var items = JsonDocument.Parse(Assert.Single(Results(model.Requests[1])).Content).RootElement.GetProperty("items");
+        Assert.Equal(50, items.GetArrayLength());
+    }
 }

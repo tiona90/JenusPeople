@@ -2,6 +2,8 @@ using System.Text.Json;
 using Anthropic.Models.Messages;
 using Domain.Interfaces;
 using Infrastructure.Services.Assistant;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -135,10 +137,117 @@ public class AnthropicAssistantModelMappingTests
         Assert.Contains("toolu_9", assistant);
     }
 
+    private static AnthropicAssistantModel Model(AnthropicAssistantOptions o) =>
+        new(Microsoft.Extensions.Options.Options.Create(o), NullLogger<AnthropicAssistantModel>.Instance);
+
     [Fact]
     public void Without_a_key_the_model_is_not_configured()
     {
-        Assert.False(new AnthropicAssistantModel(Microsoft.Extensions.Options.Options.Create(new AnthropicAssistantOptions())).IsConfigured);
-        Assert.True(new AnthropicAssistantModel(Microsoft.Extensions.Options.Options.Create(new AnthropicAssistantOptions { ApiKey = "x" })).IsConfigured);
+        Assert.False(Model(new AnthropicAssistantOptions()).IsConfigured);
+        Assert.True(Model(new AnthropicAssistantOptions { ApiKey = "x" }).IsConfigured);
+        Assert.True(Model(new AnthropicAssistantOptions { ApiKey = "  x \n" }).IsConfigured);
+        Assert.False(Model(new AnthropicAssistantOptions { ApiKey = "   " }).IsConfigured);
+    }
+
+    [Fact]
+    public void The_key_is_trimmed_before_it_reaches_the_sdk_client()
+    {
+        Assert.Equal("sk-abc", AnthropicAssistantModel.CleanKey("  sk-abc\r\n"));
+        Assert.Null(AnthropicAssistantModel.CleanKey("   "));
+        Assert.Null(AnthropicAssistantModel.CleanKey(null));
+    }
+
+    private sealed class SpyLogger : ILogger<AnthropicAssistantModel>
+    {
+        public List<(LogLevel Level, string Text)> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Lines.Add((logLevel, formatter(state, exception)));
+    }
+
+    private static string WrapTokens(string stopReason, string content, int input, int output) =>
+        "{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5-5\",\"stop_reason\":\"" + stopReason
+        + "\",\"stop_sequence\":null,\"content\":" + content
+        + ",\"usage\":{\"input_tokens\":" + input + ",\"output_tokens\":" + output + "}}";
+
+    [Fact]
+    public void Each_call_logs_model_stop_reason_and_token_counts_and_nothing_else()
+    {
+        var spy = new SpyLogger();
+        var reply = Reply(WrapTokens("end_turn", """[{"type":"text","text":"SECRETTEXT"}]""", 321, 45));
+
+        AnthropicRequestMapper.LogCall(spy, reply);
+
+        var line = Assert.Single(spy.Lines);
+        Assert.Equal(LogLevel.Information, line.Level);
+        Assert.Contains("claude-sonnet-5-5", line.Text);
+        Assert.Contains("end_turn", line.Text);
+        Assert.Contains("321", line.Text);
+        Assert.Contains("45", line.Text);
+        Assert.DoesNotContain("SECRETTEXT", line.Text);
+    }
+
+    [Fact]
+    public void An_answer_cut_at_max_tokens_carries_a_visible_marker_and_logs_a_warning()
+    {
+        var spy = new SpyLogger();
+        var turn = AnthropicRequestMapper.ToTurn(
+            Reply(WrapTokens("max_tokens", """[{"type":"text","text":"Half an answ"}]""", 10, 1024)), spy);
+
+        Assert.StartsWith("Half an answ", turn.Text);
+        Assert.EndsWith(AnthropicRequestMapper.TruncatedMarker, turn.Text);
+        Assert.Contains("cut short", turn.Text);
+        var warning = Assert.Single(spy.Lines, l => l.Level == LogLevel.Warning);
+        Assert.Contains("max_tokens", warning.Text);
+        Assert.Contains("1024", warning.Text);
+        Assert.DoesNotContain("Half an answ", warning.Text);
+    }
+
+    [Fact]
+    public void A_normal_answer_has_no_marker()
+    {
+        var turn = AnthropicRequestMapper.ToTurn(Reply(Wrap("end_turn", """[{"type":"text","text":"Done."}]""")));
+        Assert.Equal("Done.", turn.Text);
+    }
+
+    [Fact]
+    public void A_tool_call_cut_at_max_tokens_throws()
+    {
+        var reply = Reply(Wrap("max_tokens", """[{"type":"tool_use","id":"toolu_1","name":"who_is_away","input":{}}]"""));
+        Assert.Throws<InvalidOperationException>(() => AnthropicRequestMapper.ToTurn(reply));
+    }
+
+    [Fact]
+    public void An_error_result_sets_is_error_and_a_good_one_does_not()
+    {
+        var p = Map(new ModelToolResultsMessage(
+        [
+            new ModelToolResult("toolu_1", "bad", true),
+            new ModelToolResult("toolu_2", "good", false),
+        ]));
+        var content = JsonDocument.Parse(JsonSerializer.Serialize(p.Messages[0])).RootElement.GetProperty("content");
+        Assert.True(content[0].GetProperty("is_error").GetBoolean());
+        Assert.False(content[1].TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True);
+    }
+
+    [Fact]
+    public void The_tool_use_input_survives_the_echo()
+    {
+        var turn = AnthropicRequestMapper.ToTurn(Reply(Wrap("tool_use",
+            """[{"type":"tool_use","id":"toolu_9","name":"who_is_away","input":{"person":"Ann","n":3}}]""")));
+        var p = Map(new ModelEchoMessage(turn.Echo));
+        var block = JsonDocument.Parse(JsonSerializer.Serialize(p.Messages[0])).RootElement.GetProperty("content")[0];
+        Assert.Equal("Ann", block.GetProperty("input").GetProperty("person").GetString());
+        Assert.Equal(3, block.GetProperty("input").GetProperty("n").GetInt32());
+    }
+
+    [Fact]
+    public void An_empty_content_turn_has_no_text_and_no_calls()
+    {
+        var turn = AnthropicRequestMapper.ToTurn(Reply(Wrap("end_turn", "[]")));
+        Assert.Null(turn.Text);
+        Assert.Empty(turn.ToolCalls);
+        Assert.False(turn.Refused);
     }
 }

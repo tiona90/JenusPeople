@@ -40,17 +40,19 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
 
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, JsonElement arguments, CancellationToken ct)
     {
-        var projectText = ReadString(arguments, "project");
+        // A present argument of the wrong type is an error to report, never one to ignore:
+        // dropping "person": 123 would answer for everyone.
+        if (!TryReadString(arguments, "project", out var projectText)) return MustBeText("project");
+        if (!TryReadString(arguments, "person", out var person)) return MustBeText("person");
+        if (!TryReadString(arguments, "from", out var fromText)) return InvalidRange();
+        if (!TryReadString(arguments, "to", out var toText)) return InvalidRange();
         if (projectText is null)
             return Answer("Which project? Give me its name or code.");
 
-        var person = ReadString(arguments, "person");
         var settings = await context.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var today = WorkingWeek.TodayLocal(settings, caller.NowUtc);
 
         DateOnly? from = null, to = null;
-        var fromText = ReadString(arguments, "from");
-        var toText = ReadString(arguments, "to");
         if (fromText is not null)
         {
             if (!TryParseDate(fromText, out var f)) return InvalidRange();
@@ -133,13 +135,13 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
             .Where(t => profileIds == null || profileIds.Contains(t.EmployeeProfileId))
             .SelectMany(t => t.Entries
                 .Where(e => e.ProjectId == project.Id && e.Date >= fromDt && e.Date < toExclusive)
-                .Select(e => new { Name = t.Employee!.User!.DisplayName, e.HoursWorked }))
+                .Select(e => new { Id = t.EmployeeProfileId, Name = t.Employee!.User!.DisplayName, e.HoursWorked }))
             .ToListAsync(ct);
 
         var range = Describe(from.Value, to.Value);
         var perPerson = rows
-            .GroupBy(r => r.Name)
-            .Select(g => new { Name = g.Key, Hours = g.Sum(r => r.HoursWorked) })
+            .GroupBy(r => r.Id)
+            .Select(g => new { Name = g.First().Name, Hours = g.Sum(r => r.HoursWorked) })
             .Where(g => g.Hours > 0)
             .OrderByDescending(g => g.Hours).ThenBy(g => g.Name)
             .ToList();
@@ -170,12 +172,17 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
     private static bool TryParseDate(string s, out DateOnly d) =>
         DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
 
-    private static string? ReadString(JsonElement args, string name)
+    private static AssistantAnswer MustBeText(string name) => Answer($"`{name}` must be text.");
+
+    /// <summary>False only when the property is present with a non-string, non-null value; absent, null and blank give a null <paramref name="value"/>.</summary>
+    private static bool TryReadString(JsonElement args, string name, out string? value)
     {
-        if (args.ValueKind != JsonValueKind.Object
-            || !args.TryGetProperty(name, out var p)
-            || p.ValueKind != JsonValueKind.String) return null;
+        value = null;
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var p)) return true;
+        if (p.ValueKind == JsonValueKind.Null) return true;
+        if (p.ValueKind != JsonValueKind.String) return false;
         var s = p.GetString();
-        return string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        value = string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        return true;
     }
 }

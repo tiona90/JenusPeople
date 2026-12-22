@@ -67,12 +67,12 @@ public class ProjectHoursToolTests
         await db.SaveChangesAsync();
     }
 
-    private static Task<AssistantAnswer> Run(AppDbContext db, object args)
+    private static Task<AssistantAnswer> Run(AppDbContext db, object args, DateTime? now = null)
     {
         var sp = AssistantTestHost.Create(db);
         var tool = sp.GetServices<IAssistantTool>().OfType<ProjectHoursTool>().Single();
         var json = JsonSerializer.SerializeToElement(args);
-        return tool.RunAsync(new AssistantCaller(Hr, "p-hr", Now), json, CancellationToken.None);
+        return tool.RunAsync(new AssistantCaller(Hr, "p-hr", now ?? Now), json, CancellationToken.None);
     }
 
     [Fact]
@@ -254,5 +254,96 @@ public class ProjectHoursToolTests
         var a = await Run(db, new { project = "PAY" });
 
         Assert.DoesNotContain("TOPSECRETNOTE", JsonSerializer.Serialize(a));
+    }
+
+    [Fact]
+    public async Task Two_people_with_the_same_display_name_are_two_rows()
+    {
+        using var db = await WorldAsync();
+        Person(db, "ana2", "Ana Álvarez", 1);
+        await db.SaveChangesAsync();
+        await Sheet(db, "t1", "ana", TimesheetStatus.Approved, 1, 1, 5m);
+        await Sheet(db, "t2", "ana2", TimesheetStatus.Approved, 1, 1, 7m);
+
+        var a = await Run(db, new { project = "PAY" });
+
+        Assert.Equal("Payroll Automation: 12 hours in December 2026", a.Text);
+        Assert.Equal(2, a.Items.Count);
+        Assert.Equal(["7 hours", "5 hours"], a.Items.Select(i => i.Subtitle).ToList());
+    }
+
+    [Fact]
+    public async Task A_person_argument_that_is_not_text_is_refused_not_ignored()
+    {
+        using var db = await WorldAsync();
+        await Sheet(db, "t1", "ana", TimesheetStatus.Approved, 1, 1, 5m);
+        await Sheet(db, "t2", "bob", TimesheetStatus.Approved, 1, 1, 3m);
+
+        var a = await Run(db, new { project = "PAY", person = 123 });
+
+        Assert.Equal("`person` must be text.", a.Text);
+        Assert.Empty(a.Items);
+    }
+
+    [Fact]
+    public async Task A_null_person_or_dates_still_mean_absent()
+    {
+        using var db = await WorldAsync();
+        await Sheet(db, "t1", "ana", TimesheetStatus.Approved, 1, 1, 5m);
+
+        var a = await Run(db, JsonDocument.Parse("""{"project":"PAY","person":null,"from":null,"to":null}""").RootElement);
+
+        Assert.Equal("Payroll Automation: 5 hours in December 2026", a.Text);
+    }
+
+    [Theory]
+    [InlineData("from")]
+    [InlineData("to")]
+    public async Task A_date_argument_that_is_not_text_is_refused(string name)
+    {
+        using var db = await WorldAsync();
+        await Sheet(db, "t1", "ana", TimesheetStatus.Approved, 1, 1, 5m);
+
+        var args = JsonDocument.Parse("{\"project\":\"PAY\",\"" + name + "\":20261101}").RootElement;
+        var a = await Run(db, args);
+
+        Assert.StartsWith("Please give a valid date range", a.Text);
+    }
+
+    [Fact]
+    public async Task The_to_date_is_inclusive_and_the_day_after_is_not()
+    {
+        using var db = await WorldAsync();
+        await Sheet(db, "t1", "ana", TimesheetStatus.Approved, 1, 1, 5m, date: new DateTime(2026, 12, 15));
+        await Sheet(db, "t2", "bob", TimesheetStatus.Approved, 1, 1, 9m, date: new DateTime(2026, 12, 16));
+
+        var a = await Run(db, new { project = "PAY", from = "2026-12-01", to = "2026-12-15" });
+
+        Assert.Equal("Payroll Automation: 5 hours between 1 Dec 2026 and 15 Dec 2026", a.Text);
+    }
+
+    [Fact]
+    public async Task The_default_month_is_read_in_the_orgs_zone_not_utc()
+    {
+        using var db = await WorldAsync();
+        db.AppSettings.Single().TimeZoneId = "Asia/Nicosia";
+        await db.SaveChangesAsync();
+        await Sheet(db, "t1", "ana", TimesheetStatus.Approved, 1, 1, 5m, date: new DateTime(2027, 1, 4));
+
+        var a = await Run(db, new { project = "PAY" }, new DateTime(2026, 12, 31, 23, 30, 0, DateTimeKind.Utc));
+
+        Assert.Equal("Payroll Automation: 5 hours in January 2027", a.Text);
+    }
+
+    [Fact]
+    public async Task The_callers_own_sheet_filed_under_another_department_is_not_counted()
+    {
+        using var db = await WorldAsync();
+        await Sheet(db, "t1", "hr", TimesheetStatus.Approved, 2, 1, 40m);
+        await Sheet(db, "t2", "ana", TimesheetStatus.Approved, 1, 1, 5m);
+
+        var a = await Run(db, new { project = "PAY" });
+
+        Assert.Equal("Payroll Automation: 5 hours in December 2026", a.Text);
     }
 }

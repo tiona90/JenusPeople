@@ -17,6 +17,9 @@ public sealed class ClaudeAssistant
     public const int MaxHistoryTurns = 10;
     public const int MaxItems = 25;
 
+    /// <summary>Most items of one tool result sent back to the model; the rest are summarised as a count.</summary>
+    public const int MaxModelItems = 50;
+
     private readonly IAssistantModel _model;
     private readonly Dictionary<string, IAssistantTool> _tools;
     private readonly AssistantClaudeOptions _options;
@@ -85,11 +88,13 @@ public sealed class ClaudeAssistant
         }
     }
 
-    private static string Serialise(AssistantAnswer answer) => JsonSerializer.Serialize(new
+    private static string Serialise(AssistantAnswer answer)
     {
-        summary = answer.Text,
-        items = answer.Items.Select(i => new { i.Title, i.Subtitle }),
-    });
+        var items = answer.Items.Take(MaxModelItems).Select(i => new { i.Title, Subtitle = (string?)i.Subtitle }).ToList();
+        var remaining = answer.Items.Count - items.Count;
+        if (remaining > 0) items.Add(new { Title = $"and {remaining} more", Subtitle = (string?)null });
+        return JsonSerializer.Serialize(new { summary = answer.Text, items });
+    }
 
     private static AssistantAnswer Build(string text, List<AssistantItem> items)
     {

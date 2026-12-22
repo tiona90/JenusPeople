@@ -3,6 +3,7 @@ using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
 using Domain.Interfaces;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Services.Assistant;
@@ -29,21 +30,34 @@ public sealed class AnthropicAssistantOptions
 public sealed class AnthropicAssistantModel : IAssistantModel
 {
     private readonly AnthropicAssistantOptions _options;
+    private readonly ILogger<AnthropicAssistantModel> _logger;
     private readonly Lazy<AnthropicClient> _client;
 
-    public AnthropicAssistantModel(IOptions<AnthropicAssistantOptions> options)
+    public AnthropicAssistantModel(IOptions<AnthropicAssistantOptions> options, ILogger<AnthropicAssistantModel> logger)
     {
         _options = options.Value;
+        _logger = logger;
         _client = new Lazy<AnthropicClient>(() => new AnthropicClient
         {
-            ApiKey = _options.ApiKey,
+            ApiKey = CleanKey(_options.ApiKey),
             // Never shorter than the loop's own cap, with headroom for the one retry.
             Timeout = TimeSpan.FromSeconds(Math.Max(_options.TimeoutSeconds, 45) + 15),
             MaxRetries = 0,
         });
     }
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.ApiKey);
+    // Status, error type and request id only: never the message (it can echo the request) or the key.
+    private void LogApiFailure(Exception ex)
+    {
+        if (ex is not AnthropicApiException api) return;
+        _logger.LogWarning("The Anthropic API refused a call: HTTP {StatusCode}, error type {ErrorType}, request id {RequestId}.",
+            (int)api.StatusCode, (api as AnthropicServiceException)?.Type?.Raw(), api.RequestID);
+    }
+
+    public bool IsConfigured => CleanKey(_options.ApiKey) is not null;
+
+    /// <summary>The key as the SDK should see it: trimmed (a pasted secret often carries a newline), or null when blank.</summary>
+    public static string? CleanKey(string? key) => string.IsNullOrWhiteSpace(key) ? null : key.Trim();
 
     public async Task<ModelTurn> CompleteAsync(ModelRequest request, CancellationToken ct)
     {
@@ -57,10 +71,25 @@ public sealed class AnthropicAssistantModel : IAssistantModel
         }
         catch (Exception ex) when (ex is Anthropic5xxException or AnthropicRateLimitException)
         {
+            LogApiFailure(ex);
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            response = await _client.Value.Messages.Create(parameters, ct);
+            try
+            {
+                response = await _client.Value.Messages.Create(parameters, ct);
+            }
+            catch (Exception retry)
+            {
+                LogApiFailure(retry);
+                throw;
+            }
         }
-        return AnthropicRequestMapper.ToTurn(response);
+        catch (Exception ex)
+        {
+            LogApiFailure(ex);
+            throw;
+        }
+        AnthropicRequestMapper.LogCall(_logger, response);
+        return AnthropicRequestMapper.ToTurn(response, _logger);
     }
 }
 
@@ -145,7 +174,14 @@ public static class AnthropicRequestMapper
         return result;
     }
 
-    public static ModelTurn ToTurn(Message response)
+    public const string TruncatedMarker = " … (the answer was cut short — ask for fewer details or a narrower question)";
+
+    /// <summary>One Information line per call: model, stop reason and token counts. Never content.</summary>
+    public static void LogCall(ILogger logger, Message response) =>
+        logger.LogInformation("Assistant model call: model {Model}, stop reason {StopReason}, input tokens {InputTokens}, output tokens {OutputTokens}.",
+            response.Model.Raw(), response.StopReason, response.Usage.InputTokens, response.Usage.OutputTokens);
+
+    public static ModelTurn ToTurn(Message response, ILogger? logger = null)
     {
         // The stop reason first: a refusal carries no usable content.
         var echo = response.Content.Select(b => new ContentBlockParam(b.Json)).ToList();
@@ -165,6 +201,14 @@ public static class AnthropicRequestMapper
         {
             throw new InvalidOperationException("The model's tool call was cut off at the output limit.");
         }
-        return new ModelTurn(texts.Count == 0 ? null : string.Join("\n", texts), calls, false, echo);
+        var joined = texts.Count == 0 ? null : string.Join("\n", texts);
+        if (response.StopReason == "max_tokens" && joined is not null)
+        {
+            // A cut-off answer must not read as a finished one.
+            logger?.LogWarning("The assistant model's answer was cut off: stop reason {StopReason}, output tokens {OutputTokens}.",
+                response.StopReason, response.Usage.OutputTokens);
+            joined += TruncatedMarker;
+        }
+        return new ModelTurn(joined, calls, false, echo);
     }
 }
