@@ -41,7 +41,7 @@ public sealed class ClaudeAssistant
         var items = new List<AssistantItem>();
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
+        cts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, _options.TimeoutSeconds)));
 
         for (var round = 0; round < _options.MaxToolRounds; round++)
         {

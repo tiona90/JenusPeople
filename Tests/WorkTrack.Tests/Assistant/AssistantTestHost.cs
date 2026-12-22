@@ -25,6 +25,8 @@ internal static class AssistantTestHost
             cfg => cfg.AddProfile<MappingProfiles>(), NullLoggerFactory.Instance).CreateMapper());
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<AskAssistant>());
         services.AddAssistantIntents();
+        services.AddOptions();
+        services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
         configure?.Invoke(services);
         return services.BuildServiceProvider();
     }

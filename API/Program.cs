@@ -287,6 +287,7 @@ builder.Services.Configure<CookiePolicyOptions>(options =>
 builder.Services.AddMediatR(x =>
 x.RegisterServicesFromAssemblyContaining<GetAnnualLeaveList.Handler>());
 builder.Services.AddAssistantIntents();
+builder.Services.Configure<Application.Assistant.Claude.AssistantClaudeOptions>(builder.Configuration.GetSection("Assistant:Claude"));
 
 // Reminder scheduling: the dispatcher builds/sends each reminder's content; the
 // runner decides each tick which are due (org clock, Working Week, dedup in the

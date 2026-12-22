@@ -28,4 +28,8 @@ public interface IAssistantIntent
 
 public sealed record IntentMatch(string IntentId, string? Argument);
 
-public sealed record AskAssistantRequest(string Message);
+public sealed record HistoryTurnDto(string Role, string Text);
+
+public sealed record AskAssistantRequest(string Message, List<HistoryTurnDto>? History = null);
+
+public sealed record AssistantStatusDto(bool Claude);
