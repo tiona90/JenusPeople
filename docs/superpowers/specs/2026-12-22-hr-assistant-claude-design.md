@@ -117,11 +117,11 @@ Picked by me (the user left the "how" to me when they said "proceed").
   tool results; if no tool covers it, say so plainly and name what it can do; never
   guess or compute across data you were not given; short plain answers; today's date and
   the org's working-week context are supplied.
-- **Fallback:** if `ApiKey` is missing, or the call throws, times out or is refused, the
+- **Fallback:** if `ApiKey` is missing, or the call throws or times out, the
   handler runs the keyword matcher and answers from that. Failures are logged at
   Warning with the correlation id, not sent to the System Administrator as a system
   error, and never shown as an error to the user. A refusal or "can't answer" from
-  Claude is an ordinary answer.
+  Claude is an ordinary answer, not a fallback.
 - **Model and cost:** the model id is configuration (`Assistant:Claude:Model`), default
   **`claude-sonnet-5-5`** (the user's choice), with `effort` set to `low` or `medium` for
   latency (its own default is `high`); one config value switches to `claude-opus-5-5`.
