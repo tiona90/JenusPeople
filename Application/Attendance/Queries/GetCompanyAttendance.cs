@@ -130,7 +130,7 @@ public class GetCompanyAttendance
                 recent,
                 issues)
             {
-                IssuePeople = issuePeople,
+                IssuePeople = SortForOutput(issuePeople),
             });
         }
 
@@ -181,13 +181,16 @@ public class GetCompanyAttendance
                 }
             }
 
-            return
-            [
-                .. notCheckedIn.OrderBy(p => p.EmployeeName, StringComparer.OrdinalIgnoreCase),
-                .. late.OrderBy(p => p.EmployeeName, StringComparer.OrdinalIgnoreCase),
-                .. overBreak.OrderBy(p => p.EmployeeName, StringComparer.OrdinalIgnoreCase),
-            ];
+            // Profile iteration order, as the old sentence loops used: the dashboard's
+            // "first three names" must not change. IssuePeople is sorted on output.
+            return [.. notCheckedIn, .. late, .. overBreak];
         }
+
+        private static List<AttendanceIssuePersonDto> SortForOutput(List<AttendanceIssuePersonDto> people) =>
+            people
+                .OrderBy(p => p.Kind switch { "not-checked-in" => 0, "late" => 1, _ => 2 })
+                .ThenBy(p => p.EmployeeName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         private sealed record Totals(int Total, int In, int Break, int Out, int Leave, int Minutes);
 

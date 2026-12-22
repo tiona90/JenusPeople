@@ -144,4 +144,23 @@ public class CompanyAttendanceIssuePeopleTests
         var over = Assert.Single(company.Issues, i => i.Title.Contains("over break allowance"));
         Assert.Equal("Owen Over (Engineering) · 30 min over", over.Detail);
     }
+
+    [Fact]
+    public async Task Sentences_keep_profile_order_while_IssuePeople_is_sorted_by_name()
+    {
+        using var db = World();
+        Person(db, "azed", "Zed Zulu", 1);
+        Person(db, "bamy", "Amy Alpha", 1);
+        Ev(db, "azed", Monday.AddHours(9).AddMinutes(20), AttendanceEventType.CheckIn);
+        Ev(db, "bamy", Monday.AddHours(9).AddMinutes(10), AttendanceEventType.CheckIn);
+        db.SaveChanges();
+
+        var company = await Run(db, MondayLate);
+
+        var late = Assert.Single(company.Issues, i => i.Title.Contains("late check-in"));
+        Assert.Equal("Lara Late (Engineering) · 40 min late · Amy Alpha (Engineering) · 10 min late · Zed Zulu (Engineering) · 20 min late", late.Detail);
+        Assert.Equal(
+            ["Amy Alpha", "Lara Late", "Zed Zulu"],
+            company.IssuePeople.Where(p => p.Kind == "late").Select(p => p.EmployeeName).ToArray());
+    }
 }
