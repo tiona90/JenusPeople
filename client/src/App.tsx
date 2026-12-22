@@ -33,7 +33,8 @@ import { keepConnected, reconnectPolicy } from './lib/notifications-hub'
 import { coalesce, keysForKinds } from './lib/notification-kinds'
 import { apiBaseUrl } from './lib/api/client'
 import { useStore } from './lib/mobx'
-import { LEAVE_AND_TIME_ROLES, SYSTEM_ADMINISTRATOR_ROLES, TASK_ROLES, isAdministrator } from './lib/roles'
+import AssistantPage from './components/assistant/AssistantPage'
+import { ASSISTANT_ROLES, LEAVE_AND_TIME_ROLES, SYSTEM_ADMINISTRATOR_ROLES, TASK_ROLES, isAdministrator } from './lib/roles'
 import TasksPage from './components/tasks/TasksPage'
 import Sidebar from './components/layout/Sidebar'
 import Topbar from './components/layout/Topbar'
@@ -313,6 +314,11 @@ const AppInner = observer(function AppInner() {
                             <Route path="/attendance" element={<AttendancePage />} />
                             <Route path="/team-attendance" element={<TeamAttendancePage />} />
                             <Route path="/attendance-management" element={<CompanyAttendancePage />} />
+                        </Route>
+
+                        {/* Assistant — answers an HR Administrator's questions about their departments. */}
+                        <Route element={<ProtectedRoute roles={[...ASSISTANT_ROLES]} />}>
+                            <Route path="/assistant" element={<AssistantPage />} />
                         </Route>
 
                         {/* Approved Projects (the Tasks page) — Managers and HR Administrators hand each other follow-ups. */}
