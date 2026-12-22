@@ -1,3 +1,4 @@
+using System.Globalization;
 using Application.AnnualLeaves.Commands;
 using Application.AnnualLeaves.Queries;
 using Application.Timesheets.Queries;
@@ -52,7 +53,8 @@ public sealed class PendingApprovalsIntent(AppDbContext context, ISender sender)
 
             rows.Add((l.CreatedAt, new AssistantItem(
                 l.EmployeeName,
-                $"Leave · {l.StartDate:ddd d MMM}–{l.EndDate:ddd d MMM} · {l.TotalDays} days",
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Leave · {l.StartDate:ddd d MMM}–{l.EndDate:ddd d MMM} · {l.TotalDays} {(l.TotalDays == 1 ? "day" : "days")}"),
                 "/leave-management")));
         }
 
@@ -63,7 +65,7 @@ public sealed class PendingApprovalsIntent(AppDbContext context, ISender sender)
 
             rows.Add((t.SubmittedAt ?? t.CreatedAt, new AssistantItem(
                 t.EmployeeName,
-                $"Timesheet · week of {t.PeriodStart:d MMM}",
+                string.Create(CultureInfo.InvariantCulture, $"Timesheet · week of {t.PeriodStart:d MMM}"),
                 "/timesheets-management")));
         }
 

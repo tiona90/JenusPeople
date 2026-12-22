@@ -21,15 +21,17 @@ public sealed class PersonBalanceIntent(ISender sender) : IAssistantIntent
             NowUtc = caller.NowUtc,
         }, ct);
 
-        // Every word asked for must start one of the name's words: "niko" (the matcher
-        // strips a trailing s) still finds "Nikos", and accents are folded by Normalise.
+        // Every word asked for must start one of the name's words, or do so once a trailing
+        // s is dropped ("marias" typed without its apostrophe still finds "Maria"); accents
+        // are folded by Normalise.
         var wanted = IntentMatcher.Normalise(argument).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var found = profiles
             .Where(p => p.DepartmentId is not null)
             .Where(p =>
             {
                 var words = IntentMatcher.Normalise(p.DisplayName).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                return wanted.Length > 0 && wanted.All(w => words.Any(n => n.StartsWith(w, StringComparison.Ordinal)));
+                return wanted.Length > 0 && wanted.All(w => words.Any(n => n.StartsWith(w, StringComparison.Ordinal)
+                    || (w.Length > 1 && w.EndsWith('s') && n.StartsWith(w[..^1], StringComparison.Ordinal))));
             })
             .OrderBy(p => p.DisplayName)
             .ToList();

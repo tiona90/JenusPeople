@@ -136,8 +136,8 @@ public class GetCompanyAttendance
 
         /// <summary>
         /// Who is behind the issue sentences, one row each: not checked in (only
-        /// when absences are reportable), late, over the break allowance. Kind
-        /// order, then name. <c>BuildIssues</c> words its late and over-break
+        /// when absences are reportable), late, over the break allowance, in profile
+        /// order (the DTO's <c>IssuePeople</c> is what is sorted, by <c>SortForOutput</c>). <c>BuildIssues</c> words its late and over-break
         /// sentences from these rows, so the two cannot disagree.
         /// </summary>
         private static List<AttendanceIssuePersonDto> BuildIssuePeople(

@@ -36,9 +36,10 @@ public sealed class AttendanceIssuesIntent(AppDbContext context, ISender sender)
             },
             "/attendance-management")).ToList();
 
-        var text = items.Count == 0
+        var distinct = people.Select(p => p.ProfileId).Distinct().Count();
+        var text = distinct == 0
             ? "Nobody is late, missing or over their break today."
-            : $"{items.Count} need a look today:";
+            : $"{distinct} {(distinct == 1 ? "needs" : "need")} a look today:";
         return new AssistantAnswer(Definition.Id, text, items, []);
     }
 }

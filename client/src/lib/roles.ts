@@ -45,15 +45,15 @@ export function isHrAdministrator(roles: readonly string[] | null | undefined): 
     return !!roles && roles.includes('HR Administrator')
 }
 
+/** Who opens the Assistant: the HR Administrator alone (v1; the endpoint is gated the same way). */
+export const ASSISTANT_ROLES: readonly UserRole[] = ['HR Administrator']
+
 /**
  * Who opens the Tasks page: the two department-scoped roles. An Employee has no
  * Tasks page — they meet the tasks handed to them in the timesheet editor's Task
  * column, which reads `GET /api/worktasks/timesheet-options` and so still needs
  * `WorkTasksController`'s wider `AppRoles.LeaveAndTimeRoles` gate.
  */
-/** Who opens the Assistant: the HR Administrator alone (v1; the endpoint is gated the same way). */
-export const ASSISTANT_ROLES: readonly UserRole[] = ['HR Administrator']
-
 export const TASK_ROLES: readonly UserRole[] = ['HR Administrator', 'Manager']
 
 /** Who runs tasks: the two department-scoped roles (`AppRoles.LeaveAndTimeDecisionRoles`). */

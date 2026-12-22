@@ -73,7 +73,7 @@ export default function AssistantPage() {
     }
 
     function onKeyDown(e: KeyboardEvent) {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
             send(draft)
         }
@@ -89,7 +89,7 @@ export default function AssistantPage() {
             </Box>
 
             <Box sx={{ flex: 1, width: '100%', maxWidth: 760, mx: 'auto', display: 'flex', flexDirection: 'column' }}>
-                <Stack spacing={2} sx={{ flex: 1, pb: 2 }}>
+                <Stack spacing={2} sx={{ flex: 1, pb: 2 }} aria-live="polite">
                     <Stack direction="row" spacing={1.5} alignItems="flex-start">
                         <SparkleAvatar />
                         <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, borderTopLeftRadius: 4, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>

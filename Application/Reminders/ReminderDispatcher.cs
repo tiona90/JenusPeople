@@ -299,7 +299,7 @@ public class ReminderDispatcher(
 
         if (withEmail.Count == 0)
         {
-            logger.LogInformation("late-submissions: nobody is expected to log the week of {WeekStart}; no notifications sent.", weekStart);
+            logger.LogInformation("late-submissions: nobody owes the week of {WeekStart}; no notifications sent.", weekStart);
             return;
         }
 
@@ -308,18 +308,12 @@ public class ReminderDispatcher(
             {
                 Email = p.Email!,
                 Name = (string?)p.DisplayName,
+                // OwedTimesheets lists only people who have not submitted, so a state exists.
                 State = p.Statuses.Count > 0
-                    ? TimesheetWeekState(p.Statuses)
+                    ? TimesheetWeekState(p.Statuses) ?? "it is still in draft"
                     : "it has not been started yet",
             })
-            .Where(p => p.State is not null)
             .ToList();
-
-        if (owing.Count == 0)
-        {
-            logger.LogInformation("late-submissions: everyone has submitted the week of {WeekStart}; no notifications sent.", weekStart);
-            return;
-        }
 
         var sent = 0;
         if (settings.EmailNotificationsEnabled)

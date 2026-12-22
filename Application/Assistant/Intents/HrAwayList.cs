@@ -1,3 +1,5 @@
+using System.Globalization;
+using Application.AnnualLeaves.DTOs;
 using Application.AnnualLeaves.Queries;
 using Application.Settings.Support;
 using MediatR;
@@ -48,11 +50,19 @@ internal static class HrAwayList
         var items = away
             .Select(l => new AssistantItem(
                 l.EmployeeName,
-                $"{l.DepartmentName} · {l.StartDate:ddd d MMM} – {l.EndDate:ddd d MMM}",
+                Subtitle(l),
                 "/leave-management"))
             .ToList();
 
-        var text = items.Count == 0 ? $"Nobody is away {whenLabel}." : $"{items.Count} away {whenLabel}";
+        // People, not leave rows: one person with two leaves in the window is one away.
+        var people = away.Select(l => l.EmployeeId).Distinct().Count();
+        var text = people == 0 ? $"Nobody is away {whenLabel}." : $"{people} away {whenLabel}";
         return new AssistantAnswer(intentId, text, items, []);
+    }
+
+    private static string Subtitle(AnnualLeaveDto l)
+    {
+        var dates = string.Create(CultureInfo.InvariantCulture, $"{l.StartDate:ddd d MMM} – {l.EndDate:ddd d MMM}");
+        return string.IsNullOrEmpty(l.DepartmentName) ? dates : $"{l.DepartmentName} · {dates}";
     }
 }

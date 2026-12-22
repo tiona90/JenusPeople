@@ -40,7 +40,7 @@ public static class HrIntentDefinitions
 
     public static readonly IntentDefinition AttendanceIssues = new(
         "attendance-issues",
-        "Today's attendance problems: late, not checked in, short days.",
+        "Today's attendance problems: late, not checked in or over their break.",
         "Who's late today?",
         ["late today", "hasnt checked in", "not checked in", "havent checked in", "checked in",
          "attendance issues", "attendance problems", "late", "no show"],

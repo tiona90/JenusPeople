@@ -135,6 +135,19 @@ public class LeaveIntentTests
     }
 
     [Fact]
+    public async Task Away_count_is_people_not_leave_rows()
+    {
+        using var db = await WorldAsync();
+        Leave(db, "L1", "u-a", "p-a", 1, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 12, 28), new DateTime(2026, 12, 28));
+        Leave(db, "L2", "u-a", "p-a", 1, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 12, 31), new DateTime(2026, 12, 31));
+        await db.SaveChangesAsync();
+
+        var answer = await Ask(db, "who is away next week");
+
+        Assert.Equal("1 away next week", answer.Text);
+    }
+
+    [Fact]
     public async Task Away_lists_say_so_when_nobody_is_away()
     {
         using var db = await WorldAsync();

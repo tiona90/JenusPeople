@@ -20,6 +20,11 @@ public class IntentMatcherTests
     [InlineData("How many days does Maria have left?", "person-balance", "maria")]
     [InlineData("balance for Nikos Papadopoulos", "person-balance", "nikos papadopoulos")]
     [InlineData("María's balance", "person-balance", "maria")]
+    [InlineData("What's Maria's leave balance?", "person-balance", "maria")]
+    [InlineData("What is Maria's balance", "person-balance", "maria")]
+    [InlineData("my balance", "person-balance", null)]
+    [InlineData("Andreas balance", "person-balance", "andreas")]
+    [InlineData("Andreas's balance", "person-balance", "andreas")]
     public void Message_goes_to_the_intent(string message, string id, string? argument)
     {
         var match = IntentMatcher.Match(message, HrIntentDefinitions.All);

@@ -28,7 +28,7 @@ public sealed class TimesheetsMissingIntent(AppDbContext context) : IAssistantIn
         var week = weekStart.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture);
         var text = items.Count == 0
             ? $"Everyone has submitted the week of {week}."
-            : $"{items.Count} haven't submitted the week of {week}.";
+            : $"{items.Count} {(items.Count == 1 ? "hasn't" : "haven't")} submitted the week of {week}.";
         return new AssistantAnswer(Definition.Id, text, items, []);
     }
 

@@ -43,7 +43,7 @@ public static class IntentMatcher
         }
 
         if (best is null) return null;
-        return new IntentMatch(best.Id, best.TakesPersonName ? ExtractName(normalised) : null);
+        return new IntentMatch(best.Id, best.TakesPersonName ? ExtractName(Normalise(Possessive.Replace(message, ""))) : null);
     }
 
     private static readonly Regex[] NamePatterns =
@@ -51,12 +51,18 @@ public static class IntentMatcher
         new(@"how many days does (.+) have", RegexOptions.Compiled),
         new(@"does (.+) days left", RegexOptions.Compiled),
         new(@"balance (?:for|of) (.+)", RegexOptions.Compiled),
-        new(@"(.+?)s? balance", RegexOptions.Compiled),
+        new(@"(.+) balance", RegexOptions.Compiled),
         new(@"days (?:left|remaining) (?:for|of) (.+)", RegexOptions.Compiled),
     ];
 
+    // "Maria's" reads as "Maria", while "Andreas" keeps its own s: the possessive is
+    // removed from the raw text, before Normalise drops the apostrophe.
+    private static readonly Regex Possessive = new(@"['’]s\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static readonly HashSet<string> LeadingFiller =
-        ["whats", "what", "show", "me", "get", "check", "tell", "the", "leave"];
+        ["whats", "what", "is", "show", "me", "my", "his", "her", "their", "get", "check", "tell", "the", "leave"];
+
+    private static readonly HashSet<string> TrailingFiller = ["left", "remaining", "leave", "annual", "holiday"];
 
     private static string? ExtractName(string normalised)
     {
@@ -67,7 +73,7 @@ public static class IntentMatcher
 
             var words = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             while (words.Count > 0 && LeadingFiller.Contains(words[0])) words.RemoveAt(0);
-            while (words.Count > 0 && words[^1] is "left" or "remaining") words.RemoveAt(words.Count - 1);
+            while (words.Count > 0 && TrailingFiller.Contains(words[^1])) words.RemoveAt(words.Count - 1);
             if (words.Count > 0) return string.Join(' ', words);
         }
         return null;
