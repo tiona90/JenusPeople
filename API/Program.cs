@@ -4,6 +4,7 @@ using API.Models;
 using API.Hubs;
 using API.BackgroundServices;
 using API.Services;
+using Application.Assistant;
 using Application.Core;
 using Application.Reminders;
 using Application.SystemErrors;
@@ -180,6 +181,9 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // 20 asks per minute per signed-in user (see AssistantRateLimit).
+    options.AddPolicy(AssistantRateLimit.PolicyName, AssistantRateLimit.GetPartition);
+
     // Stricter sliding-window for credential endpoints: 5 attempts per minute per IP,
     // split into 6 segments (~10s) so the cap glides instead of resetting at the minute mark.
     options.AddPolicy(AuthStrictPolicy, context =>
@@ -285,6 +289,8 @@ builder.Services.Configure<CookiePolicyOptions>(options =>
 
 builder.Services.AddMediatR(x =>
 x.RegisterServicesFromAssemblyContaining<GetAnnualLeaveList.Handler>());
+builder.Services.AddAssistantIntents();
+builder.Services.Configure<Application.Assistant.Claude.AssistantClaudeOptions>(builder.Configuration.GetSection("Assistant:Claude"));
 
 // Reminder scheduling: the dispatcher builds/sends each reminder's content; the
 // runner decides each tick which are due (org clock, Working Week, dedup in the
@@ -432,8 +438,12 @@ app.UseCors("ClientPolicy");
 // Policy configured with the other services above, so a test can resolve it
 // from the running host and assert what production actually applies.
 app.UseCookiePolicy();
-app.UseRateLimiter();
 app.UseAuthentication();
+// After authentication on purpose: the "assistant" policy partitions by user id, and
+// before it HttpContext.User is anonymous, which would silently make it per-IP.
+// A consequence, accepted: a request that is then refused with 429 has already been through
+// cookie authentication (a small cost, and it needs a valid cookie to be paid at all).
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();

@@ -63,6 +63,10 @@ public static class DependencyInjection
 
         services.AddScoped<ICurrentUserAccessor, CurrentUserAccessor>();
 
+        services.Configure<Infrastructure.Services.Assistant.AnthropicAssistantOptions>(configuration.GetSection(Infrastructure.Services.Assistant.AnthropicAssistantOptions.SectionName));
+        // AddSingleton (not TryAdd): this must win over the Application's NullAssistantModel in either order.
+        services.AddSingleton<IAssistantModel, Infrastructure.Services.Assistant.AnthropicAssistantModel>();
+
         return services;
     }
 }

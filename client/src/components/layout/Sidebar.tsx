@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { useLocation } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { observer } from 'mobx-react-lite'
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded'
 import AccessAlarmRoundedIcon from '@mui/icons-material/AccessAlarmRounded'
 import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded'
@@ -259,6 +260,7 @@ const Sidebar = observer(function Sidebar() {
             // and App.tsx gates the routes behind it the same way.
             ...(!isSystemAdminUser ? [
                 { kind: 'section', label: 'Leave & Time' } as NavEntry,
+                { kind: 'item', label: 'Assistant', icon: <AutoAwesomeRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToAssistant(), active: onPage('/assistant') } as NavEntry,
                 { kind: 'item', label: 'Leave Management', icon: <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamLeave(), active: onPage('/leave-management') } as NavEntry,
                 { kind: 'item', label: 'Attendance', icon: <ApartmentRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToCompanyAttendance(), active: onPage('/attendance-management') } as NavEntry,
                 { kind: 'item', label: 'Approve Timesheets', icon: <AccessTimeRoundedIcon sx={{ fontSize: 18 }} />, onClick: () => uiStore.navigateToTeamTimesheets(), active: onPage('/timesheets-management') } as NavEntry,

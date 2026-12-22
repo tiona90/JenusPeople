@@ -1,5 +1,6 @@
 import { makeAutoObservable, runInAction } from 'mobx'
 import { getCurrentUser, login, logout } from '../api'
+import { clearAllAssistantConversations } from '../assistant-conversations'
 import type { LoginRequest, UserInfo } from '../types'
 
 class AuthStore {
@@ -65,6 +66,7 @@ class AuthStore {
      * route guard then shows the sign-in screen.
      */
     expireSession() {
+        clearAllAssistantConversations()
         this.user = null
         this.hasCheckedAuth = true
     }
@@ -73,6 +75,8 @@ class AuthStore {
         try {
             await logout()
         } finally {
+            // Saved assistant answers hold HR data: they do not outlive the session.
+            clearAllAssistantConversations()
             runInAction(() => {
                 this.user = null
                 this.hasCheckedAuth = true

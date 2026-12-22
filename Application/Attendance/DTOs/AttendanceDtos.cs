@@ -177,6 +177,20 @@ public record UserPresenceDto(
     DateTime? LastActivityAt,
     bool IsAutoBreak);
 
+/// <summary>
+/// One person behind a company attendance issue. <c>Kind</c> is
+/// "not-checked-in", "late" (<c>Minutes</c> = minutes late) or "over-break"
+/// (<c>Minutes</c> = minutes over the allowance).
+/// </summary>
+public sealed record AttendanceIssuePersonDto(
+    string ProfileId,
+    string UserId,
+    string EmployeeName,
+    string DepartmentName,
+    string Kind,
+    DateTime? CheckInAt,
+    int? Minutes);
+
 public record CompanyAttendanceDto(
     int Total,
     int In,
@@ -187,4 +201,7 @@ public record CompanyAttendanceDto(
     int AvgMinutesToday,
     List<DeptAttendanceDto> Departments,
     List<RecentActivityDto> Recent,
-    List<IssueDto> Issues);
+    List<IssueDto> Issues)
+{
+    public List<AttendanceIssuePersonDto> IssuePeople { get; init; } = [];
+}

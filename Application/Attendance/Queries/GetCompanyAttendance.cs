@@ -115,7 +115,8 @@ public class GetCompanyAttendance
                 context, profileIds, today.AddDays(-ShortDayDigest.LookBackDays), today, now, cancellationToken);
             var shortDays = await ShortDayDigest.BuildAsync(context, profiles, hours, now, cancellationToken);
 
-            var issues = BuildIssues(profiles, stateByProfileId, onLeave, departments, totals, schedule, shortDays, reportAbsences, now);
+            var issuePeople = BuildIssuePeople(profiles, todayByEmployee, stateByProfileId, onLeave, schedule, reportAbsences, now);
+            var issues = BuildIssues(profiles, stateByProfileId, onLeave, departments, totals, schedule, shortDays, issuePeople, reportAbsences);
 
             return Result<CompanyAttendanceDto>.Success(new CompanyAttendanceDto(
                 totals.Total,
@@ -127,8 +128,69 @@ public class GetCompanyAttendance
                 avgMinutesAll,
                 departments,
                 recent,
-                issues));
+                issues)
+            {
+                IssuePeople = SortForOutput(issuePeople),
+            });
         }
+
+        /// <summary>
+        /// Who is behind the issue sentences, one row each: not checked in (only
+        /// when absences are reportable), late, over the break allowance, in profile
+        /// order (the DTO's <c>IssuePeople</c> is what is sorted, by <c>SortForOutput</c>). <c>BuildIssues</c> words its late and over-break
+        /// sentences from these rows, so the two cannot disagree.
+        /// </summary>
+        private static List<AttendanceIssuePersonDto> BuildIssuePeople(
+            List<EmployeeProfile> profiles,
+            Dictionary<string, List<AttendanceEvent>> todayByEmployee,
+            Dictionary<string, AttendanceDayState> stateByProfileId,
+            HashSet<string> onLeave,
+            WorkingDaySchedule schedule,
+            bool reportAbsences,
+            DateTime now)
+        {
+            var notCheckedIn = new List<AttendanceIssuePersonDto>();
+            var late = new List<AttendanceIssuePersonDto>();
+            var overBreak = new List<AttendanceIssuePersonDto>();
+
+            foreach (var profile in profiles)
+            {
+                if (onLeave.Contains(profile.Id)) continue;
+
+                var name = AttendanceDay.DisplayNameOf(profile);
+                var department = profile.Department?.Name ?? "Unassigned";
+                var state = stateByProfileId[profile.Id];
+                var checkIn = AttendanceDay.AsUtcNullable(state.CheckInAt);
+
+                if (reportAbsences && !todayByEmployee.ContainsKey(profile.Id))
+                {
+                    notCheckedIn.Add(new AttendanceIssuePersonDto(
+                        profile.Id, profile.UserId, name, department, "not-checked-in", null, null));
+                }
+
+                if (state.CheckInAt is { } checkInAt && schedule.IsLate(checkInAt))
+                {
+                    late.Add(new AttendanceIssuePersonDto(
+                        profile.Id, profile.UserId, name, department, "late", checkIn, schedule.MinutesLate(checkInAt)));
+                }
+
+                if (schedule.BreakVariance(state, now) is { } variance && variance > 0)
+                {
+                    overBreak.Add(new AttendanceIssuePersonDto(
+                        profile.Id, profile.UserId, name, department, "over-break", checkIn, variance));
+                }
+            }
+
+            // Profile iteration order, as the old sentence loops used: the dashboard's
+            // "first three names" must not change. IssuePeople is sorted on output.
+            return [.. notCheckedIn, .. late, .. overBreak];
+        }
+
+        private static List<AttendanceIssuePersonDto> SortForOutput(List<AttendanceIssuePersonDto> people) =>
+            people
+                .OrderBy(p => p.Kind switch { "not-checked-in" => 0, "late" => 1, _ => 2 })
+                .ThenBy(p => p.EmployeeName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         private sealed record Totals(int Total, int In, int Break, int Out, int Leave, int Minutes);
 
@@ -333,8 +395,8 @@ public class GetCompanyAttendance
             Totals totals,
             WorkingDaySchedule schedule,
             ShortDayDigest.Digest? shortDays,
-            bool reportAbsences,
-            DateTime now)
+            List<AttendanceIssuePersonDto> issuePeople,
+            bool reportAbsences)
         {
             var issues = new List<IssueDto>();
 
@@ -352,19 +414,10 @@ public class GetCompanyAttendance
             }
 
             // 2) Late check-ins, reported as minutes past the configured start.
-            var lateNames = new List<string>();
-            foreach (var profile in profiles)
-            {
-                if (onLeave.Contains(profile.Id)) continue;
-
-                var state = stateByProfileId[profile.Id];
-                if (state.CheckInAt is not { } checkInAt) continue;
-                if (!schedule.IsLate(checkInAt)) continue;
-
-                var lateMinutes = schedule.MinutesLate(checkInAt);
-                var department = profile.Department?.Name ?? "Unassigned";
-                lateNames.Add($"{AttendanceDay.DisplayNameOf(profile)} ({department}) · {lateMinutes} min late");
-            }
+            var lateNames = issuePeople
+                .Where(p => p.Kind == "late")
+                .Select(p => $"{p.EmployeeName} ({p.DepartmentName}) · {p.Minutes} min late")
+                .ToList();
 
             if (lateNames.Count > 0)
             {
@@ -392,17 +445,10 @@ public class GetCompanyAttendance
             //    break (WorkingDaySchedule.BreakVariance), a running break included.
             //    Under is not an issue: the panel flags what needs attention, and
             //    the team board is where a short break shows.
-            var overBreak = new List<string>();
-            foreach (var profile in profiles)
-            {
-                if (onLeave.Contains(profile.Id)) continue;
-
-                var state = stateByProfileId[profile.Id];
-                if (schedule.BreakVariance(state, now) is not { } variance || variance <= 0) continue;
-
-                var department = profile.Department?.Name ?? "Unassigned";
-                overBreak.Add($"{AttendanceDay.DisplayNameOf(profile)} ({department}) · {variance} min over");
-            }
+            var overBreak = issuePeople
+                .Where(p => p.Kind == "over-break")
+                .Select(p => $"{p.EmployeeName} ({p.DepartmentName}) · {p.Minutes} min over")
+                .ToList();
 
             if (overBreak.Count > 0)
             {

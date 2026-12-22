@@ -279,3 +279,15 @@ describe("A Manager's menu follows the dashboard switch", () => {
         expect(screen.getByText('Team Attendance').closest('[aria-current]')).toHaveAttribute('aria-current', 'page')
     })
 })
+
+describe('The Assistant is offered to HR Administrators only', () => {
+    it.each([
+        ['HR Administrator', true],
+        ['System Administrator', false],
+        ['Manager', false],
+        ['Employee', false],
+    ])('%s sees Assistant: %s', (role, shown) => {
+        renderSidebarAs({ ...EMPLOYEE, roles: [role] as UserInfo['roles'] })
+        expect(screen.queryByText('Assistant') != null).toBe(shown)
+    })
+})

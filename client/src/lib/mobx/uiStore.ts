@@ -125,6 +125,7 @@ class UiStore {
     navigateToAttendance() { this.go('/attendance') }
     navigateToTeamAttendance() { this.go('/team-attendance') }
     navigateToCompanyAttendance() { this.go('/attendance-management') }
+    navigateToAssistant() { this.go('/assistant') }
     navigateToTasks() { this.go('/approved-projects') }
 
     consumePendingWeekStart(): string | null {
