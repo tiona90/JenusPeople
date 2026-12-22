@@ -12,6 +12,9 @@ public static class AssistantRegistration
     /// </summary>
     public static IServiceCollection AddAssistantIntents(this IServiceCollection services)
     {
+        services.AddScoped<IAssistantIntent, Intents.PendingApprovalsIntent>();
+        services.AddScoped<IAssistantIntent, Intents.AwayTodayIntent>();
+        services.AddScoped<IAssistantIntent, Intents.AwayNextWeekIntent>();
         return services;
     }
 }

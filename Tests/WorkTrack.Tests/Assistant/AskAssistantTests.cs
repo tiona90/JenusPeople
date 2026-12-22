@@ -1,5 +1,6 @@
 using Application.Assistant;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace WorkTrack.Tests.Assistant;
@@ -19,6 +20,7 @@ public class AskAssistantTests
     private static IServiceProvider Host(Persistence.AppDbContext db) =>
         AssistantTestHost.Create(db, s =>
         {
+            s.RemoveAll<IAssistantIntent>();
             s.AddScoped<IAssistantIntent>(_ => new FakeIntent(First));
             s.AddScoped<IAssistantIntent>(_ => new FakeIntent(Second));
         });
