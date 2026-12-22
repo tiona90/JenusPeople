@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -6,29 +6,46 @@ import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogTitle from '@mui/material/DialogTitle'
+import Drawer from '@mui/material/Drawer'
+import IconButton from '@mui/material/IconButton'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import ListItemButton from '@mui/material/ListItemButton'
+import ListItemText from '@mui/material/ListItemText'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 import { askAssistant, getAssistantStatus, getAssistantSuggestions } from '../../lib/api'
-import type { AssistantAnswer, AssistantHistoryTurn } from '../../lib/api'
+import type { AssistantHistoryTurn } from '../../lib/api'
 import { useStore } from '../../lib/mobx'
+import {
+    appendTurn, createConversation, deleteConversation, formatWhen, loadConversations, saveConversations, trimConversations,
+} from '../../lib/assistant-conversations'
+import type { Conversation, Turn } from '../../lib/assistant-conversations'
 
 /**
  * The HR Assistant: ask in plain words what is waiting, who is away, whose balance is low,
- * who is late and whose timesheet is missing. The conversation lives in this component only.
- * Everything the server sends — including names it echoes back from the question — is
- * rendered as plain text, never as HTML.
+ * who is late and whose timesheet is missing. Conversations are kept in this browser only
+ * (see lib/assistant-conversations). Everything the server sends — including names it echoes
+ * back from the question — is rendered as plain text, never as HTML.
  */
 const MAX_LENGTH = 500
 const HISTORY_TURNS = 10
 const HISTORY_TEXT = 500
+const nowMs = () => Date.now()
 const ERROR_TEXT = "Sorry, I couldn't answer that. Please try again."
-
-type Turn =
-    | { id: number; from: 'user'; text: string }
-    | { id: number; from: 'assistant'; text: string; items: AssistantAnswer['items'] }
 
 // The turns so far as the server wants them: oldest first, no error bubbles, no leading assistant turn,
 // the last HISTORY_TURNS, each cut to HISTORY_TEXT characters.
@@ -48,15 +65,27 @@ function SparkleAvatar() {
     )
 }
 
+type Confirm = { kind: 'one'; id: string } | { kind: 'all' } | null
+
 export default function AssistantPage() {
     const { authStore } = useStore()
     const navigate = useNavigate()
+    const theme = useTheme()
+    const wide = useMediaQuery(theme.breakpoints.up('md'))
     const firstName = (authStore.user?.displayName ?? '').trim().split(/\s+/)[0]
-    const [turns, setTurns] = useState<Turn[]>([])
+    const userId = authStore.user?.id ?? ''
+    const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations(userId))
+    // null is a new chat that has no question yet and so is not in the list.
+    const [activeId, setActiveId] = useState<string | null>(null)
+    const [pendingId, setPendingId] = useState<string | null>(null)
     const [draft, setDraft] = useState('')
     const [answerChips, setAnswerChips] = useState<string[] | null>(null)
-    const nextId = useRef(1)
-    const endRef = useRef<HTMLDivElement>(null)
+    const [historyOpen, setHistoryOpen] = useState(false)
+    const [confirm, setConfirm] = useState<Confirm>(null)
+    const scrollerRef = useRef<HTMLDivElement>(null)
+    const scrollBehavior = useRef<ScrollBehavior>('smooth')
+
+    const turns = useMemo(() => conversations.find((c) => c.id === activeId)?.turns ?? [], [conversations, activeId])
 
     const { data: suggestions = [] } = useQuery({ queryKey: ['assistant', 'suggestions'], queryFn: getAssistantSuggestions })
 
@@ -64,28 +93,77 @@ export default function AssistantPage() {
     const { data: status } = useQuery({ queryKey: ['assistant', 'status'], queryFn: getAssistantStatus, retry: false })
 
     const ask = useMutation({
-        mutationFn: ({ message, history }: { message: string; history: AssistantHistoryTurn[] }) => askAssistant(message, history),
-        onSuccess: (answer) => {
-            setTurns((t) => [...t, { id: nextId.current++, from: 'assistant', text: answer.text, items: answer.items ?? [] }])
+        mutationFn: ({ message, history }: { message: string; history: AssistantHistoryTurn[]; conversationId: string }) => askAssistant(message, history),
+        onSuccess: (answer, vars) => {
+            setConversations((l) => appendTurn(l, vars.conversationId, { from: 'assistant', text: answer.text, items: answer.items ?? [] }, nowMs()))
             // An answer that offers its own follow-ups (an unknown question does) replaces the opening chips.
-            setAnswerChips(answer.suggestions?.length ? answer.suggestions : null)
+            if (vars.conversationId === activeIdRef.current) setAnswerChips(answer.suggestions?.length ? answer.suggestions : null)
         },
-        onError: () => {
-            setTurns((t) => [...t, { id: nextId.current++, from: 'assistant', text: ERROR_TEXT, items: [] }])
+        onError: (_e, vars) => {
+            setConversations((l) => appendTurn(l, vars.conversationId, { from: 'assistant', text: ERROR_TEXT, items: [] }, nowMs()))
         },
+        onSettled: () => setPendingId(null),
     })
 
+    const activeIdRef = useRef(activeId)
+    useEffect(() => { activeIdRef.current = activeId }, [activeId])
+
+    useEffect(() => { saveConversations(userId, conversations) }, [userId, conversations])
+
+    const thinking = ask.isPending && pendingId === activeId
+
+    // Chat behaviour: the list scrolls inside the card and follows new messages. Only a new message,
+    // the thinking indicator or opening another conversation moves it, so reading back up is left alone.
     useEffect(() => {
-        endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' })
-    }, [turns.length, ask.isPending])
+        const el = scrollerRef.current
+        if (!el) return
+        const top = el.scrollHeight
+        if (typeof el.scrollTo === 'function') el.scrollTo({ top, behavior: scrollBehavior.current })
+        else el.scrollTop = top
+        scrollBehavior.current = 'smooth'
+    }, [turns.length, thinking, activeId])
 
     function send(raw: string) {
         const message = raw.trim()
         if (!message || ask.isPending) return
         const history = buildHistory(turns)
-        setTurns((t) => [...t, { id: nextId.current++, from: 'user', text: message }])
+        const now = nowMs()
+        let conversationId = activeId
+        if (conversationId == null) {
+            const created = createConversation({ from: 'user', text: message }, now)
+            conversationId = created.id
+            setConversations((l) => trimConversations([created, ...l]))
+            setActiveId(created.id)
+        } else {
+            setConversations((l) => appendTurn(l, conversationId as string, { from: 'user', text: message }, now))
+        }
+        setPendingId(conversationId)
         setDraft('')
-        ask.mutate({ message, history })
+        ask.mutate({ message, history, conversationId })
+    }
+
+    function openConversation(id: string) {
+        scrollBehavior.current = 'auto'
+        setActiveId(id)
+        setAnswerChips(null)
+        setHistoryOpen(false)
+    }
+
+    function newChat() {
+        setActiveId(null)
+        setAnswerChips(null)
+        setHistoryOpen(false)
+    }
+
+    function confirmed() {
+        if (confirm?.kind === 'one') {
+            setConversations((l) => deleteConversation(l, confirm.id))
+            if (activeId === confirm.id) newChat()
+        } else if (confirm?.kind === 'all') {
+            setConversations([])
+            newChat()
+        }
+        setConfirm(null)
     }
 
     function onKeyDown(e: KeyboardEvent) {
@@ -97,108 +175,182 @@ export default function AssistantPage() {
 
     const chips = answerChips ?? suggestions
 
-    return (
-        <Box sx={{ minHeight: 'calc(100vh - 120px)', display: 'flex', flexDirection: 'column', bgcolor: 'action.hover', borderRadius: 3, p: { xs: 2, md: 3 } }}>
-            <Box sx={{ mb: 2 }}>
-                <Typography variant="h5" sx={{ fontWeight: 700 }}>Assistant</Typography>
-                <Typography variant="body2" color="text.secondary">Ask about your departments' leave, attendance and timesheets.</Typography>
+    const historyPanel = (
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>History</Typography>
+                {conversations.length > 0 && (
+                    <Button size="small" color="inherit" onClick={() => setConfirm({ kind: 'all' })} sx={{ textTransform: 'none', color: 'text.secondary' }}>Clear all</Button>
+                )}
+            </Stack>
+            <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={newChat} sx={{ textTransform: 'none', fontWeight: 600, mb: 1.5 }}>New chat</Button>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                {conversations.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">Your conversations will show up here.</Typography>
+                ) : (
+                    <List dense disablePadding aria-label="Conversations">
+                        {conversations.map((c) => (
+                            <ListItem
+                                key={c.id}
+                                disablePadding
+                                secondaryAction={
+                                    <IconButton edge="end" size="small" aria-label={`Delete conversation ${c.title}`} onClick={() => setConfirm({ kind: 'one', id: c.id })}>
+                                        <DeleteOutlineRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                }
+                            >
+                                <ListItemButton selected={c.id === activeId} onClick={() => openConversation(c.id)} sx={{ borderRadius: 2, pr: 6 }}>
+                                    <ListItemText
+                                        primary={c.title}
+                                        secondary={formatWhen(c.updatedAt)}
+                                        slotProps={{ primary: { noWrap: true, sx: { fontWeight: c.id === activeId ? 700 : 500 } } }}
+                                    />
+                                </ListItemButton>
+                            </ListItem>
+                        ))}
+                    </List>
+                )}
             </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>Saved on this device only.</Typography>
+        </Box>
+    )
 
-            <Box sx={{ flex: 1, width: '100%', maxWidth: 760, mx: 'auto', display: 'flex', flexDirection: 'column' }}>
-                <Stack spacing={2} sx={{ flex: 1, pb: 2 }} aria-live="polite">
-                    <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                        <SparkleAvatar />
-                        <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, borderTopLeftRadius: 4, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>
-                            <Typography variant="body2">
-                                {`Hi ${firstName}. I can tell you what's waiting for you, who's away, whose balance is low, who's late today and whose timesheet is missing.`}
-                            </Typography>
-                        </Box>
+    return (
+        <Box sx={{ height: 'calc(100vh - 120px)', minHeight: 480, display: 'flex', flexDirection: 'column', bgcolor: 'action.hover', borderRadius: 3, p: { xs: 2, md: 3 } }}>
+            <Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={{ mb: 2 }}>
+                <Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>Assistant</Typography>
+                    <Typography variant="body2" color="text.secondary">Ask about your departments' leave, attendance and timesheets.</Typography>
+                </Box>
+                {!wide && (
+                    <Stack direction="row" spacing={1}>
+                        <Button size="small" variant="outlined" startIcon={<AddRoundedIcon />} onClick={newChat} sx={{ textTransform: 'none' }}>New chat</Button>
+                        <Button size="small" variant="outlined" startIcon={<HistoryRoundedIcon />} onClick={() => setHistoryOpen(true)} sx={{ textTransform: 'none' }}>History</Button>
                     </Stack>
+                )}
+            </Stack>
 
-                    {turns.map((turn) =>
-                        turn.from === 'user' ? (
-                            <Box key={turn.id} sx={{ alignSelf: 'flex-end', bgcolor: 'primary.main', color: 'primary.contrastText', borderRadius: 3, px: 2, py: 1.25, maxWidth: '85%' }}>
-                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{turn.text}</Typography>
-                            </Box>
-                        ) : (
-                            <Stack key={turn.id} direction="row" spacing={1.5} alignItems="flex-start">
+            <Box sx={{ flex: 1, minHeight: 0, width: '100%', maxWidth: 1100, mx: 'auto', display: 'flex', gap: 2, justifyContent: 'center' }}>
+                <Box sx={{ flex: 1, minWidth: 0, maxWidth: 760, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    <Box ref={scrollerRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pb: 2, pr: 0.5 }}>
+                        <Stack spacing={2} aria-live="polite">
+                            <Stack direction="row" spacing={1.5} alignItems="flex-start">
                                 <SparkleAvatar />
-                                <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>
-                                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{turn.text}</Typography>
-                                    {turn.items.length > 0 && (
-                                        <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
-                                            {turn.items.map((item, i) => (
-                                                <Box component="li" key={i} sx={{ py: 0.5, borderTop: i === 0 ? 'none' : 1, borderColor: 'divider' }}>
-                                                    {item.link ? (
-                                                        <Box
-                                                            component="button"
-                                                            type="button"
-                                                            onClick={() => navigate(item.link as string)}
-                                                            sx={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%', '&:hover .item-title': { textDecoration: 'underline' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main' } }}
-                                                        >
-                                                            <Typography className="item-title" variant="body2" sx={{ fontWeight: 600, color: 'primary.main', overflowWrap: 'anywhere' }}>{item.title}</Typography>
-                                                            {item.subtitle && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{item.subtitle}</Typography>}
-                                                        </Box>
-                                                    ) : (
-                                                        <>
-                                                            <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{item.title}</Typography>
-                                                            {item.subtitle && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{item.subtitle}</Typography>}
-                                                        </>
-                                                    )}
-                                                </Box>
-                                            ))}
-                                        </Box>
-                                    )}
+                                <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, borderTopLeftRadius: 4, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>
+                                    <Typography variant="body2">
+                                        {`Hi ${firstName}. I can tell you what's waiting for you, who's away, whose balance is low, who's late today and whose timesheet is missing.`}
+                                    </Typography>
                                 </Box>
                             </Stack>
-                        ),
-                    )}
 
-                    {ask.isPending && (
-                        <Stack direction="row" spacing={1.5} alignItems="center" data-testid="assistant-typing">
-                            <SparkleAvatar />
-                            <Typography variant="body2" color="text.secondary">Thinking…</Typography>
+                            {turns.map((turn) =>
+                                turn.from === 'user' ? (
+                                    <Box key={turn.id} sx={{ alignSelf: 'flex-end', bgcolor: 'primary.main', color: 'primary.contrastText', borderRadius: 3, px: 2, py: 1.25, maxWidth: '85%' }}>
+                                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{turn.text}</Typography>
+                                    </Box>
+                                ) : (
+                                    <Stack key={turn.id} direction="row" spacing={1.5} alignItems="flex-start">
+                                        <SparkleAvatar />
+                                        <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>
+                                            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{turn.text}</Typography>
+                                            {turn.items.length > 0 && (
+                                                <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+                                                    {turn.items.map((item, i) => (
+                                                        <Box component="li" key={i} sx={{ py: 0.5, borderTop: i === 0 ? 'none' : 1, borderColor: 'divider' }}>
+                                                            {item.link ? (
+                                                                <Box
+                                                                    component="button"
+                                                                    type="button"
+                                                                    onClick={() => navigate(item.link as string)}
+                                                                    sx={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%', '&:hover .item-title': { textDecoration: 'underline' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main' } }}
+                                                                >
+                                                                    <Typography className="item-title" variant="body2" sx={{ fontWeight: 600, color: 'primary.main', overflowWrap: 'anywhere' }}>{item.title}</Typography>
+                                                                    {item.subtitle && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{item.subtitle}</Typography>}
+                                                                </Box>
+                                                            ) : (
+                                                                <>
+                                                                    <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{item.title}</Typography>
+                                                                    {item.subtitle && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{item.subtitle}</Typography>}
+                                                                </>
+                                                            )}
+                                                        </Box>
+                                                    ))}
+                                                </Box>
+                                            )}
+                                        </Box>
+                                    </Stack>
+                                ),
+                            )}
+
+                            {thinking && (
+                                <Stack direction="row" spacing={1.5} alignItems="center" data-testid="assistant-typing">
+                                    <SparkleAvatar />
+                                    <Typography variant="body2" color="text.secondary">Thinking…</Typography>
+                                </Stack>
+                            )}
                         </Stack>
-                    )}
-                    <div ref={endRef} />
-                </Stack>
+                    </Box>
 
-                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
-                    {chips.map((s) => (
-                        <Chip key={s} label={s} variant="outlined" onClick={() => send(s)} disabled={ask.isPending} sx={{ bgcolor: 'background.paper', borderRadius: 99 }} />
-                    ))}
-                </Stack>
-
-                <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, boxShadow: 1, p: 1.5 }}>
-                    <TextField
-                        multiline
-                        minRows={2}
-                        maxRows={6}
-                        fullWidth
-                        variant="standard"
-                        placeholder="Ask about approvals, absences, balances, attendance or timesheets…"
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={onKeyDown}
-                        slotProps={{
-                            htmlInput: { maxLength: MAX_LENGTH, 'aria-label': 'Message' },
-                            input: { disableUnderline: true },
-                        }}
-                    />
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1 }}>
-                        <Typography variant="caption" color="text.secondary">Answers use your departments' data in WorkTrack.{status?.claude ? ' Questions are processed by Claude.' : ''}</Typography>
-                        <Button
-                            variant="contained"
-                            endIcon={<SendRoundedIcon />}
-                            disabled={!draft.trim() || ask.isPending}
-                            onClick={() => send(draft)}
-                            sx={{ borderRadius: 99, textTransform: 'none', fontWeight: 600 }}
-                        >
-                            Send
-                        </Button>
+                    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
+                        {chips.map((s) => (
+                            <Chip key={s} label={s} variant="outlined" onClick={() => send(s)} disabled={ask.isPending} sx={{ bgcolor: 'background.paper', borderRadius: 99 }} />
+                        ))}
                     </Stack>
+
+                    <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, boxShadow: 1, p: 1.5 }}>
+                        <TextField
+                            multiline
+                            minRows={2}
+                            maxRows={6}
+                            fullWidth
+                            variant="standard"
+                            placeholder="Ask about approvals, absences, balances, attendance or timesheets…"
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={onKeyDown}
+                            slotProps={{
+                                htmlInput: { maxLength: MAX_LENGTH, 'aria-label': 'Message' },
+                                input: { disableUnderline: true },
+                            }}
+                        />
+                        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1 }}>
+                            <Typography variant="caption" color="text.secondary">Answers use your departments' data in WorkTrack.{status?.claude ? ' Questions are processed by Claude.' : ''}</Typography>
+                            <Button
+                                variant="contained"
+                                endIcon={<SendRoundedIcon />}
+                                disabled={!draft.trim() || ask.isPending}
+                                onClick={() => send(draft)}
+                                sx={{ borderRadius: 99, textTransform: 'none', fontWeight: 600 }}
+                            >
+                                Send
+                            </Button>
+                        </Stack>
+                    </Box>
                 </Box>
+
+                {wide && (
+                    <Box component="aside" aria-label="Conversation history" sx={{ width: 300, flexShrink: 0, bgcolor: 'background.paper', borderRadius: 3, boxShadow: 1, p: 2, minHeight: 0 }}>
+                        {historyPanel}
+                    </Box>
+                )}
             </Box>
+
+            {!wide && (
+                <Drawer anchor="right" open={historyOpen} onClose={() => setHistoryOpen(false)} slotProps={{ paper: { sx: { width: 'min(320px, 90vw)', p: 2 } } }}>
+                    {historyPanel}
+                </Drawer>
+            )}
+
+            <Dialog open={confirm != null} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth>
+                <DialogTitle>{confirm?.kind === 'all' ? 'Clear all conversations?' : 'Delete this conversation?'}</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>This removes {confirm?.kind === 'all' ? 'every saved conversation' : 'it'} from this device. It cannot be undone.</DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirm(null)}>Cancel</Button>
+                    <Button color="error" onClick={confirmed}>{confirm?.kind === 'all' ? 'Clear all' : 'Delete'}</Button>
+                </DialogActions>
+            </Dialog>
         </Box>
     )
 }

@@ -1,18 +1,28 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AssistantPage from './AssistantPage'
 
 vi.mock('../../lib/api', () => ({ askAssistant: vi.fn(), getAssistantSuggestions: vi.fn(), getAssistantStatus: vi.fn() }))
-vi.mock('../../lib/mobx', () => ({ useStore: () => ({ authStore: { user: { displayName: 'Helen Hr' } } }) }))
+vi.mock('../../lib/mobx', () => ({ useStore: () => ({ authStore: { user: { id: 'u1', displayName: 'Helen Hr' } } }) }))
+
+const scrollTo = vi.fn()
+
+// The history panel sits beside the chat from the md breakpoint up; below it, behind a History button.
+function setWide(wide: boolean) {
+    window.matchMedia = ((query: string) => ({
+        matches: wide, media: query, onchange: null, addListener: () => {}, removeListener: () => {},
+        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+}
 
 const api = vi.mocked(await import('../../lib/api'))
 
 const INPUT = 'Ask about approvals, absences, balances, attendance or timesheets…'
 
 function renderPage() {
-    window.HTMLElement.prototype.scrollIntoView = vi.fn()
+    window.HTMLElement.prototype.scrollTo = scrollTo as unknown as typeof window.HTMLElement.prototype.scrollTo
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
         <MemoryRouter initialEntries={['/assistant']}>
@@ -28,6 +38,8 @@ function renderPage() {
 
 beforeEach(() => {
     vi.clearAllMocks()
+    window.localStorage.clear()
+    setWide(true)
     api.getAssistantSuggestions.mockResolvedValue(['Who is away today?', 'What is waiting for me?'])
     api.getAssistantStatus.mockResolvedValue({ claude: false })
 })
@@ -184,5 +196,122 @@ describe('Assistant page', () => {
         await waitFor(() => expect(api.getAssistantStatus).toHaveBeenCalled())
         expect(screen.getByText("Answers use your departments' data in WorkTrack.")).toBeInTheDocument()
         expect(screen.queryByText(/processed by Claude/)).not.toBeInTheDocument()
+    })
+})
+
+describe('Assistant conversations', () => {
+    const answer = (text: string) => ({ intent: 'x', text, items: [], suggestions: [] })
+
+    async function askOne(text: string) {
+        const input = screen.getByPlaceholderText(INPUT)
+        fireEvent.change(input, { target: { value: text } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+        await waitFor(() => expect(input).toHaveValue(''))
+    }
+
+    it('New chat starts empty and keeps the old conversation in the list', async () => {
+        api.askAssistant.mockResolvedValue(answer('Answer one'))
+        renderPage()
+        await askOne('First topic')
+        await screen.findByText('Answer one')
+        fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+        expect(screen.queryByText('Answer one')).not.toBeInTheDocument()
+        expect(screen.getByText('Saved on this device only.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^First topic/ })).toBeInTheDocument()
+    })
+
+    it('reopening restores the messages and sends that conversation\'s history', async () => {
+        api.askAssistant.mockResolvedValue(answer('Answer one'))
+        renderPage()
+        await askOne('First topic')
+        await screen.findByText('Answer one')
+        fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+        api.askAssistant.mockResolvedValue(answer('Other answer'))
+        await askOne('Second topic')
+        await screen.findByText('Other answer')
+        fireEvent.click(screen.getByRole('button', { name: /^First topic/ }))
+        expect(await screen.findByText('Answer one')).toBeInTheDocument()
+        expect(screen.queryByText('Other answer')).not.toBeInTheDocument()
+        await askOne('Follow up')
+        await waitFor(() => expect(api.askAssistant).toHaveBeenLastCalledWith('Follow up', [
+            { role: 'user', text: 'First topic' },
+            { role: 'assistant', text: 'Answer one' },
+        ]))
+    })
+
+    it('loads saved conversations for the signed-in user and survives corrupt storage', async () => {
+        window.localStorage.setItem('assistant-conversations:u1', '{broken')
+        renderPage()
+        expect(screen.getByText('Your conversations will show up here.')).toBeInTheDocument()
+    })
+
+    it('deletes one conversation after confirming, and clears all', async () => {
+        api.askAssistant.mockResolvedValue(answer('A'))
+        renderPage()
+        await askOne('Topic A')
+        await screen.findByText('A')
+        fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+        await askOne('Topic B')
+        await waitFor(() => expect(screen.getAllByText('A').length).toBeGreaterThan(0))
+        await waitFor(() => expect(api.askAssistant).toHaveBeenCalledTimes(2))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Delete conversation Topic A' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(screen.queryByRole('button', { name: /^Topic A/ })).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^Topic B/ })).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+        const dialog = await screen.findByRole('dialog')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Clear all' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(screen.getByText('Your conversations will show up here.')).toBeInTheDocument()
+        expect(window.localStorage.getItem('assistant-conversations:u1')).toBeNull()
+    })
+
+    it('drops the oldest when a 31st conversation is started', async () => {
+        const seeded = Array.from({ length: 30 }, (_, i) => ({
+            id: `c${i}`, title: `Old ${i}`, createdAt: 1000 + i, updatedAt: 1000 + i,
+            turns: [{ id: 1, from: 'user', text: `Old ${i}` }],
+        }))
+        window.localStorage.setItem('assistant-conversations:u1', JSON.stringify(seeded))
+        api.askAssistant.mockResolvedValue(answer('ok'))
+        renderPage()
+        await askOne('Brand new')
+        await screen.findByText('ok')
+        expect(screen.queryByRole('button', { name: /^Old 0/ })).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^Old 1\b/ })).toBeInTheDocument()
+        expect(JSON.parse(window.localStorage.getItem('assistant-conversations:u1')!)).toHaveLength(30)
+    })
+
+    it('scrolls the message list after sending and when the answer arrives', async () => {
+        api.askAssistant.mockResolvedValue(answer('Done'))
+        renderPage()
+        scrollTo.mockClear()
+        await askOne('Scroll please')
+        await screen.findByText('Done')
+        expect(scrollTo).toHaveBeenCalled()
+        const callsAfterAnswer = scrollTo.mock.calls.length
+        expect(scrollTo.mock.calls[callsAfterAnswer - 1][0]).toMatchObject({ top: expect.any(Number) })
+    })
+
+    it('does not scroll on unrelated rerenders such as typing', async () => {
+        renderPage()
+        scrollTo.mockClear()
+        fireEvent.change(screen.getByPlaceholderText(INPUT), { target: { value: 'typing…' } })
+        expect(scrollTo).not.toHaveBeenCalled()
+    })
+
+    it('on a narrow screen the history sits behind a History button', async () => {
+        setWide(false)
+        window.localStorage.setItem('assistant-conversations:u1', JSON.stringify([
+            { id: 'c1', title: 'Saved one', createdAt: 1, updatedAt: 1, turns: [{ id: 1, from: 'user', text: 'Saved one' }] },
+        ]))
+        renderPage()
+        expect(screen.queryByText('Saved one')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /history/i }))
+        fireEvent.click(await screen.findByRole('button', { name: /^Saved one/ }))
+        await waitFor(() => expect(screen.queryByRole('presentation')).not.toBeInTheDocument())
+        expect(screen.getAllByText('Saved one').length).toBeGreaterThan(0)
     })
 })
