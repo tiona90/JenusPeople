@@ -4,6 +4,7 @@ using API.Models;
 using API.Hubs;
 using API.BackgroundServices;
 using API.Services;
+using Application.Assistant;
 using Application.Core;
 using Application.Reminders;
 using Application.SystemErrors;
@@ -285,6 +286,7 @@ builder.Services.Configure<CookiePolicyOptions>(options =>
 
 builder.Services.AddMediatR(x =>
 x.RegisterServicesFromAssemblyContaining<GetAnnualLeaveList.Handler>());
+builder.Services.AddAssistantIntents();
 
 // Reminder scheduling: the dispatcher builds/sends each reminder's content; the
 // runner decides each tick which are due (org clock, Working Week, dedup in the
