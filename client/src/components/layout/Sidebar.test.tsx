@@ -291,9 +291,9 @@ describe('The Assistant is offered to HR Administrators and Managers', () => {
         expect(screen.queryByText('Assistant') != null).toBe(shown)
     })
 
-    it("puts the Manager's Assistant last in My Team, and keeps the team half showing on its page", () => {
+    it("puts the Manager's Assistant first in My Team, and keeps the team half showing on its page", () => {
         renderSidebarAs({ ...EMPLOYEE, roles: ['Manager'] }, '/assistant', 'mine')
-        const labels = ['Team Leave', 'Team Attendance', 'Approve Timesheets', 'Approved Projects', 'Assistant']
+        const labels = ['Assistant', 'Team Leave', 'Team Attendance', 'Approve Timesheets', 'Approved Projects']
         const order = labels.map((l) => screen.getByText(l))
         for (let i = 1; i < order.length; i++) {
             expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
