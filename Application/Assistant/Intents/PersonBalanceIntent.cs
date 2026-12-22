@@ -1,4 +1,5 @@
 using Application.Assistant.Support;
+using Application.EmployeeProfiles.DTOs;
 using Application.EmployeeProfiles.Queries;
 using MediatR;
 
@@ -21,20 +22,14 @@ public sealed class PersonBalanceIntent(ISender sender) : IAssistantIntent
             NowUtc = caller.NowUtc,
         }, ct);
 
-        // Every word asked for must start one of the name's words, or do so once a trailing
-        // s is dropped ("marias" typed without its apostrophe still finds "Maria"); accents
-        // are folded by Normalise.
+        // Every word asked for must start one of the name's words (accents are folded by
+        // Normalise). Only when that finds nobody is a trailing s dropped, so "elenas"
+        // typed without its apostrophe still finds "Elena" while "Andreas" does not
+        // also pull in "Andrea" or "Andrew".
         var wanted = IntentMatcher.Normalise(argument).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var found = profiles
-            .Where(p => p.DepartmentId is not null)
-            .Where(p =>
-            {
-                var words = IntentMatcher.Normalise(p.DisplayName).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                return wanted.Length > 0 && wanted.All(w => words.Any(n => n.StartsWith(w, StringComparison.Ordinal)
-                    || (w.Length > 1 && w.EndsWith('s') && n.StartsWith(w[..^1], StringComparison.Ordinal))));
-            })
-            .OrderBy(p => p.DisplayName)
-            .ToList();
+        var candidates = profiles.Where(p => p.DepartmentId is not null).ToList();
+        var found = FindByName(candidates, wanted, dropTrailingS: false);
+        if (found.Count == 0) found = FindByName(candidates, wanted, dropTrailingS: true);
 
         if (found.Count == 0)
             return new AssistantAnswer(Definition.Id, $"I couldn't find anyone called {argument} in your departments.", [], []);
@@ -47,5 +42,21 @@ public sealed class PersonBalanceIntent(ISender sender) : IAssistantIntent
             ? $"{found[0].DisplayName} has {BalanceWatch.Days(found[0].LeaveBalance)} days left."
             : $"I found {found.Count} people called {argument}:";
         return new AssistantAnswer(Definition.Id, text, items, []);
+    }
+
+    private static List<EmployeeProfileDto> FindByName(IEnumerable<EmployeeProfileDto> profiles, string[] wanted, bool dropTrailingS)
+    {
+        if (wanted.Length == 0) return [];
+        var terms = wanted
+            .Select(w => dropTrailingS && w.Length > 1 && w.EndsWith('s') ? w[..^1] : w)
+            .ToArray();
+        return profiles
+            .Where(p =>
+            {
+                var words = IntentMatcher.Normalise(p.DisplayName).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                return terms.All(t => words.Any(n => n.StartsWith(t, StringComparison.Ordinal)));
+            })
+            .OrderBy(p => p.DisplayName)
+            .ToList();
     }
 }

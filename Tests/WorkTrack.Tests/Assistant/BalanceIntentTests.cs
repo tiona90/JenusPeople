@@ -43,6 +43,40 @@ public class BalanceIntentTests
     private static Task<AssistantAnswer> Ask(AppDbContext db, string message) =>
         AssistantTestHost.AskAsync(AssistantTestHost.Create(db), Hr, message, Now);
 
+    private static void AddPerson(AppDbContext db, string id, string name)
+    {
+        db.Users.Add(new User { Id = id, UserName = id, Email = id + "@t.local", DisplayName = name });
+        db.EmployeeProfiles.Add(new EmployeeProfile
+        {
+            Id = "p-" + id, UserId = id, DepartmentId = 1, AnnualLeaveEntitlement = 20, LeaveBalance = 10,
+        });
+    }
+
+    [Fact]
+    public async Task Exact_name_match_wins_over_the_plural_fallback()
+    {
+        using var db = await WorldAsync();
+        AddPerson(db, "u-5", "Andreas X");
+        AddPerson(db, "u-6", "Andrea Y");
+        await db.SaveChangesAsync();
+
+        var answer = await Ask(db, "Andreas balance");
+
+        Assert.Equal(["Andreas X"], answer.Items.Select(i => i.Title).ToList());
+    }
+
+    [Fact]
+    public async Task Plural_fallback_finds_a_name_typed_without_its_apostrophe()
+    {
+        using var db = await WorldAsync();
+        AddPerson(db, "u-7", "Elena Z");
+        await db.SaveChangesAsync();
+
+        var answer = await Ask(db, "elenas balance");
+
+        Assert.Equal(["Elena Z"], answer.Items.Select(i => i.Title).ToList());
+    }
+
     [Fact]
     public async Task Low_balances_lists_the_callers_departments_and_never_hrs_own_profile()
     {
