@@ -15,6 +15,9 @@ public static class AssistantRegistration
         services.AddScoped<IAssistantIntent, Intents.PendingApprovalsIntent>();
         services.AddScoped<IAssistantIntent, Intents.AwayTodayIntent>();
         services.AddScoped<IAssistantIntent, Intents.AwayNextWeekIntent>();
+        services.AddScoped<IAssistantIntent, Intents.LowBalancesIntent>();
+        // attendance-issues and timesheets-missing are registered here (Task 6).
+        services.AddScoped<IAssistantIntent, Intents.PersonBalanceIntent>();
         return services;
     }
 }

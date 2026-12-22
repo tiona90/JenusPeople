@@ -1548,6 +1548,7 @@ interface BalanceWatchRow {
  * two days or fewer of the year's pooled entitlement left. "Barely used" is under a
  * quarter of it taken once the leave year is half gone — the people who lose days
  * to the carryover cap in December if nobody says anything in September.
+ * Server port: Application/Assistant/Support/BalanceWatch.cs — keep the two in step.
  */
 function buildBalanceWatch(profiles: EmployeeProfile[], today: Date, leaveYearStartMonth: number): BalanceWatchRow[] {
     // The leave year that contains today, from the configured start month.
