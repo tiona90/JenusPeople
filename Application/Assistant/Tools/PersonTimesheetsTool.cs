@@ -67,14 +67,15 @@ public sealed class PersonTimesheetsTool(AppDbContext context, ISender sender) :
 
         var sheets = await TimesheetScope.ApplyAsync(
             context, context.Timesheets.AsNoTracking(), caller.UserId,
-            isAdmin: false, isManager: true, ct, isHrAdministrator: true);
+            isAdmin: false, isManager: true, ct, isHrAdministrator: caller.IsHr);
 
         var fromDt = from.ToDateTime(TimeOnly.MinValue);
         var toExclusive = to.AddDays(1).ToDateTime(TimeOnly.MinValue);
         var rows = await sheets
             .Where(t => t.EmployeeProfileId == who.Id)
             .Where(t => t.Status != TimesheetStatus.Draft)
-            .Where(t => t.DepartmentId == null || departments.Contains(t.DepartmentId.Value))
+        // Department-less sheets are HR's reach alone.
+            .Where(t => (caller.IsHr && t.DepartmentId == null) || (t.DepartmentId != null && departments.Contains(t.DepartmentId.Value)))
             .Where(t => t.PeriodEnd >= fromDt && t.PeriodStart < toExclusive)
             .Select(t => new { t.PeriodStart, t.Status, Hours = t.Entries.Select(e => e.HoursWorked).ToList() })
             .ToListAsync(ct);

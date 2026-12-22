@@ -61,7 +61,8 @@ public sealed class PersonLeaveHistoryTool(AppDbContext context, ISender sender)
         var rows = await context.AnnualLeaves
             .AsNoTracking()
             .Where(l => l.EmployeeId == who.UserId)
-            .Where(l => l.DepartmentId == null || departments.Contains(l.DepartmentId.Value))
+            // Department-less leave is HR's reach alone.
+            .Where(l => (caller.IsHr && l.DepartmentId == null) || (l.DepartmentId != null && departments.Contains(l.DepartmentId.Value)))
             .Where(l => l.StartDate < toExclusive && l.EndDate >= from)
             .Select(l => new
             {
