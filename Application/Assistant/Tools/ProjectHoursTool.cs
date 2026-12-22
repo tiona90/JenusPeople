@@ -114,7 +114,6 @@ public sealed class ProjectHoursTool(AppDbContext context, ISender sender) : IAs
             var terms = IntentMatcher.Normalise(person).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             profileIds = profiles
                 .Where(p => p.DepartmentId is not null && departments.Contains(p.DepartmentId.Value))
-                .Where(p => caller.IsHr || p.UserId != caller.UserId)
                 .Where(p =>
                 {
                     var words = IntentMatcher.Normalise(p.DisplayName).Split(' ', StringSplitOptions.RemoveEmptyEntries);

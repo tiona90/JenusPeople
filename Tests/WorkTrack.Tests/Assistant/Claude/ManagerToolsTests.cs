@@ -123,7 +123,7 @@ public class ManagerToolsTests
         await db.SaveChangesAsync();
 
         var tool = AssistantTestHost.Create(db).GetServices<IAssistantTool>().OfType<PersonTimesheetsTool>().Single();
-        var answer = await tool.RunAsync(new AssistantCaller("u-hr", "p-hr", Now),
+        var answer = await tool.RunAsync(new AssistantCaller("u-hr", "p-hr", Now, AssistantRole.Hr),
             JsonSerializer.SerializeToElement(new { person = "Ann" }), CancellationToken.None);
         Assert.Single(answer.Items);
     }
@@ -147,11 +147,11 @@ public class ManagerToolsTests
     }
 
     [Fact]
-    public async Task ProjectHours_by_person_refuses_out_of_reach_people_and_myself()
+    public async Task ProjectHours_by_person_refuses_out_of_reach_people()
     {
         using var db = await WorldAsync();
         await Sheet(db, "T-ann", "ann", 1, 5);
-        foreach (var who in new[] { "Fay", "Helen", "Mia" })
+        foreach (var who in new[] { "Fay", "Helen" })
         {
             var a = await Run<ProjectHoursTool>(db, new { project = "Payroll", person = who, from = "2026-12-01", to = "2026-12-31" });
             Assert.Empty(a.Items);
@@ -225,5 +225,66 @@ public class ManagerToolsTests
         Assert.Equal("Engineering", row.Title);
         Assert.Equal("3", row.Subtitle); // Mia, Ann, Ben - not Fay, not Helen
         Assert.Empty((await Run<HeadcountByDepartmentTool>(db, new { }, "u-nina")).Items);
+    }
+
+    // ---- the leave's own department, and the caller as a person filter ----
+
+    [Fact]
+    public async Task LeaveTakenByType_counts_only_leave_filed_under_my_departments_for_a_manager_with_or_without_person()
+    {
+        using var db = await WorldAsync();
+        await Leave(db, "L1", "ann", 1, new DateTime(2026, 12, 7), new DateTime(2026, 12, 8));      // 2 days, in reach
+        await Leave(db, "L2", "ann", null, new DateTime(2026, 12, 14), new DateTime(2026, 12, 14)); // department-less
+        await Leave(db, "L3", "ann", 2, new DateTime(2026, 12, 15), new DateTime(2026, 12, 15));    // filed under another department
+
+        var everyone = await Run<LeaveTakenByTypeTool>(db, new { year = 2026 });
+        Assert.StartsWith("2 days", Assert.Single(everyone.Items).Subtitle);
+
+        var ann = await Run<LeaveTakenByTypeTool>(db, new { year = 2026, person = "Ann" });
+        Assert.StartsWith("2 days", Assert.Single(ann.Items).Subtitle);
+    }
+
+    [Fact]
+    public async Task LeaveTakenByType_for_hr_still_counts_every_leave_of_people_in_reach()
+    {
+        using var db = await WorldAsync();
+        db.UserDepartments.Add(new UserDepartment { UserId = "u-hr", DepartmentId = 1 });
+        await Leave(db, "L1", "ann", 1, new DateTime(2026, 12, 7), new DateTime(2026, 12, 8));
+        await Leave(db, "L2", "ann", null, new DateTime(2026, 12, 14), new DateTime(2026, 12, 14));
+        await Leave(db, "L3", "ann", 2, new DateTime(2026, 12, 15), new DateTime(2026, 12, 15));
+        var tool = AssistantTestHost.Create(db).GetServices<IAssistantTool>().OfType<LeaveTakenByTypeTool>().Single();
+
+        var all = await tool.RunAsync(new AssistantCaller("u-hr", "p-hr", Now, AssistantRole.Hr),
+            JsonSerializer.SerializeToElement(new { year = 2026 }), CancellationToken.None);
+        Assert.StartsWith("4 days", Assert.Single(all.Items).Subtitle);
+        var ann = await tool.RunAsync(new AssistantCaller("u-hr", "p-hr", Now, AssistantRole.Hr),
+            JsonSerializer.SerializeToElement(new { year = 2026, person = "Ann" }), CancellationToken.None);
+        Assert.StartsWith("4 days", Assert.Single(ann.Items).Subtitle);
+    }
+
+    [Fact]
+    public async Task The_aggregate_tools_total_me_in_and_accept_me_as_the_person()
+    {
+        using var db = await WorldAsync();
+        await Leave(db, "L-mia", "mia", 1, new DateTime(2026, 12, 7), new DateTime(2026, 12, 8));   // 2 days
+        await Leave(db, "L-ann", "ann", 1, new DateTime(2026, 12, 9), new DateTime(2026, 12, 9));   // 1 day
+        await Sheet(db, "T-mia", "mia", 1, 2);
+        await Sheet(db, "T-ann", "ann", 1, 5);
+
+        var leaveAll = await Run<LeaveTakenByTypeTool>(db, new { year = 2026 });
+        Assert.StartsWith("3 days", Assert.Single(leaveAll.Items).Subtitle);
+        var leaveMe = await Run<LeaveTakenByTypeTool>(db, new { year = 2026, person = "Mia" });
+        Assert.StartsWith("2 days", Assert.Single(leaveMe.Items).Subtitle);
+
+        var hoursAll = await Run<ProjectHoursTool>(db, new { project = "Payroll", from = "2026-12-01", to = "2026-12-31" });
+        Assert.Equal(["Ann Eng", "Mia Manager"], hoursAll.Items.Select(i => i.Title).Order().ToList());
+        var hoursMe = await Run<ProjectHoursTool>(db, new { project = "Payroll", person = "Mia", from = "2026-12-01", to = "2026-12-31" });
+        var me = Assert.Single(hoursMe.Items);
+        Assert.Equal("Mia Manager", me.Title);
+        Assert.Contains("2 hours", me.Subtitle);
+
+        // The per-person history and timesheet tools still leave the caller out.
+        Assert.Empty((await Run<PersonLeaveHistoryTool>(db, new { person = "Mia" })).Items);
+        Assert.Empty((await Run<PersonTimesheetsTool>(db, new { person = "Mia" })).Items);
     }
 }

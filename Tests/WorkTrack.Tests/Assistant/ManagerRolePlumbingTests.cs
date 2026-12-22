@@ -86,7 +86,7 @@ public class ManagerRolePlumbingTests
     {
         var birthdays = new RecordingTool("upcoming_birthdays_anniversaries", AssistantRole.Hr);
         var model = new FakeAssistantModel(Text("ok"));
-        await Make(model, birthdays).AnswerAsync(new AssistantCaller("h1", null, Now), "x", [], default);
+        await Make(model, birthdays).AnswerAsync(new AssistantCaller("h1", null, Now, AssistantRole.Hr), "x", [], default);
         Assert.Equal(["upcoming_birthdays_anniversaries"], model.Requests[0].Tools.Select(t => t.Name).ToList());
     }
 
@@ -147,7 +147,7 @@ public class ManagerRolePlumbingTests
         using var db = TestDb.Create();
         var sp = Host(db);
         var manager = await sp.GetRequiredService<IMediator>().Send(new GetAssistantSuggestions.Query { Role = AssistantRole.Manager });
-        var hr = await sp.GetRequiredService<IMediator>().Send(new GetAssistantSuggestions.Query());
+        var hr = await sp.GetRequiredService<IMediator>().Send(new GetAssistantSuggestions.Query { Role = AssistantRole.Hr });
         Assert.Equal(["Shared chip?"], manager.Value);
         Assert.Equal(["HR chip?", "Shared chip?"], hr.Value);
     }

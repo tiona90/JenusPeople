@@ -7,7 +7,7 @@ public class GetAssistantSuggestions
 {
     public class Query : IRequest<Result<List<string>>>
     {
-        public AssistantRole Role { get; set; } = AssistantRole.Hr;
+        public required AssistantRole Role { get; set; }
     }
 
     public class Handler(IEnumerable<IAssistantIntent> intents) : IRequestHandler<Query, Result<List<string>>>

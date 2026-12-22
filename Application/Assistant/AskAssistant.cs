@@ -21,7 +21,7 @@ public class AskAssistant
         public string RequestingUserId { get; set; } = string.Empty;
 
         /// <summary>Which assistant is asking. The controller sets it from the signed-in roles; never from the body.</summary>
-        public AssistantRole Role { get; set; } = AssistantRole.Hr;
+        public required AssistantRole Role { get; set; }
 
         /// <summary>Earlier turns of the conversation, oldest first. Only the Claude path reads it.</summary>
         public List<HistoryTurnDto> History { get; set; } = [];

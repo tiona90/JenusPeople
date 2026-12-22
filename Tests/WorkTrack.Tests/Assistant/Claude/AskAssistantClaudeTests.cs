@@ -109,7 +109,7 @@ public class AskAssistantClaudeTests
         cts.CancelAfter(50);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sp.GetRequiredService<IMediator>().Send(
-            new AskAssistant.Query { Message = "who is away today", RequestingUserId = "u1", NowUtc = Now }, cts.Token));
+            new AskAssistant.Query { Role = AssistantRole.Hr, Message = "who is away today", RequestingUserId = "u1", NowUtc = Now }, cts.Token));
 
         Assert.True(model.Started);
     }
@@ -135,7 +135,7 @@ public class AskAssistantClaudeTests
         var mediator = sp.GetRequiredService<IMediator>();
 
         await mediator.Send(new AskAssistant.Query
-        {
+        { Role = AssistantRole.Hr,
             Message = "and next week?", RequestingUserId = "u1", NowUtc = Now,
             History = [new("user", "q"), new("assistant", ""), new("user", "   "), new("assistant", "a")],
         });
@@ -144,7 +144,7 @@ public class AskAssistantClaudeTests
         Assert.DoesNotContain(texts, t => string.IsNullOrWhiteSpace(t.Text));
 
         await mediator.Send(new AskAssistant.Query
-        {
+        { Role = AssistantRole.Hr,
             Message = "hello", RequestingUserId = "u1", NowUtc = Now,
             History = [new("user", ""), new("assistant", " ")],
         });
@@ -159,7 +159,7 @@ public class AskAssistantClaudeTests
         var model = new FakeAssistantModel(Text("ok"));
         var sp = Host(db, model);
         await sp.GetRequiredService<IMediator>().Send(new AskAssistant.Query
-        {
+        { Role = AssistantRole.Hr,
             Message = "and next week?",
             RequestingUserId = "u1",
             NowUtc = Now,
@@ -182,17 +182,17 @@ public class AskAssistantClaudeTests
     {
         var v = new AskAssistant.Validator();
         HistoryTurnDto Ok() => new("user", "hi");
-        Assert.True(v.Validate(new AskAssistant.Query { Message = "hi", History = Enumerable.Range(0, 10).Select(_ => Ok()).ToList() }).IsValid);
-        Assert.False(v.Validate(new AskAssistant.Query { Message = "hi", History = Enumerable.Range(0, 11).Select(_ => Ok()).ToList() }).IsValid);
-        Assert.False(v.Validate(new AskAssistant.Query { Message = "hi", History = [new("user", new string('a', 501))] }).IsValid);
-        Assert.False(v.Validate(new AskAssistant.Query { Message = "hi", History = [new("system", "x")] }).IsValid);
+        Assert.True(v.Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = "hi", History = Enumerable.Range(0, 10).Select(_ => Ok()).ToList() }).IsValid);
+        Assert.False(v.Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = "hi", History = Enumerable.Range(0, 11).Select(_ => Ok()).ToList() }).IsValid);
+        Assert.False(v.Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = "hi", History = [new("user", new string('a', 501))] }).IsValid);
+        Assert.False(v.Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = "hi", History = [new("system", "x")] }).IsValid);
     }
 
     [Fact]
     public void Validator_accepts_missing_history()
     {
-        Assert.True(new AskAssistant.Validator().Validate(new AskAssistant.Query { Message = "hi" }).IsValid);
-        Assert.True(new AskAssistant.Validator().Validate(new AskAssistant.Query { Message = "hi", History = null! }).IsValid);
+        Assert.True(new AskAssistant.Validator().Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = "hi" }).IsValid);
+        Assert.True(new AskAssistant.Validator().Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = "hi", History = null! }).IsValid);
     }
 
     [Fact]

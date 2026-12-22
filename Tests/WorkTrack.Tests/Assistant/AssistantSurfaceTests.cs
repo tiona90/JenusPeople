@@ -51,12 +51,12 @@ internal sealed class HeaderAuthHandler(
     {
         if (!Request.Headers.TryGetValue("X-Test-User", out var user))
             return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
-        var role = Request.Headers["X-Test-Role"].ToString();
+        // Several roles may be given, comma-separated, to drive a user who holds more than one.
+        var roles = Request.Headers["X-Test-Role"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries);
         var identity = new System.Security.Claims.ClaimsIdentity(
-        [
-            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, user.ToString()),
-            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, role),
-        ], Scheme);
+            roles.Select(r => new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, r))
+                .Append(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, user.ToString())),
+            Scheme);
         var ticket = new Microsoft.AspNetCore.Authentication.AuthenticationTicket(
             new System.Security.Claims.ClaimsPrincipal(identity), Scheme);
         return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(ticket));
@@ -132,6 +132,51 @@ public class AssistantHostTests : IAsyncLifetime
                 (await _client.SendAsync(Req(HttpMethod.Get, "/api/assistant/suggestions", "u1", role))).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized,
             (await _client.SendAsync(Req(HttpMethod.Get, "/api/assistant/suggestions", null, null))).StatusCode);
+    }
+
+    private async Task SeedRoleWorldAsync()
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Persistence.AppDbContext>();
+        db.Departments.Add(new Domain.Department { Id = 1, Name = "Engineering", Code = "ENG" });
+        db.LeaveTypes.AddRange(
+            new Domain.LeaveType { Id = 1, Name = "Annual Leave", IsActive = true, RequiresManagerApproval = true },
+            new Domain.LeaveType { Id = 2, Name = "Sabbatical", IsActive = true, RequiresHrApproval = true });
+        db.Users.AddRange(
+            new Domain.User { Id = "m1", UserName = "m1", DisplayName = "Mia Manager", IsActive = true },
+            new Domain.User { Id = "u-team", UserName = "u-team", DisplayName = "Tom Team", IsActive = true },
+            new Domain.User { Id = "u-less", UserName = "u-less", DisplayName = "Dee Departmentless", IsActive = true });
+        db.EmployeeProfiles.AddRange(
+            new Domain.EmployeeProfile { Id = "p-m1", UserId = "m1", DepartmentId = 1 },
+            new Domain.EmployeeProfile { Id = "p-team", UserId = "u-team", DepartmentId = 1 },
+            new Domain.EmployeeProfile { Id = "p-less", UserId = "u-less", DepartmentId = null });
+        var day = new DateTime(2027, 3, 1);
+        db.AnnualLeaves.AddRange(
+            new Domain.AnnualLeave { Id = "L-team", EmployeeId = "u-team", EmployeeProfileId = "p-team", DepartmentId = 1, LeaveTypeId = 1,
+                StartDate = day, EndDate = day, Reason = "r", Status = Domain.AnnualLeaveStatus.Pending },
+            new Domain.AnnualLeave { Id = "L-less", EmployeeId = "u-less", EmployeeProfileId = "p-less", DepartmentId = null, LeaveTypeId = 2,
+                StartDate = day, EndDate = day, Reason = "r", Status = Domain.AnnualLeaveStatus.AwaitingHrApproval });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<List<string>> PendingTitlesAsync(string user, string roles)
+    {
+        var response = await _client.SendAsync(Req(HttpMethod.Post, "/api/assistant/ask", user, roles,
+            "{\"message\":\"what is waiting for my approval\"}"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()!).ToList();
+    }
+
+    [Fact]
+    public async Task The_role_comes_from_the_signed_in_user_a_manager_never_gets_hr_reach_and_both_roles_is_hr()
+    {
+        await SeedRoleWorldAsync();
+
+        Assert.Equal(["Tom Team"], await PendingTitlesAsync("m1", AppRoles.Manager));
+        Assert.Equal(["Dee Departmentless"], await PendingTitlesAsync("h1", AppRoles.HrAdministrator));
+        Assert.Equal(["Dee Departmentless"], await PendingTitlesAsync("m1", AppRoles.Manager + "," + AppRoles.HrAdministrator));
+        Assert.Equal(["Dee Departmentless"], await PendingTitlesAsync("m1", AppRoles.HrAdministrator + "," + AppRoles.Manager));
     }
 
     [Fact]
@@ -219,6 +264,7 @@ internal sealed class ProductionHostFactoryWithAuth : Microsoft.AspNetCore.Mvc.T
         builder.UseSetting("Seed:DemoData", "false");
         builder.UseSetting("AllowedHosts", "*");
         builder.UseSetting("Assistant:Claude:ApiKey", string.Empty);
+        var dbName = $"assistant-host-{Guid.NewGuid()}";
         builder.ConfigureServices(services =>
         {
             foreach (var h in services.Where(s => s.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
@@ -231,7 +277,7 @@ internal sealed class ProductionHostFactoryWithAuth : Microsoft.AspNetCore.Mvc.T
                 || (s.ServiceType.IsGenericType && s.ServiceType.GenericTypeArguments.Contains(typeof(Persistence.AppDbContext)))).ToList())
                 services.Remove(r);
             services.AddDbContext<Persistence.AppDbContext>((sp, o) => o
-                .UseInMemoryDatabase($"assistant-host-{Guid.NewGuid()}")
+                .UseInMemoryDatabase(dbName)
                 .AddInterceptors(sp.GetRequiredService<Persistence.Interceptors.AuditingSaveChangesInterceptor>()));
 
             services.AddAuthentication(HeaderAuthHandler.Scheme)

@@ -10,7 +10,7 @@ namespace WorkTrack.Tests.Assistant.Claude;
 
 public class ClaudeAssistantTests
 {
-    private static readonly AssistantCaller Caller = new("user-1", "profile-1", new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc));
+    private static readonly AssistantCaller Caller = new("user-1", "profile-1", new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc), AssistantRole.Hr);
 
     private sealed class FakeTool : IAssistantTool
     {

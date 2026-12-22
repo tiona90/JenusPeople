@@ -78,7 +78,7 @@ public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) :
         string? personName = null;
         if (person is not null)
         {
-            var matches = await ToolSupport.FindPeopleAsync(sender, caller, departments, person, ct);
+            var matches = await ToolSupport.FindPeopleAsync(sender, caller, departments, person, ct, includeCaller: true);
             if (matches.Count == 0) return personNotFound!;
             if (matches.Count > 1) return ToolSupport.WhichPerson(ToolName, person, matches);
             onlyUserId = matches[0].UserId;
@@ -108,6 +108,10 @@ public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) :
             .Where(l => l.Status == AnnualLeaveStatus.Approved)
             .Where(l => l.StartDate < endExclusive && l.EndDate >= start)
             .Where(l => onlyUserId != null ? l.EmployeeId == onlyUserId : userIds.Contains(l.EmployeeId))
+            // A Manager's reach is the leave's own department as well (as on Team Leave and
+            // person_leave_history): department-less and other-department leave of someone in
+            // reach is not theirs. HR's reach is unchanged.
+            .Where(l => caller.IsHr || (l.DepartmentId != null && reachedDepartments.Contains(l.DepartmentId.Value)))
             .Select(l => new { Type = l.LeaveType != null ? l.LeaveType.Name : null, l.StartDate, l.EndDate, l.Duration })
             .ToListAsync(ct);
 

@@ -146,7 +146,7 @@ public class AttendanceAndTimesheetIntentTests
     {
         using var db = await WorldAsync();
         var sp = AssistantTestHost.Create(db);
-        var result = await sp.GetRequiredService<IMediator>().Send(new GetAssistantSuggestions.Query());
+        var result = await sp.GetRequiredService<IMediator>().Send(new GetAssistantSuggestions.Query { Role = AssistantRole.Hr });
 
         Assert.Equal(
             ["pending-approvals", "away-today", "away-next-week", "low-balances",

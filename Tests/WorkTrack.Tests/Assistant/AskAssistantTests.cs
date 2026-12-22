@@ -53,7 +53,7 @@ public class AskAssistantTests
     [InlineData("hi", true)]
     public void Blank_message_is_refused_by_the_validator(string message, bool valid)
     {
-        var result = new AskAssistant.Validator().Validate(new AskAssistant.Query { Message = message, RequestingUserId = "u" });
+        var result = new AskAssistant.Validator().Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = message, RequestingUserId = "u" });
         Assert.Equal(valid, result.IsValid);
     }
 
@@ -61,15 +61,15 @@ public class AskAssistantTests
     public void Message_length_is_capped_at_500()
     {
         var validator = new AskAssistant.Validator();
-        Assert.False(validator.Validate(new AskAssistant.Query { Message = new string('a', 501) }).IsValid);
-        Assert.True(validator.Validate(new AskAssistant.Query { Message = new string('a', 500) }).IsValid);
+        Assert.False(validator.Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = new string('a', 501) }).IsValid);
+        Assert.True(validator.Validate(new AskAssistant.Query { Role = AssistantRole.Hr, Message = new string('a', 500) }).IsValid);
     }
 
     [Fact]
     public async Task Suggestions_are_listed_in_registration_order()
     {
         using var db = TestDb.Create();
-        var result = await Host(db).GetRequiredService<MediatR.IMediator>().Send(new GetAssistantSuggestions.Query());
+        var result = await Host(db).GetRequiredService<MediatR.IMediator>().Send(new GetAssistantSuggestions.Query { Role = AssistantRole.Hr });
 
         Assert.True(result.IsSuccess);
         Assert.Equal(["First chip?", "Second chip?"], result.Value);

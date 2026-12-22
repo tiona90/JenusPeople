@@ -24,7 +24,7 @@ public static class AssistantRoleSets
 /// Who is asking and when. <c>ProfileId</c> is null for an account with no employee profile.
 /// <c>Role</c> decides reach: a Manager never reaches department-less rows, which are HR's alone.
 /// </summary>
-public sealed record AssistantCaller(string UserId, string? ProfileId, DateTime NowUtc, AssistantRole Role = AssistantRole.Hr)
+public sealed record AssistantCaller(string UserId, string? ProfileId, DateTime NowUtc, AssistantRole Role)
 {
     public bool IsHr => Role == AssistantRole.Hr;
 }
