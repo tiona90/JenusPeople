@@ -67,7 +67,7 @@ internal static class ToolSupport
             NowUtc = caller.NowUtc,
         }, ct);
         var terms = IntentMatcher.Normalise(person).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return profiles
+        var found = profiles
             .Where(p => p.DepartmentId is not null && departments.Contains(p.DepartmentId.Value))
             .Where(p =>
             {
@@ -75,11 +75,18 @@ internal static class ToolSupport
                 return terms.Length > 0 && terms.All(t => words.Any(w => w.StartsWith(t, StringComparison.Ordinal)));
             })
             .ToList();
+        if (found.Count > 1)
+        {
+            var wanted = string.Join(" ", terms);
+            var exact = found.Where(p => string.Join(" ", IntentMatcher.Normalise(p.DisplayName).Split(' ', StringSplitOptions.RemoveEmptyEntries)) == wanted).ToList();
+            if (exact.Count == 1) return exact;
+        }
+        return found;
     }
 
     public static AssistantAnswer WhichPerson(string tool, string person, List<EmployeeProfileDto> matches) =>
-        new(tool, $"More than one person matches {person} — which one?",
-            matches.Select(m => m.DisplayName).OrderBy(n => n, StringComparer.CurrentCulture)
+        new(tool, $"More than one person matches {person} — which one?{(matches.Count > 25 ? $" (25 shown, and {matches.Count - 25} more)" : "")}",
+            matches.Select(m => m.DisplayName).OrderBy(n => n, StringComparer.CurrentCulture).Take(25)
                 .Select(n => new AssistantItem(n, null, null)).ToList(), []);
 
     /// <summary>The plain count line a capped list ends with, empty when nothing was cut.</summary>

@@ -13,7 +13,7 @@ namespace Application.Assistant.Tools;
 
 /// <summary>
 /// Approved leave days by leave type for a leave year, for the caller's departments, one
-/// department or one person. A leave is counted wholly in the leave year it starts in.
+/// department or one person. A leave spanning a year end is split across the two leave years.
 /// Claude-mode only; types and day counts only.
 /// </summary>
 public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) : IAssistantTool
@@ -30,8 +30,10 @@ public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) :
 
     public ModelTool Definition { get; } = new(
         ToolName,
-        "Approved leave days grouped by leave type for a leave year (default the current leave year, which starts in the configured start month), for the caller's departments, optionally one department or one person. Only approved leave counts; pending, rejected and cancelled do not.",
+        "Approved leave days grouped by leave type for a leave year (default the current leave year, which starts in the configured start month), for the caller's departments, optionally one department or one person. Only approved leave counts; pending, rejected and cancelled do not. A leave spanning two leave years is split, each year getting the working days inside it; public holidays are not counted.",
         Schema);
+
+    private static string Plural(decimal d) => $"{ToolSupport.Days(d)} day{(d == 1 ? "" : "s")}";
 
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, JsonElement arguments, CancellationToken ct)
     {
@@ -88,16 +90,35 @@ public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) :
         var (start, end) = LeaveCalculationService.GetLeaveYearBounds(key, startMonth);
         var endExclusive = end.Date.AddDays(1);
 
-        var rows = await context.AnnualLeaves
+        var holidays = await LeaveYearQueries.GetHolidaySetAsync(context, start, end, ct);
+
+        // Reach is the people whose profile sits in a department the caller reaches (or the one
+        // asked for) - never a leave's own department column, so an administrator's department-less
+        // leave belongs to nobody in scope.
+        var reachedDepartments = onlyDepartment is null ? departments : new List<int> { onlyDepartment.Value };
+        var userIds = await context.EmployeeProfiles.AsNoTracking()
+            .Where(ep => ep.DepartmentId != null && reachedDepartments.Contains(ep.DepartmentId.Value))
+            .Select(ep => ep.UserId)
+            .ToListAsync(ct);
+
+        var raw = await context.AnnualLeaves
             .AsNoTracking()
             .Where(l => l.Status == AnnualLeaveStatus.Approved)
-            .Where(l => l.StartDate >= start && l.StartDate < endExclusive)
-            .Where(l => onlyDepartment != null
-                ? l.DepartmentId == onlyDepartment
-                : l.DepartmentId == null || departments.Contains(l.DepartmentId.Value))
-            .Where(l => onlyUserId == null || l.EmployeeId == onlyUserId)
+            .Where(l => l.StartDate < endExclusive && l.EndDate >= start)
+            .Where(l => onlyUserId != null ? l.EmployeeId == onlyUserId : userIds.Contains(l.EmployeeId))
             .Select(l => new { Type = l.LeaveType != null ? l.LeaveType.Name : null, l.StartDate, l.EndDate, l.Duration })
             .ToListAsync(ct);
+
+        // Days charged inside this leave year only, holidays excluded, as the balance code charges them.
+        var rows = raw
+            .Select(l => new
+            {
+                l.Type,
+                Days = LeaveCalculationService.CalculateChargeableDaysInLeaveYear(
+                    l.StartDate, l.EndDate, l.Duration, key, startMonth, holidays),
+            })
+            .Where(l => l.Days > 0)
+            .ToList();
 
         var label = startMonth == 1 ? $"{key}" : $"the leave year starting {start:MMMM yyyy}";
         var who = personName ?? (department is null ? "your departments" : department);
@@ -109,16 +130,16 @@ public sealed class LeaveTakenByTypeTool(AppDbContext context, ISender sender) :
             .Select(g => new
             {
                 Type = g.Key,
-                Days = g.Sum(r => LeaveCalculationService.CalculateChargeableDays(r.StartDate, r.EndDate, r.Duration)),
+                Days = g.Sum(r => r.Days),
                 Count = g.Count(),
             })
             .OrderByDescending(g => g.Days).ThenBy(g => g.Type, StringComparer.CurrentCulture)
             .ToList();
 
         return new AssistantAnswer(ToolName,
-            $"Approved leave for {who} in {label}: {ToolSupport.Days(byType.Sum(g => g.Days))} days",
+            $"Approved leave for {who} in {label}: {Plural(byType.Sum(g => g.Days))}",
             byType.Take(ToolSupport.MaxItems).Select(g => new AssistantItem(
-                g.Type, $"{ToolSupport.Days(g.Days)} day{(g.Days == 1 ? "" : "s")} · {g.Count} request{(g.Count == 1 ? "" : "s")}", null)).ToList(),
+                g.Type, $"{Plural(g.Days)} · {g.Count} request{(g.Count == 1 ? "" : "s")}", null)).ToList(),
             []);
     }
 }

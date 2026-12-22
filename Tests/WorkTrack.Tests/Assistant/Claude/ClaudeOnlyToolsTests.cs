@@ -415,7 +415,72 @@ public class ClaudeOnlyToolsTests
 
         var a = await Run<LeaveTakenByTypeTool>(db, new { });
 
-        Assert.Contains("1 days", a.Text);
+        Assert.Contains("1 day", a.Text);
+        Assert.DoesNotContain("1 days", a.Text);
         Assert.Contains("April 2026", a.Text);
+    }
+
+    // ---------- review fixes ----------
+
+    private static async Task Holiday(AppDbContext db, DateTime date)
+    {
+        db.AppSettings.Single().HolidayCountryCode = "CY";
+        db.PublicHolidays.Add(new PublicHoliday { CountryCode = "CY", Year = date.Year, Date = date, LocalName = "H", EnglishName = "H" });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Leave_days_exclude_public_holidays_in_both_tools()
+    {
+        using var db = await WorldAsync();
+        await Holiday(db, new DateTime(2026, 12, 25)); // Friday
+        await Leave(db, "l1", "ana", 1, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 12, 24), new DateTime(2026, 12, 28));
+
+        // Thu 24, Fri 25 (holiday), Mon 28 = 2 working days.
+        var history = await Run<PersonLeaveHistoryTool>(db, new { person = "ana" });
+        Assert.Contains("· 2 days ·", history.Items[0].Subtitle);
+        var byType = await Run<LeaveTakenByTypeTool>(db, new { });
+        Assert.Equal("Approved leave for your departments in 2026: 2 days", byType.Text);
+    }
+
+    [Fact]
+    public async Task A_leave_across_the_year_end_is_split_in_both_tools()
+    {
+        using var db = await WorldAsync();
+        // Mon 28 Dec 2026 - Fri 8 Jan 2027: 4 working days in 2026 (28-31), 6 in 2027 (1, 4-8).
+        await Leave(db, "l1", "ana", 1, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 12, 28), new DateTime(2027, 1, 8));
+
+        Assert.Equal("Approved leave for your departments in 2026: 4 days", (await Run<LeaveTakenByTypeTool>(db, new { })).Text);
+        Assert.Equal("Approved leave for your departments in 2027: 6 days", (await Run<LeaveTakenByTypeTool>(db, new { year = 2027 })).Text);
+        Assert.Contains("· 4 days ·", (await Run<PersonLeaveHistoryTool>(db, new { person = "ana" })).Items[0].Subtitle);
+        Assert.Contains("· 6 days ·", (await Run<PersonLeaveHistoryTool>(db, new { person = "ana", year = 2027 })).Items[0].Subtitle);
+    }
+
+    [Fact]
+    public async Task An_administrators_own_department_less_leave_is_not_in_the_totals()
+    {
+        using var db = await WorldAsync();
+        await Leave(db, "l1", "hr", null, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 3, 2), new DateTime(2026, 3, 6));
+        await Leave(db, "l2", "ana", 1, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 3, 2), new DateTime(2026, 3, 2));
+
+        Assert.Equal("Approved leave for your departments in 2026: 1 day", (await Run<LeaveTakenByTypeTool>(db, new { })).Text);
+    }
+
+    [Fact]
+    public async Task An_exact_full_name_wins_over_a_longer_match_and_the_which_one_list_is_capped()
+    {
+        using var db = await WorldAsync();
+        Person(db, "anaa", "Ana Álvarez Jr", 2, null, null);
+        await db.SaveChangesAsync();
+        await Leave(db, "l1", "ana", 1, 1, AnnualLeaveStatus.Approved, new DateTime(2026, 3, 2), new DateTime(2026, 3, 2));
+
+        var exact = await Run<PersonLeaveHistoryTool>(db, new { person = "ana alvarez" });
+        Assert.Equal("Ana Álvarez: 1 leave request in 2026", exact.Text);
+
+        for (var i = 0; i < 30; i++) Person(db, $"sam{i}", $"Sam {i:00}", 1, null, null);
+        await db.SaveChangesAsync();
+        var many = await Run<PersonLeaveHistoryTool>(db, new { person = "sam" });
+        Assert.Equal(25, many.Items.Count);
+        Assert.Contains("5 more", many.Text);
     }
 }

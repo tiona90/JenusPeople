@@ -29,7 +29,7 @@ public sealed class PersonLeaveHistoryTool(AppDbContext context, ISender sender)
 
     public ModelTool Definition { get; } = new(
         ToolName,
-        "One person's leave requests in a calendar year (default the current year): leave type, dates, days and status. Shows every status, including pending, rejected and cancelled. Never shows reasons or notes.",
+        "One person's leave requests in a calendar year (default the current year): leave type, dates, days and status. Days are the working days charged inside that year (public holidays excluded), so a leave crossing a year end shows only its part in the year. Shows every status, including pending, rejected and cancelled. Never shows reasons or notes.",
         Schema);
 
     public async Task<AssistantAnswer> RunAsync(AssistantCaller caller, JsonElement arguments, CancellationToken ct)
@@ -55,6 +55,7 @@ public sealed class PersonLeaveHistoryTool(AppDbContext context, ISender sender)
         var from = new DateTime(year, 1, 1);
         var toExclusive = from.AddYears(1);
 
+        var holidays = await Application.AnnualLeaves.Commands.LeaveYearQueries.GetHolidaySetAsync(context, from, toExclusive.AddDays(-1), ct);
         var rows = await context.AnnualLeaves
             .AsNoTracking()
             .Where(l => l.EmployeeId == who.UserId)
@@ -74,7 +75,8 @@ public sealed class PersonLeaveHistoryTool(AppDbContext context, ISender sender)
             .Select(r => new
             {
                 r.Type, r.StartDate, r.EndDate, r.Status,
-                Days = LeaveCalculationService.CalculateChargeableDays(r.StartDate, r.EndDate, r.Duration),
+                Days = LeaveCalculationService.CalculateChargeableDays(
+                    r.StartDate < from ? from : r.StartDate, r.EndDate >= toExclusive ? toExclusive.AddDays(-1) : r.EndDate, r.Duration, holidays),
             })
             .ToList();
 
