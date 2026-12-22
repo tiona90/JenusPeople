@@ -10,7 +10,7 @@ namespace WorkTrack.Tests;
 /// The late-submissions reminder reaches the people who have not submitted a
 /// timesheet for the most recent week whose submission deadline has passed —
 /// the same week the daily attendance report's "Timesheet not submitted"
-/// section reads (<c>ReminderDispatcher.LatestTimesheetWeekPastDeadline</c>).
+/// section reads (<c>TimesheetDeadline.LatestWeekPastDeadline</c>).
 ///
 /// It used to email only whoever had a <see cref="TimesheetStatus.Draft"/> row,
 /// for any week at all. Somebody who never started the week's sheet — the usual

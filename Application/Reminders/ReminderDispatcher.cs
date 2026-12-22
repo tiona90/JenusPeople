@@ -2,6 +2,7 @@
 using Application.Attendance.Support;
 using Application.Holidays.Support;
 using Application.Settings.Support;
+using Application.Timesheets.Support;
 using Domain;
 using Domain.Interfaces;
 using Domain.Services;
@@ -277,7 +278,7 @@ public class ReminderDispatcher(
     // Who has not submitted a timesheet for the most recent week whose submission
     // deadline (Organization › Timesheets) has passed — the same week the daily
     // attendance report's "Timesheet not submitted" section reads, from the same
-    // helper (LatestTimesheetWeekPastDeadline). Everybody expected to log that
+    // helper (TimesheetDeadline.LatestWeekPastDeadline). Everybody expected to log that
     // week is asked: active Employees and Managers (never an administrator —
     // AttendanceDay.ExcludeAdmins) who had joined by the end of it. A sheet for
     // the week in Submitted, Approved or Resubmitted clears them; one in Draft or
@@ -290,38 +291,25 @@ public class ReminderDispatcher(
     // working (LateSubmissionsReminderTests).
     private async Task LateSubmissionsAsync(AppSettings settings, CancellationToken ct)
     {
-        var weekStart = LatestTimesheetWeekPastDeadline(settings, DateTime.UtcNow);
+        var weekStart = TimesheetDeadline.LatestWeekPastDeadline(settings, DateTime.UtcNow);
         var weekEnd = weekStart.AddDays(6);
-        var weekStartUtc = weekStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
-        var people = await AttendanceDay.ExcludeAdmins(context.EmployeeProfiles)
-            .Where(p => p.User != null && p.User.IsActive && p.User.Email != null && p.User.Email != "")
-            .Where(p => p.EmploymentStartDate == null || p.EmploymentStartDate <= weekEnd)
-            .Select(p => new { ProfileId = p.Id, Email = p.User!.Email!, Name = p.User.DisplayName })
-            .ToListAsync(ct);
+        var people = await OwedTimesheets.LoadAsync(context, weekStart, null, ct);
+        var withEmail = people.Where(p => !string.IsNullOrEmpty(p.Email)).ToList();
 
-        if (people.Count == 0)
+        if (withEmail.Count == 0)
         {
             logger.LogInformation("late-submissions: nobody is expected to log the week of {WeekStart}; no notifications sent.", weekStart);
             return;
         }
 
-        var profileIds = people.Select(p => p.ProfileId).ToList();
-        var statusByProfileId = (await context.Timesheets
-            .Where(t => profileIds.Contains(t.EmployeeProfileId)
-                        && t.PeriodStart >= weekStartUtc && t.PeriodStart < weekStartUtc.AddDays(1))
-            .Select(t => new { t.EmployeeProfileId, t.Status })
-            .ToListAsync(ct))
-            .GroupBy(t => t.EmployeeProfileId)
-            .ToDictionary(g => g.Key, g => g.Select(t => t.Status).ToList());
-
-        var owing = people
+        var owing = withEmail
             .Select(p => new
             {
-                p.Email,
-                p.Name,
-                State = statusByProfileId.TryGetValue(p.ProfileId, out var statuses)
-                    ? TimesheetWeekState(statuses)
+                Email = p.Email!,
+                Name = (string?)p.DisplayName,
+                State = p.Statuses.Count > 0
+                    ? TimesheetWeekState(p.Statuses)
                     : "it has not been started yet",
             })
             .Where(p => p.State is not null)
@@ -407,9 +395,9 @@ public class ReminderDispatcher(
             return;
         }
 
-        var weekStart = WeekStartOf(today);
+        var weekStart = TimesheetDeadline.WeekStartOf(today);
         var weekEnd = weekStart.AddDays(6);
-        var deadlineUtc = TimesheetDeadlineUtc(settings, weekStart);
+        var deadlineUtc = TimesheetDeadline.DeadlineUtc(settings, weekStart);
         var weekStartUtc = weekStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var leaveStartAt = leaveStart.ToDateTime(TimeOnly.MinValue);
 
@@ -889,7 +877,7 @@ public class ReminderDispatcher(
             .GroupBy(l => l.ProfileId)
             .ToDictionary(g => g.Key, g => (Name: g.First().LeaveType, Covers: DailyHoursRule.CombineLeave(g.Select(x => x.Duration))));
 
-        var weekStart = LatestTimesheetWeekPastDeadline(settings, DateTime.UtcNow);
+        var weekStart = TimesheetDeadline.LatestWeekPastDeadline(settings, DateTime.UtcNow);
         var weekStartUtc = weekStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var submittedProfileIds = (await context.Timesheets
             .Where(t => profileIds.Contains(t.EmployeeProfileId)
@@ -1036,35 +1024,6 @@ public class ReminderDispatcher(
     };
 
     private static string HoursAndMinutes(int minutes) => $"{minutes / 60}h {minutes % 60:00}m";
-
-    // Monday of the most recent timesheet week whose submission deadline
-    // (TimesheetSubmissionDeadlineDay at TimesheetSubmissionDeadlineTime, UTC)
-    // has already passed. Midweek that is last week; once Friday 18:00 is gone
-    // it is this week — so the list is empty until a timesheet is actually due.
-    // Read by both the daily report's "Timesheet not submitted" section and the
-    // late-submissions reminder, so the two chase the same week.
-    private static DateOnly LatestTimesheetWeekPastDeadline(AppSettings settings, DateTime nowUtc)
-    {
-        var weekStart = WeekStartOf(DateOnly.FromDateTime(nowUtc));
-        while (TimesheetDeadlineUtc(settings, weekStart) > nowUtc)
-            weekStart = weekStart.AddDays(-7);
-
-        return weekStart;
-    }
-
-    private static DateOnly WeekStartOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7)); // Monday
-
-    // When the week starting 'weekStart' is due: TimesheetSubmissionDeadlineDay at
-    // TimesheetSubmissionDeadlineTime, read as UTC (Friday 18:00 by default).
-    private static DateTime TimesheetDeadlineUtc(AppSettings settings, DateOnly weekStart)
-    {
-        var deadlineOffset = Array.IndexOf(WeekTokensMondayFirst, (settings.TimesheetSubmissionDeadlineDay ?? "fri").Trim().ToLowerInvariant());
-        if (deadlineOffset < 0) deadlineOffset = 4; // Friday
-        var deadlineTime = TimeOnly.TryParse(settings.TimesheetSubmissionDeadlineTime, out var t) ? t : new TimeOnly(18, 0);
-        return weekStart.AddDays(deadlineOffset).ToDateTime(deadlineTime, DateTimeKind.Utc);
-    }
-
-    private static readonly string[] WeekTokensMondayFirst = { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };
 
     private static string RenderDailyReportHtml(string greetingName, DailyReport r)
     {
