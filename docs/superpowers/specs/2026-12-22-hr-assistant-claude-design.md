@@ -1,7 +1,7 @@
 # HR Assistant, Claude version — design
 
 Date: 2026-12-22
-Status: draft, awaiting approval. The user asked for "the Claude version" after the free
+Status: approved by the user (model: Sonnet 5.5). The user asked for "the Claude version" after the free
 version shipped ([2026-12-22-hr-assistant-design.md](2026-12-22-hr-assistant-design.md)),
 saying the assistant "need to answer everything", and that it will run on the IIS host.
 
@@ -123,9 +123,14 @@ Picked by me (the user left the "how" to me when they said "proceed").
   error, and never shown as an error to the user. A refusal or "can't answer" from
   Claude is an ordinary answer.
 - **Model and cost:** the model id is configuration (`Assistant:Claude:Model`), default
-  `claude-opus-5-5` with `effort` set low for latency; the person can switch to
-  `claude-sonnet-5-5` for roughly half the price. Each call logs input and output token
-  counts. A per-user rate limit (existing rate-limiting setup) bounds spend.
+  **`claude-sonnet-5-5`** (the user's choice), with `effort` set to `low` or `medium` for
+  latency (its own default is `high`); one config value switches to `claude-opus-5-5`.
+  Sonnet 5.5 request rules the builder must respect: do not send
+  `thinking: {type: "disabled"}` (a 400; omit `thinking` or use adaptive), do not force
+  `tool_choice` to `any`/`tool` (a 400; use `auto`), and send no non-default
+  `temperature`/`top_p`/`top_k`. Each call logs input and output token counts. A per-user
+  rate limit (existing rate-limiting setup) bounds spend, and the user sets a monthly
+  spending limit in their Anthropic account.
 - **Project hours tool:** inputs `project` (name or code, matched like the person-name
   lookup, an ambiguous or unknown project is answered as such, not guessed), optional
   `person`, optional `from`/`to` dates (default the current month in the org's zone).
@@ -167,7 +172,7 @@ Picked by me (the user left the "how" to me when they said "proceed").
 
 ## Open points for the user
 
-- **Model:** default Opus 5.5 (most capable) or Sonnet 5.5 (about half the price, a little
+- **Model:** decided by the user: Sonnet 5.5 (about half the price of Opus 5.5, a little
   less capable). Changeable later in one config value.
 - **Who may switch it on:** a config key (`ApiKey`) for now. A System Administrator
   setting on the Task-Settings model is possible later.
