@@ -314,4 +314,20 @@ describe('Assistant conversations', () => {
         await waitFor(() => expect(screen.queryByRole('presentation')).not.toBeInTheDocument())
         expect(screen.getAllByText('Saved one').length).toBeGreaterThan(0)
     })
+
+    it('shows the side panel sections and flips the guardrail line with the Claude status', async () => {
+        renderPage()
+        expect(screen.getByText('What I can see')).toBeInTheDocument()
+        expect(screen.getByText('Projects and project hours')).toBeInTheDocument()
+        expect(screen.getByText('Answers cover your departments only')).toBeInTheDocument()
+        expect(await screen.findByText('Answered by keyword matching, no AI model')).toBeInTheDocument()
+        expect(screen.queryByText('Questions are processed by Claude')).not.toBeInTheDocument()
+    })
+
+    it('says Questions are processed by Claude in the guardrails when Claude is on', async () => {
+        api.getAssistantStatus.mockResolvedValue({ claude: true })
+        renderPage()
+        expect(await screen.findByText('Questions are processed by Claude')).toBeInTheDocument()
+        expect(screen.queryByText('Answered by keyword matching, no AI model')).not.toBeInTheDocument()
+    })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import Avatar from '@mui/material/Avatar'
@@ -11,6 +11,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
+import Divider from '@mui/material/Divider'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
 import List from '@mui/material/List'
@@ -22,6 +23,17 @@ import { useTheme } from '@mui/material/styles'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded'
+import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded'
+import CakeRoundedIcon from '@mui/icons-material/CakeRounded'
+import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
+import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded'
+import DevicesRoundedIcon from '@mui/icons-material/DevicesRounded'
+import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
+import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
+import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded'
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
@@ -59,8 +71,8 @@ function buildHistory(turns: Turn[]): AssistantHistoryTurn[] {
 
 function SparkleAvatar() {
     return (
-        <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
-            <AutoAwesomeRoundedIcon sx={{ fontSize: 18 }} />
+        <Avatar sx={{ width: 28, height: 28, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
+            <AutoAwesomeRoundedIcon sx={{ fontSize: 16 }} />
         </Avatar>
     )
 }
@@ -175,31 +187,55 @@ export default function AssistantPage() {
 
     const chips = answerChips ?? suggestions
 
-    const historyPanel = (
-        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>History</Typography>
-                {conversations.length > 0 && (
-                    <Button size="small" color="inherit" onClick={() => setConfirm({ kind: 'all' })} sx={{ textTransform: 'none', color: 'text.secondary' }}>Clear all</Button>
-                )}
-            </Stack>
-            <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={newChat} sx={{ textTransform: 'none', fontWeight: 600, mb: 1.5 }}>New chat</Button>
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+    const heading = (text: string) => (
+        <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700, letterSpacing: 0.8, display: 'block', mb: 1 }}>{text}</Typography>
+    )
+
+    const sees: { icon: ReactNode; title: string; caption: string }[] = [
+        { icon: <ChecklistRoundedIcon />, title: 'Approvals waiting for you', caption: 'Leave and timesheets to decide' },
+        { icon: <EventBusyRoundedIcon />, title: 'Who is away', caption: 'Today and next week' },
+        { icon: <AccountBalanceWalletRoundedIcon />, title: 'Leave balances and history', caption: 'One person, or low balances' },
+        { icon: <AccessTimeRoundedIcon />, title: 'Attendance today', caption: 'Late, absent, not checked in' },
+        { icon: <DescriptionRoundedIcon />, title: 'Timesheets', caption: 'Who has not submitted' },
+        { icon: <FolderOpenRoundedIcon />, title: 'Projects and project hours', caption: 'Hours logged per project' },
+        { icon: <CakeRoundedIcon />, title: 'Headcount, birthdays, anniversaries', caption: 'By department' },
+    ]
+
+    const guardrails: { icon: ReactNode; text: string }[] = [
+        { icon: <LockOutlinedIcon />, text: "Answers cover your departments only" },
+        { icon: <VisibilityOffOutlinedIcon />, text: 'Leave reasons and timesheet notes are never shown' },
+        status?.claude
+            ? { icon: <AutoAwesomeRoundedIcon />, text: 'Questions are processed by Claude' }
+            : { icon: <ManageSearchRoundedIcon />, text: 'Answered by keyword matching, no AI model' },
+        { icon: <DevicesRoundedIcon />, text: 'History stays on this device' },
+    ]
+
+    const sidePanel = (
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflowY: 'auto' }}>
+            <Box sx={{ pb: 2 }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between">
+                    {heading('History')}
+                    {conversations.length > 0 && (
+                        <Button size="small" color="inherit" onClick={() => setConfirm({ kind: 'all' })} sx={{ textTransform: 'none', color: 'text.secondary', mb: 1, minWidth: 0 }}>Clear all</Button>
+                    )}
+                </Stack>
+                <Button fullWidth variant="outlined" startIcon={<AddRoundedIcon />} onClick={newChat} sx={{ textTransform: 'none', fontWeight: 600, mb: 1 }}>New chat</Button>
                 {conversations.length === 0 ? (
                     <Typography variant="body2" color="text.secondary">Your conversations will show up here.</Typography>
                 ) : (
-                    <List dense disablePadding aria-label="Conversations">
+                    <List dense disablePadding aria-label="Conversations" sx={{ maxHeight: 260, overflowY: 'auto' }}>
                         {conversations.map((c) => (
                             <ListItem
                                 key={c.id}
                                 disablePadding
+                                sx={{ '& .conv-delete': { opacity: 0, '@media (hover: none)': { opacity: 1 } }, '&:hover .conv-delete, &:focus-within .conv-delete': { opacity: 1 } }}
                                 secondaryAction={
-                                    <IconButton edge="end" size="small" aria-label={`Delete conversation ${c.title}`} onClick={() => setConfirm({ kind: 'one', id: c.id })}>
+                                    <IconButton className="conv-delete" edge="end" size="small" aria-label={`Delete conversation ${c.title}`} onClick={() => setConfirm({ kind: 'one', id: c.id })}>
                                         <DeleteOutlineRoundedIcon fontSize="small" />
                                     </IconButton>
                                 }
                             >
-                                <ListItemButton selected={c.id === activeId} onClick={() => openConversation(c.id)} sx={{ borderRadius: 2, pr: 6 }}>
+                                <ListItemButton selected={c.id === activeId} onClick={() => openConversation(c.id)} sx={{ borderRadius: 1.5, pr: 6 }}>
                                     <ListItemText
                                         primary={c.title}
                                         secondary={formatWhen(c.updatedAt)}
@@ -210,18 +246,47 @@ export default function AssistantPage() {
                         ))}
                     </List>
                 )}
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Saved on this device only.</Typography>
             </Box>
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>Saved on this device only.</Typography>
+
+            <Divider />
+            <Box sx={{ py: 2 }}>
+                {heading('What I can see')}
+                <Stack spacing={1.25}>
+                    {sees.map((r) => (
+                        <Stack key={r.title} direction="row" spacing={1.25} alignItems="flex-start">
+                            <Box sx={{ color: 'primary.main', display: 'flex', mt: 0.25, '& svg': { fontSize: 18 } }}>{r.icon}</Box>
+                            <Box>
+                                <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>{r.title}</Typography>
+                                <Typography variant="caption" color="text.secondary">{r.caption}</Typography>
+                            </Box>
+                        </Stack>
+                    ))}
+                </Stack>
+            </Box>
+
+            <Divider />
+            <Box sx={{ pt: 2 }}>
+                {heading('Guardrails')}
+                <Stack spacing={1.25}>
+                    {guardrails.map((g) => (
+                        <Stack key={g.text} direction="row" spacing={1.25} alignItems="flex-start">
+                            <Box sx={{ color: 'text.secondary', display: 'flex', mt: 0.25, '& svg': { fontSize: 18 } }}>{g.icon}</Box>
+                            <Typography variant="body2">{g.text}</Typography>
+                        </Stack>
+                    ))}
+                </Stack>
+            </Box>
         </Box>
     )
 
     return (
-        <Box sx={{ height: 'calc(100vh - 120px)', minHeight: 480, display: 'flex', flexDirection: 'column', bgcolor: 'action.hover', borderRadius: 3, p: { xs: 2, md: 3 } }}>
-            <Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={{ mb: 2 }}>
-                <Box>
+        <Box sx={{ height: 'calc(100vh - 120px)', minHeight: 480, display: 'flex', flexDirection: 'column' }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, pb: 2, borderBottom: 1, borderColor: 'divider' }}>
+                <Stack direction="row" alignItems="baseline" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     <Typography variant="h5" sx={{ fontWeight: 700 }}>Assistant</Typography>
-                    <Typography variant="body2" color="text.secondary">Ask about your departments' leave, attendance and timesheets.</Typography>
-                </Box>
+                    <Typography variant="body2" color="text.secondary">Grounded in your departments' leave, attendance and timesheets</Typography>
+                </Stack>
                 {!wide && (
                     <Stack direction="row" spacing={1}>
                         <Button size="small" variant="outlined" startIcon={<AddRoundedIcon />} onClick={newChat} sx={{ textTransform: 'none' }}>New chat</Button>
@@ -230,14 +295,14 @@ export default function AssistantPage() {
                 )}
             </Stack>
 
-            <Box sx={{ flex: 1, minHeight: 0, width: '100%', maxWidth: 1100, mx: 'auto', display: 'flex', gap: 2, justifyContent: 'center' }}>
-                <Box sx={{ flex: 1, minWidth: 0, maxWidth: 760, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <Box sx={{ flex: 1, minHeight: 0, width: '100%', display: 'flex' }}>
+                <Box sx={{ flex: 1, minWidth: 0, width: '100%', maxWidth: 760, mx: 'auto', px: { md: 2 }, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     <Box ref={scrollerRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pb: 2, pr: 0.5 }}>
                         <Stack spacing={2} aria-live="polite">
                             <Stack direction="row" spacing={1.5} alignItems="flex-start">
                                 <SparkleAvatar />
-                                <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, borderTopLeftRadius: 4, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>
-                                    <Typography variant="body2">
+                                <Box sx={{ minWidth: 0, pt: 0.25 }}>
+                                    <Typography variant="body1" sx={{ lineHeight: 1.7 }}>
                                         {`Hi ${firstName}. I can tell you what's waiting for you, who's away, whose balance is low, who's late today and whose timesheet is missing.`}
                                     </Typography>
                                 </Box>
@@ -251,12 +316,12 @@ export default function AssistantPage() {
                                 ) : (
                                     <Stack key={turn.id} direction="row" spacing={1.5} alignItems="flex-start">
                                         <SparkleAvatar />
-                                        <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, px: 2, py: 1.5, maxWidth: '85%', boxShadow: 1 }}>
-                                            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{turn.text}</Typography>
+                                        <Box sx={{ minWidth: 0, pt: 0.25 }}>
+                                            <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7 }}>{turn.text}</Typography>
                                             {turn.items.length > 0 && (
-                                                <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+                                                <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1.5, p: 0, borderTop: 1, borderColor: 'divider' }}>
                                                     {turn.items.map((item, i) => (
-                                                        <Box component="li" key={i} sx={{ py: 0.5, borderTop: i === 0 ? 'none' : 1, borderColor: 'divider' }}>
+                                                        <Box component="li" key={i} sx={{ py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                                                             {item.link ? (
                                                                 <Box
                                                                     component="button"
@@ -297,7 +362,7 @@ export default function AssistantPage() {
                         ))}
                     </Stack>
 
-                    <Box sx={{ bgcolor: 'background.paper', borderRadius: 3, boxShadow: 1, p: 1.5 }}>
+                    <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 3, p: 1.5 }}>
                         <TextField
                             multiline
                             minRows={2}
@@ -329,15 +394,15 @@ export default function AssistantPage() {
                 </Box>
 
                 {wide && (
-                    <Box component="aside" aria-label="Conversation history" sx={{ width: 300, flexShrink: 0, bgcolor: 'background.paper', borderRadius: 3, boxShadow: 1, p: 2, minHeight: 0 }}>
-                        {historyPanel}
+                    <Box component="aside" aria-label="Conversation history" sx={{ width: 320, flexShrink: 0, borderLeft: 1, borderColor: 'divider', pl: 3, minHeight: 0 }}>
+                        {sidePanel}
                     </Box>
                 )}
             </Box>
 
             {!wide && (
                 <Drawer anchor="right" open={historyOpen} onClose={() => setHistoryOpen(false)} slotProps={{ paper: { sx: { width: 'min(320px, 90vw)', p: 2 } } }}>
-                    {historyPanel}
+                    {sidePanel}
                 </Drawer>
             )}
 
