@@ -352,7 +352,7 @@ export default function NewTimesheetPage({ user }: { user: UserInfo }) {
         [leaves, leaveTypes, user.id, dayDates],
     )
     const isLeaveLocked = (key: string) => leaveDays.get(key)?.halfDay === null
-    const { weekly: weeklyHours } = useWeekTarget()
+    const { weekly: weeklyHours, holidays: publicHolidays } = useWeekTarget()
 
     const { data: projects = [] } = useQuery({ queryKey: ['projects'], queryFn: getProjects })
     const activeProjects = projects.filter((p) => p.isActive)
@@ -429,7 +429,7 @@ export default function NewTimesheetPage({ user }: { user: UserInfo }) {
     }).length
 
     // The configured weekly target spread over Mon–Fri, less approved leave (a half day counts half).
-    const target = weekTarget(dayDates.map(isoDate), leaveDays, weeklyHours / 5)
+    const target = weekTarget(dayDates.map(isoDate), leaveDays, weeklyHours / 5, publicHolidays)
     const remaining = Math.max(0, target.hours - weekTotal)
     const progressPct = target.hours > 0 ? Math.min(100, (weekTotal / target.hours) * 100) : 100
 

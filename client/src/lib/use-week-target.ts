@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { getAnnualLeaves, getAppSettings, getEmployeeProfiles, getLeaveTypes } from './api'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { getAnnualLeaves, getAppSettings, getEmployeeProfiles, getHolidays, getLeaveTypes } from './api'
 import { employeeWeekTarget } from './timesheet-leave-days'
 
 export interface WeekTarget {
@@ -27,6 +27,21 @@ export function useWeekTarget() {
     const { data: profiles } = useQuery({ queryKey: ['employeeProfiles'], queryFn: getEmployeeProfiles })
     const { data: settings } = useQuery({ queryKey: ['appSettings'], queryFn: getAppSettings })
 
+    // Public holidays expect no hours; the weeks on screen sit around today, so last, this and next year.
+    const thisYear = new Date().getFullYear()
+    const holidayResults = useQueries({
+        queries: [thisYear - 1, thisYear, thisYear + 1].map((y) => ({
+            queryKey: ['holidays', y],
+            queryFn: () => getHolidays(y),
+        })),
+    })
+    const holidayData = holidayResults.map((r) => r.data)
+    const holidays = useMemo(
+        () => new Set(holidayData.flatMap((list) => (list ?? []).map((h) => h.date.slice(0, 10)))),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        holidayData,
+    )
+
     const weekly = settings?.weeklyHoursTarget || 40
     const userByProfile = useMemo(
         () => new Map((profiles ?? []).map((p) => [p.id, p.userId])),
@@ -36,9 +51,9 @@ export function useWeekTarget() {
     const forUser = useCallback(
         (userId: string | undefined, weekStart: string): WeekTarget =>
             userId
-                ? employeeWeekTarget(weekStart, userId, leaves ?? [], leaveTypes ?? [], weekly)
+                ? employeeWeekTarget(weekStart, userId, leaves ?? [], leaveTypes ?? [], weekly, holidays)
                 : { hours: weekly, days: 5 },
-        [leaves, leaveTypes, weekly],
+        [leaves, leaveTypes, weekly, holidays],
     )
 
     const forSheet = useCallback(
@@ -47,5 +62,5 @@ export function useWeekTarget() {
         [forUser, userByProfile],
     )
 
-    return { weekly, forUser, forSheet }
+    return { weekly, holidays, forUser, forSheet }
 }

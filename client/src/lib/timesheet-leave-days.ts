@@ -46,16 +46,20 @@ export function leaveDaysFor(
 /**
  * The week's target once leave is taken out: `hoursPerDay` for every weekday
  * (the first five of `weekdays`), less a full day of leave and half of one for a
- * half day. `days` is how many weekdays still expect hours — a half day does.
+ * half day. A public holiday (`yyyy-MM-dd` in `holidays`) expects nothing. `days` is how many
+ * weekdays still expect hours — a half day does.
  */
 export function weekTarget(
     weekdays: readonly string[],
     leaveDays: ReadonlyMap<string, LeaveDay>,
     hoursPerDay = 8,
+    holidays: ReadonlySet<string> = new Set(),
 ): { hours: number; days: number } {
     let hours = 0
     let days = 0
     for (const day of weekdays.slice(0, 5)) {
+        // A public holiday expects no hours, leave or not.
+        if (holidays.has(day)) continue
         const leave = leaveDays.get(day)
         if (!leave) { hours += hoursPerDay; days++ }
         else if (leave.halfDay) { hours += hoursPerDay / 2; days++ }
@@ -83,9 +87,10 @@ export function employeeWeekTarget(
     leaves: readonly AnnualLeave[],
     leaveTypes: readonly Pick<LeaveType, 'id' | 'name'>[],
     weeklyHoursTarget = 40,
+    holidays: ReadonlySet<string> = new Set(),
 ): { hours: number; days: number } {
     const days = weekDays(weekStart)
-    return weekTarget(days, leaveDaysFor(leaves, leaveTypes, employeeId, days), weeklyHoursTarget / 5)
+    return weekTarget(days, leaveDaysFor(leaves, leaveTypes, employeeId, days), weeklyHoursTarget / 5, holidays)
 }
 
 /** The line under the day's name: "On leave · Sick Leave" or "Half day (AM) · Annual Leave". */
