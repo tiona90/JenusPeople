@@ -67,6 +67,15 @@ public static class DependencyInjection
         // AddSingleton (not TryAdd): this must win over the Application's NullAssistantModel in either order.
         services.AddSingleton<IAssistantModel, Infrastructure.Services.Assistant.AnthropicAssistantModel>();
 
+        // The Teams bot (docs/teams/README.md). Registered whether or not it is
+        // configured: TeamsOptions.IsConfigured is what switches it on, so a host
+        // without the Teams section simply answers 404 and keeps reminders on email.
+        services.Configure<Infrastructure.Services.Teams.TeamsOptions>(configuration.GetSection(Infrastructure.Services.Teams.TeamsOptions.SectionName));
+        services.AddHttpClient(Infrastructure.Services.Teams.TeamsTokenProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<Infrastructure.Services.Teams.TeamsTokenProvider>();
+        services.AddHttpClient<ITeamsConnector, Infrastructure.Services.Teams.TeamsConnectorClient>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<ITeamsRequestAuthenticator, Infrastructure.Services.Teams.BotFrameworkRequestAuthenticator>();
+
         return services;
     }
 }

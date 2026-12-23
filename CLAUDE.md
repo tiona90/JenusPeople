@@ -1257,6 +1257,20 @@ Two more traps worth knowing, both found the hard way:
   therefore re-syncs each profile's stored `LeaveBalance` (`HolidayBalanceResync`).
   `HolidayCalendarEditTests`, `PublicHolidayCacheTests`
   and `HolidayCalendarEditor.test.tsx` pin it.
+- **The Teams bot** (`docs/teams/README.md`) lets people check in, break, come back and
+  check out from a personal Teams chat, typed or with an Adaptive Card's `Action.Execute`
+  buttons. It is off until `Teams:AppId`/`AppPassword`/`TenantId` are all set
+  (`TeamsOptions.IsConfigured`; `POST /api/teams/messages` answers 404 until then). That
+  endpoint is the one anonymous route that is not sign-in: it is authenticated by the Bot
+  Framework token instead (`BotFrameworkRequestAuthenticator`, and the bot token is only ever
+  sent to `TeamsConnectorClient.IsTrustedServiceUrl`), and `PublicRegistrationRemovedTests`
+  lists it. Behind Cloudflare Access that path needs a Bypass rule. `TeamsBot` answers only
+  the configured tenant, only in a personal chat, and runs the same MediatR attendance
+  commands as the topbar widget. `TeamsAccountLinker` links a Teams user to an account by
+  their directory email (`TeamsUserLink`, cascade on user delete), refusing deactivated
+  accounts and both administrator roles. The check-in and check-out reminders hand their
+  recipients to `TeamsReminderCards` first, and only the ones it did not reach are emailed.
+  The cards go out whatever `EmailNotificationsEnabled` says. `TeamsBotTests` pins it.
 - **Account deactivation:** `User.IsActive` gates sign-in, enforced inside
   Identity by `API/Security/ActiveUserSignInManager.cs` (overrides
   `CanSignInAsync`), so no sign-in path can miss it. A refusal surfaces as

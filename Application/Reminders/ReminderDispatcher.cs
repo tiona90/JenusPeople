@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using Application.Teams;
+using System.Net;
 using Application.Attendance.Support;
 using Application.Holidays.Support;
 using Application.Settings.Support;
@@ -57,7 +58,8 @@ public class ReminderDispatcher(
     AppDbContext context,
     IEmailService emailService,
     ILogger<ReminderDispatcher> logger,
-    NagerHolidayClient? holidayClient = null)
+    NagerHolidayClient? holidayClient = null,
+    TeamsReminderCards? teams = null)
 {
     // Matches the client copy ("fewer than 5 days remaining").
     private const int LowBalanceThreshold = 5;
@@ -619,6 +621,10 @@ public class ReminderDispatcher(
             return;
         }
 
+        // Linked Teams users get the card with the button instead of the email.
+        var onTeams = await SendTeamsCardsAsync(targets, TeamsReminderCards.CheckInNotice, ct);
+        targets = targets.Where(e => !onTeams.Contains(e.UserId)).ToList();
+
         var sent = 0;
         if (settings.EmailNotificationsEnabled)
         {
@@ -641,7 +647,7 @@ public class ReminderDispatcher(
         }
 
 
-        logger.LogInformation("check-in: dispatched. Emails sent: {Sent}.", sent);
+        logger.LogInformation("check-in: dispatched. Emails sent: {Sent}. Teams cards sent: {Teams}.", sent, onTeams.Count);
     }
 
     // ── check-out ────────────────────────────────────────────────────────────
@@ -661,6 +667,9 @@ public class ReminderDispatcher(
             logger.LogInformation("check-out: nobody is still checked in; nothing sent.");
             return;
         }
+
+        var onTeams = await SendTeamsCardsAsync(targets, TeamsReminderCards.CheckOutNotice, ct);
+        targets = targets.Where(e => !onTeams.Contains(e.UserId)).ToList();
 
         var sent = 0;
         if (settings.EmailNotificationsEnabled)
@@ -683,7 +692,7 @@ public class ReminderDispatcher(
         }
 
 
-        logger.LogInformation("check-out: dispatched. Emails sent: {Sent}.", sent);
+        logger.LogInformation("check-out: dispatched. Emails sent: {Sent}. Teams cards sent: {Teams}.", sent, onTeams.Count);
     }
 
     // ── daily-attendance-report ──────────────────────────────────────────────
@@ -1272,6 +1281,23 @@ public class ReminderDispatcher(
         new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
 
     // ── shared helpers ───────────────────────────────────────────────────────
+    // The attendance card to whoever among 'targets' has the Teams app linked; the
+    // ids it reached are dropped from the email. Never throws: a Teams outage
+    // falls back to email for everyone.
+    private async Task<HashSet<string>> SendTeamsCardsAsync(List<EmployeeContact> targets, string notice, CancellationToken ct)
+    {
+        if (teams is null || !teams.IsEnabled || targets.Count == 0) return [];
+        try
+        {
+            return await teams.SendAsync(targets.Select(t => t.UserId).ToList(), notice, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Teams reminder cards failed; everyone is emailed instead.");
+            return [];
+        }
+    }
+
     private async Task<bool> SendEmailAsync(string email, string subject, string html, string text, CancellationToken ct)
     {
         if (IsAway(email, morning: false))

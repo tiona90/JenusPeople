@@ -227,6 +227,12 @@ public class PublicRegistrationRemovedTests(ApiRouteTableFixture routeTable)
             "POST /api/Account/forgot-password",
             "POST /api/Account/login",
             "POST /api/Account/reset-password",
+            // The Teams bot's messaging endpoint. Microsoft has no cookie, so it is
+            // anonymous to ASP.NET and authenticated by the Bot Framework token on the
+            // request instead (BotFrameworkRequestAuthenticator); it creates no account,
+            // and links a Teams user only to an existing, active one in the configured
+            // tenant. 404 until the Teams section is configured.
+            "POST /api/Teams/messages",
         };
 
         var actual = routeTable.Routes

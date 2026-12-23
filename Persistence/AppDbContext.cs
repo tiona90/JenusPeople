@@ -50,6 +50,7 @@ public class AppDbContext : IdentityDbContext<
     public DbSet<WorkTaskAttachment> WorkTaskAttachments { get; set; }
     public DbSet<WorkTaskSettings> WorkTaskSettings { get; set; }
     public DbSet<TimesheetEntryActivityType> TimesheetEntryActivityTypes { get; set; }
+    public DbSet<TeamsUserLink> TeamsUserLinks { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -558,6 +559,22 @@ public class AppDbContext : IdentityDbContext<
             // row to bump by source + type.
             entity.HasIndex(e => e.LastOccurredAtUtc);
             entity.HasIndex(e => new { e.Source, e.ExceptionType });
+        });
+
+        builder.Entity<TeamsUserLink>(entity =>
+        {
+            // One link per account. Cascade, unlike most FKs onto User: the link is
+            // the user's own and means nothing without them, so DeleteAdminUser
+            // needs no clean-up step for it.
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).HasMaxLength(450);
+            entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(e => e.AadObjectId).IsRequired().HasMaxLength(TeamsUserLink.IdMaxLength);
+            entity.HasIndex(e => e.AadObjectId).IsUnique();
+            entity.Property(e => e.TeamsUserId).IsRequired().HasMaxLength(TeamsUserLink.IdMaxLength);
+            entity.Property(e => e.TenantId).IsRequired().HasMaxLength(TeamsUserLink.IdMaxLength);
+            entity.Property(e => e.ConversationId).IsRequired().HasMaxLength(TeamsUserLink.IdMaxLength);
+            entity.Property(e => e.ServiceUrl).IsRequired().HasMaxLength(TeamsUserLink.ServiceUrlMaxLength);
         });
 
         builder.Entity<ReminderRun>(entity =>

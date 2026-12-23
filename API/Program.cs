@@ -296,6 +296,9 @@ builder.Services.Configure<Application.Assistant.Claude.AssistantClaudeOptions>(
 // runner decides each tick which are due (org clock, Working Week, dedup in the
 // ReminderRuns table) and the hosted service is the once-a-minute timer. See
 // ReminderSchedule for the rules.
+builder.Services.AddScoped<Application.Teams.TeamsAccountLinker>();
+builder.Services.AddScoped<Application.Teams.TeamsBot>();
+builder.Services.AddScoped<Application.Teams.TeamsReminderCards>();
 builder.Services.AddScoped<ReminderDispatcher>();
 builder.Services.AddScoped<ReminderRunner>();
 builder.Services.AddHostedService<ReminderBackgroundService>();
