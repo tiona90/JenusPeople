@@ -495,3 +495,6 @@ Logs/
 
 # Claude Code local state
 .claude/
+
+# Built Teams app packages (teams-app/build-package.ps1)
+teams-app/out/

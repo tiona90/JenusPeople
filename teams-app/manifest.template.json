@@ -1,0 +1,47 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "3aec9628-682d-4def-9cec-5e52efd15517",
+  "developer": {
+    "name": "Jenus",
+    "websiteUrl": "https://{{HOST}}",
+    "privacyUrl": "https://{{HOST}}",
+    "termsOfUseUrl": "https://{{HOST}}"
+  },
+  "name": {
+    "short": "Jenus People",
+    "full": "Jenus People attendance"
+  },
+  "description": {
+    "short": "Check in, take breaks and check out from Teams.",
+    "full": "Record your attendance in Jenus People without leaving Teams: type check in, break, back or check out, or use the buttons on the card. Your check-in and check-out reminders arrive here instead of by email."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#1976D2",
+  "bots": [
+    {
+      "botId": "{{BOT_APP_ID}}",
+      "scopes": ["personal"],
+      "supportsFiles": false,
+      "isNotificationOnly": false,
+      "commandLists": [
+        {
+          "scopes": ["personal"],
+          "commands": [
+            { "title": "check in", "description": "Start your working day" },
+            { "title": "break", "description": "Start a break" },
+            { "title": "back", "description": "End your break" },
+            { "title": "check out", "description": "Finish for the day" },
+            { "title": "status", "description": "Where you stand today" }
+          ]
+        }
+      ]
+    }
+  ],
+  "permissions": ["identity"],
+  "validDomains": ["{{HOST}}"]
+}
