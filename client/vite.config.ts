@@ -93,13 +93,31 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Cache the SPA shell + Vite-emitted JS/CSS. API calls (/api/*) and
-        // SignalR (/hubs/*) are NEVER cached so authenticated data stays live;
-        // navigation falls back to index.html when offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/hubs\//],
-        runtimeCaching: [],
+        // Precache the Vite-emitted JS/CSS — but NOT the HTML shell. API calls
+        // (/api/*) and SignalR (/hubs/*) are never cached.
+        //
+        // Page loads go to the network first. The deployed host sits behind
+        // Cloudflare Access, which answers a navigation without its session with
+        // a redirect to its own login. A precached shell (the old
+        // `navigateFallback: '/index.html'`) answered every navigation from the
+        // cache, so Access never got to redirect: the login page rendered, and
+        // every /api call then failed on the cross-origin redirect as "Unable to
+        // reach server". The cached copy is now only the offline fallback.
+        globPatterns: ['**/*.{js,css,svg,png,ico}'],
+        navigateFallback: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages',
+              networkTimeoutSeconds: 10,
+              // 200 only: NetworkFirst would otherwise also store Access's
+              // redirect (an opaque status-0 response) and replay it offline.
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
       devOptions: {
         // Enabling the SW in dev is opt-in: vite-plugin-pwa serves a no-op SW

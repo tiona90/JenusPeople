@@ -2,6 +2,7 @@ import axios, { isAxiosError } from 'axios'
 import { getApiErrorMessage } from './error-utils'
 import { emitApiError } from './error-events'
 import { emitSessionExpired, isSessionExpiry } from './session-expiry'
+import { recoverFromEdgeLogin } from './edge-login'
 
 export const apiBaseUrl =
     import.meta.env.VITE_API_BASE_URL?.trim() || '/api'
@@ -28,6 +29,13 @@ apiClient.interceptors.response.use(
             const hasValidationErrors = responseData?.errors != null
             const isValidationStatus = status === 400 || status === 422
             const isValidationError = isValidationStatus && hasValidationErrors
+
+            // No response at all: either the network is down, or Cloudflare
+            // Access redirected the call to its login (see edge-login.ts). In
+            // the second case the page reloads into Access's sign-in.
+            if (!error.response && error.code === 'ERR_NETWORK') {
+                void recoverFromEdgeLogin(apiBaseUrl)
+            }
 
             // The cookie no longer signs anyone in: hand over to the app, which
             // signs the user out, rather than raising a snackbar per failed poll.
