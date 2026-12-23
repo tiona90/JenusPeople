@@ -38,6 +38,13 @@ public static class LoggingExtensions
             // reaches a sink.
             .Enrich.FromLogContext()
             .Enrich.WithProperty("Application", "WorkTrack")
+            // EF's "error occurred using the connection" when the caller abandoned
+            // the request, or the host is recycling, is not a fault. See
+            // AbandonedRequestDatabaseNoise.
+            .Filter.ByExcluding(logEvent => AbandonedRequestDatabaseNoise.IsNoise(
+                logEvent,
+                services.GetService<IHttpContextAccessor>()?.HttpContext,
+                services.GetService<IHostApplicationLifetime>()?.ApplicationStopping.IsCancellationRequested == true))
             .WriteTo.Console(outputTemplate: ConsoleTemplate)
             .WriteTo.File(
                 new CompactJsonFormatter(),
